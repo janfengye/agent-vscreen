@@ -42,8 +42,15 @@ internal class Gate(
     private val cleanupOnInit: Boolean = false,
     private val resolveLaunchers: (() -> Set<String>)? = null,
     private val watchdog: LoopWatchdog = if (service != null) LoopWatchdog.process else LoopWatchdog(),
+    /** 2.0.4-beta7 (#124): stop a left-over helper holding the wanted port; true when worth binding again. */
+    private val evictStale: (port: Int, userId: Int) -> Boolean = { _, _ -> false },
+    /** 2.0.4-beta7 (#124): note which user this helper serves and its port, so other helpers know it is live. */
+    private val claim: (userId: Int, port: Int) -> Unit = { _, _ -> },
 ) {
-    constructor(service: VScreenDisplayService) : this(service, SystemClockImpl, ProcessShell, cleanupOnInit = true)
+    constructor(service: VScreenDisplayService) : this(
+        service, SystemClockImpl, ProcessShell, cleanupOnInit = true,
+        evictStale = StaleHelper::evict, claim = StaleHelper::writeClaim,
+    )
 
     fun interface Clock {
         fun nowMs(): Long
@@ -120,7 +127,7 @@ internal class Gate(
         }
     }
 
-    fun start(wantPort: Int, internalPort: Int, pkg: String, processName: String, sdk: Int): Int {
+    fun start(wantPort: Int, internalPort: Int, pkg: String, processName: String, sdk: Int, userId: Int = -1): Int {
         if (wantPort !in 1..65535 || internalPort !in 1..65535) return -1
         val spanEnd = minOf(wantPort + ApiConfig.PORT_SPAN, 65536)
         synchronized(lifecycleLock) {
@@ -133,18 +140,26 @@ internal class Gate(
                 this.sdk = sdk
                 beat()
                 ensureWatchThreadLocked()
+                claim(userId, boundPort)
                 return boundPort
             }
             closeListenerLocked()
-            for (p in wantPort until spanEnd) {
-                val ss = ServerSocket()
-                try {
-                    ss.reuseAddress = true
-                    ss.bind(InetSocketAddress(InetAddress.getByName("127.0.0.1"), p), 50)
+            fun bindAt(p: Int): ServerSocket? {
+                val cand = ServerSocket()
+                return try {
+                    cand.reuseAddress = true
+                    cand.bind(InetSocketAddress(InetAddress.getByName("127.0.0.1"), p), 50)
+                    cand
                 } catch (_: Exception) {
-                    runCatching { ss.close() }
-                    continue
+                    runCatching { cand.close() }
+                    null
                 }
+            }
+            for (p in wantPort until spanEnd) {
+                // #124: the wanted port may still be held by an older copy of this helper that outlived its app.
+                val ss = bindAt(p)
+                    ?: (if (p == wantPort && evictStale(p, userId)) bindAt(p) else null)
+                    ?: continue
                 server = ss
                 boundPort = p
                 wantPortStart = wantPort
@@ -159,6 +174,7 @@ internal class Gate(
                     shouldRun = { !stopped && !ss.isClosed },
                 ) { ctx -> acceptLoop(ss, ctx) }
                 ensureWatchThreadLocked()
+                claim(userId, p)
                 return p
             }
             return -1

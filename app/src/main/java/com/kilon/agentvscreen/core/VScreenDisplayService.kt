@@ -682,7 +682,8 @@ class VScreenDisplayService : Binder {
                                 System.err.println("vscreen-service: GATE start refused for pkg=$pkg proc=$processName")
                                 throw SecurityException("GATE start restricted to own package")
                             }
-                            val bound = gate.start(wantPort, internalPort, pkg, processName, sdk)
+                            val userId = android.os.Binder.getCallingUid() / 100_000
+                            val bound = gate.start(wantPort, internalPort, pkg, processName, sdk, userId)
                             out.writeInt(0)
                             out.writeInt(bound)
                         }

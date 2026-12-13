@@ -178,6 +178,49 @@ internal object VScreenPaddleOcr {
         return true
     }
 
+    /**
+     * 2.0.4-beta7 (#124: in Always running the service never stops, so the sessions above stayed for days): the
+     * sessions are also closed after [IDLE_RELEASE_MS] without a reading, in any service mode. One timer is queued at
+     * a time; a reading that ends moves the release on. The next reading builds the sessions again.
+     */
+    internal const val IDLE_RELEASE_MS = 5 * 60_000L
+    @Volatile private var lastUsedAtMs = 0L
+    @Volatile var idleReleases = 0; private set
+    private val idleCheckQueued = java.util.concurrent.atomic.AtomicBoolean(false)
+    private val idleTimer by lazy {
+        java.util.concurrent.Executors.newSingleThreadScheduledExecutor { r -> Thread(r, "vscreen-ocr-idle").apply { isDaemon = true } }
+    }
+
+    /** Pure: the sessions have gone unused long enough to be closed. */
+    internal fun idleLongEnough(nowMs: Long, lastUsedMs: Long, idleMs: Long = IDLE_RELEASE_MS): Boolean =
+        lastUsedMs > 0L && nowMs - lastUsedMs >= idleMs
+
+    /** Pure: how long to wait before looking again (at least 10 s, so a busy engine is not polled). */
+    internal fun nextIdleCheckMs(nowMs: Long, lastUsedMs: Long, idleMs: Long = IDLE_RELEASE_MS): Long =
+        (idleMs - (nowMs - lastUsedMs)).coerceAtLeast(10_000L)
+
+    private fun noteUsed() {
+        lastUsedAtMs = android.os.SystemClock.elapsedRealtime()
+        scheduleIdleCheck(IDLE_RELEASE_MS)
+    }
+
+    private fun scheduleIdleCheck(delayMs: Long) {
+        if (!idleCheckQueued.compareAndSet(false, true)) return
+        runCatching {
+            idleTimer.schedule(Runnable {
+                idleCheckQueued.set(false)
+                if (engine == null) return@Runnable
+                val now = android.os.SystemClock.elapsedRealtime()
+                if (idleLongEnough(now, lastUsedAtMs) && releaseIfIdle()) {
+                    idleReleases++
+                    AppLogger.info(TAG, "closed the reading models after ${(now - lastUsedAtMs) / 1000} s without a reading")
+                    return@Runnable
+                }
+                scheduleIdleCheck(nextIdleCheckMs(now, lastUsedAtMs))
+            }, delayMs, java.util.concurrent.TimeUnit.MILLISECONDS)
+        }.onFailure { idleCheckQueued.set(false) }
+    }
+
     /** How long the current PP-OCRv6 reading has been running (0 when idle). */
     fun busyMs(): Long = if (busy() && busySince > 0L) (android.os.SystemClock.elapsedRealtime() - busySince).coerceAtLeast(0L) else 0L
 
@@ -231,6 +274,7 @@ internal object VScreenPaddleOcr {
                 } finally {
                     own.recycle()
                     slot.release()
+                    noteUsed()
                     if (timedOut.get()) {
                         val totalDur = (android.os.SystemClock.elapsedRealtime() - readStartMono).coerceAtLeast(0L)
                         OnnxRuntime.recordLatePipelineCompletion(
