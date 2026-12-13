@@ -466,36 +466,31 @@ class VScreenDisplay private constructor(
                 lastFrameAtMs = now
                 if (colorWatches.isNotEmpty()) sampleColors(img, now)
                 if (colorFastMode && latestRaw != null) {
-                    // 5.7 #1: no 10MB full-res LOS bitmap per frame during a pure-color hold; ColorWatch is sampled on
-                    // every frame (above), and every 500ms the preview (reusing scratch) and a lightweight 480px
-                    // thumbnail for VScreenRecorder on the low-priority perception thread are refreshed.
-                    // 2.0.4-beta7: the newest frame is held (one at a time, like the throttle) and delivered when the
-                    // hold ends, a reader asks or the screen has been quiet that long: the picture after a hold is the
-                    // last one the screen showed, not the one from before the finger went down.
-                    val previewBefore = _previewVersion.value
-                    if (colorFastFrameDue(now, maxOf(lastColorFastFrameMs, latestCaptureAtMs))) {
-                        lastColorFastFrameMs = now
-                        val iw = img.width
-                        val ih = img.height
-                        val turn = bufferTurn
-                        val sc = runCatching { copyToScratch(img) }.getOrNull()
-                        if (sc != null && !sc.isRecycled) {
-                            if (previewIntervalMs != Long.MAX_VALUE) {
-                                runCatching { paintPreview(sc, iw, ih, turn) }
+                    h.removeCallbacks(flushPending)
+                    dropHeld()
+                    if (!colorFastFrameDue(now, maxOf(lastColorFastFrameMs, latestCaptureAtMs))) {
+                        com.kilon.agentvscreen.host.quiet("VScreenDisplay:fast-close") { img.close() }
+                        return@setOnImageAvailableListener
+                    }
+                    lastColorFastFrameMs = now
+                    val iw = img.width
+                    val ih = img.height
+                    val turn = bufferTurn
+                    val sc = runCatching { copyToScratch(img) }.getOrNull()
+                    com.kilon.agentvscreen.host.quiet("VScreenDisplay:fast-close") { img.close() }
+                    if (sc != null && !sc.isRecycled) {
+                        if (previewIntervalMs != Long.MAX_VALUE) {
+                            runCatching { paintPreview(sc, iw, ih, turn) }
+                        }
+                        val small = runCatching { scaleForRecorder(sc, iw, ih, turn) }.getOrNull()
+                        if (small != null) {
+                            val recVer = _frameVersion.value * 1_000L + (++colorFastRecSeq)
+                            val old = synchronized(colorFastRecLock) {
+                                colorFastRecFrame.also { colorFastRecFrame = small to recVer }
                             }
-                            val small = runCatching { scaleForRecorder(sc, iw, ih, turn) }.getOrNull()
-                            if (small != null) {
-                                val recVer = _frameVersion.value * 1_000L + (++colorFastRecSeq)
-                                val old = synchronized(colorFastRecLock) {
-                                    colorFastRecFrame.also { colorFastRecFrame = small to recVer }
-                                }
-                                old?.first?.recycle()
-                            }
+                            old?.first?.recycle()
                         }
                     }
-                    hold(img, now, previewed = _previewVersion.value != previewBefore)
-                    h.removeCallbacks(flushPending)
-                    h.postDelayed(flushPending, if (throttle.isUrgent()) 0L else COLOR_FAST_INTERVAL_MS)
                     return@setOnImageAvailableListener
                 }
                 val previewBefore = _previewVersion.value
