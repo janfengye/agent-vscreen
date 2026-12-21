@@ -291,13 +291,13 @@ class PublicServer(
             }
         }
 
-        if (!access.token.privateQueriesOnly) onAuthenticatedActivity()
+        onAuthenticatedActivity()
         r.publicClientId = access.clientId
         r.publicGrantId = access.grantId
         r.publicScope = access.scope
         r.auth = ApiServer.Auth(access.token, signed = false, nonce = null)
         Tokens.used(access.token.id)
-        if (!access.token.privateQueriesOnly) r.afterAdmission = wakeService
+        r.afterAdmission = wakeService
         apiServer.notePublicCaller(r)
         return apiServer.withLang(r) { Mcp.handle(apiServer, r) }
     }

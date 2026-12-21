@@ -134,7 +134,7 @@ internal object KeptPack {
 
     fun read(text: String): Read {
         if (text.length > MAX_BYTES) return Read.Bad(Problem.TOO_BIG)
-        val root = runCatching { JSONObject(text.trim().removePrefix("﻿")) }.getOrNull() ?: return Read.Bad(Problem.NOT_A_PACK)
+        val root = runCatching { JSONObject(text.trim().removePrefix("\uFEFF")) }.getOrNull() ?: return Read.Bad(Problem.NOT_A_PACK)
         if (root.optString("format") != FORMAT) return Read.Bad(Problem.NOT_A_PACK)
         val version = root.optInt("version", 0)
         if (version < 1) return Read.Bad(Problem.NOT_A_PACK)

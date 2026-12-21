@@ -135,4 +135,21 @@ class V200Beta12Test {
         // Two plain numbers are still a point, not an offset.
         assertEquals(StepTarget.At(186, 40), Steps.parse("tap 186 40").target)
     }
+
+    @Test fun uniformScrollingListRowsAreNotMistakenForFixedBars() {
+        // Via Open Source Licenses: uniform rows below the top chrome bar land at the exact same Y after scrolling.
+        val before = listOf(
+            el("开源许可协议", 0, 0, 1080, 140),
+            el("AndroidX - AndroidX", 40, 240, 1040, 360),
+            el("OkHttp - Square", 40, 380, 1040, 500),
+            el("RxAndroid - ReactiveX", 40, 520, 1040, 640),
+        )
+        val after = listOf(
+            el("开源许可协议", 0, 0, 1080, 140),
+            el("RxAndroid - ReactiveX", 40, 240, 1040, 360),
+            el("Glide - Bumptech", 40, 380, 1040, 500),
+            el("Gson - Google", 40, 520, 1040, 640),
+        )
+        assertEquals(listOf(Rect(0, 0, 1080, 140)), fixedBoxes(before, after))
+    }
 }

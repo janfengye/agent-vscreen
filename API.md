@@ -3,7 +3,7 @@
 Agent-VScreen 是一个独立的 Android 应用。它在一块看不见的副屏（虚拟屏）上打开和操作别的应用，用户的主屏不受打扰，屏幕上只有一个悬浮小窗显示进度。它不依赖任何特定的 agent 软件：任何 agent 都可以通过命令行、HTTP 或 MCP 调用它。
 
 <!-- version:start -->
-- 包名 `com.kilon.agentvscreen`，`main` 分支版本 2.1.0-beta1（versionCode 110）。官方测试版与正式版同签名可覆盖安装；安装前可按 [README 的说明](README.zh-CN.md#验证下载的-apk)验证签名。
+- 包名 `com.kilon.agentvscreen`，`main` 分支版本 2.1.0-beta3（versionCode 112）。官方测试版与正式版同签名可覆盖安装；安装前可按 [README 的说明](README.zh-CN.md#验证下载的-apk)验证签名。
 <!-- version:end -->
 - 2.1.0 的「仅私人查询」配对不使用下面的通用命令权限，见[私人查询](docs/PRIVATE-QUERIES.md)。
 - 需要 Android 11 及以上、arm64。

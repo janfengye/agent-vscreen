@@ -22,8 +22,51 @@ object LogDigest {
     private val KEEP_PACKAGE_PREFIXES = listOf("com.kilon.", "android.", "com.android.", "java.", "javax.", "kotlin.", "kotlinx.",
         "org.json.", "moe.shizuku.", "rikka.", "dalvik.", "libcore.", "sun.", "okhttp3.", "com.google.android.")
 
+    /**
+     * Translate verbatim static app strings from `strings.tsv` back to English BEFORE masking non-ASCII text.
+     * That prevents our own localized error messages (e.g. "等待 Shizuku 启动副屏服务超时") from becoming unreadable
+     * `<text 2> Shizuku <text 8>` gibberish, while keeping user screen text / app labels / names 100% masked.
+     */
+    private fun restoreAppStrings(text: String): String {
+        if (!text.any { it.code > 127 }) return text
+        com.kilon.agentvscreen.Strings.toEnglish(text.trim())?.let { return it }
+        // Split around common structural log separators (`: `, `; `, `(`, `)`) without altering ASCII framing.
+        val out = StringBuilder(text.length)
+        var i = 0
+        while (i < text.length) {
+            val sep = findNextSeparator(text, i)
+            val seg = text.substring(i, sep)
+            val trimmed = seg.trim()
+            val en = if (trimmed.length >= 4 && trimmed.any { it.code > 127 }) com.kilon.agentvscreen.Strings.toEnglish(trimmed) else null
+            if (en != null) {
+                val lead = seg.indexOf(trimmed)
+                out.append(seg, 0, lead).append(en).append(seg, lead + trimmed.length, seg.length)
+            } else {
+                out.append(seg)
+            }
+            if (sep < text.length) {
+                out.append(text[sep])
+                i = sep + 1
+            } else {
+                break
+            }
+        }
+        return out.toString()
+    }
+
+    private fun findNextSeparator(s: String, from: Int): Int {
+        var i = from
+        while (i < s.length) {
+            val ch = s[i]
+            if (ch == ':' || ch == ';' || ch == '(' || ch == ')' || ch == '\n') return i
+            i++
+        }
+        return s.length
+    }
+
     fun scrub(text: String): String {
-        var s = NON_ASCII_WORDS.replace(text) { m -> "<text ${m.value.length}>" }
+        var s = restoreAppStrings(text)
+        s = NON_ASCII_WORDS.replace(s) { m -> "<text ${m.value.length}>" }
         s = PACKAGE.replace(s) { m -> if (KEEP_PACKAGE_PREFIXES.any { m.value.startsWith(it) }) m.value else "<package>" }
         return s
     }

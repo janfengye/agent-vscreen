@@ -26,8 +26,26 @@ object ManualScreen {
 
     /** Open [pkg] on the background screen for the user. Network-free but slow (launch waits for the picture): call off the main thread. */
     fun open(ctx: Context, pkg: String): Result<String> = runCatching {
+        val app = ctx.applicationContext
+        val svcState = com.kilon.agentvscreen.host.ServiceControl.now(app)
+        if (svcState == com.kilon.agentvscreen.host.ServiceControl.State.BLOCKED) {
+            error(tr(S.manual_screen_the_service_is_off_turn))
+        }
+        // In On-Demand mode (HIDDEN), HostService sleeps when idle and sets BackgroundOperation.enabled=false.
+        // Wake it automatically on user launch instead of falsely reporting the service as turned off.
+        if (!BackgroundOperation.state.value.enabled || !com.kilon.agentvscreen.host.HostService.isAlive) {
+            if (!com.kilon.agentvscreen.host.HostService.wakeFor(app, "manual screen")) {
+                error(tr(S.manual_screen_could_not_wake_service))
+            }
+            for (i in 0 until 80) {
+                if (BackgroundOperation.state.value.enabled && com.kilon.agentvscreen.host.HostService.isAlive) break
+                Thread.sleep(100)
+            }
+            if (!BackgroundOperation.state.value.enabled) {
+                error(tr(S.manual_screen_could_not_wake_service))
+            }
+        }
         val s = BackgroundOperation.state.value
-        if (!s.enabled) error(tr(S.manual_screen_the_service_is_off_turn))
         val owner = s.ownerSessionId
         if (s.displayId != null && owner != null && owner != SESSION && BackgroundOperation.isTaskActive(owner))
             error(tr(S.manual_screen_an_agent_is_using_the))
@@ -35,13 +53,13 @@ object ManualScreen {
         val t0 = Clock.monoMs()
         try {
             // 1.4.2-beta6: the user's own launch: not fenced like an agent's (the user may open an app while the AI is stopped).
-            val facts = Control.asUser { with(com.kilon.agentvscreen.cmd.VScreenOffloadHandler(ctx.applicationContext)) { doLaunch(SESSION, pkg, null, false).done.joinToString("; ") } }
+            val facts = Control.asUser { with(com.kilon.agentvscreen.cmd.VScreenOffloadHandler(app)) { doLaunch(SESSION, pkg, null, false).done.joinToString("; ") } }
             BackgroundOperation.beginTakeover(SESSION)
-            BackgroundOperation.setTitle(SESSION, label(ctx, pkg))
+            BackgroundOperation.setTitle(SESSION, label(app, pkg))
             // A task like an agent's: the home page and the task list show this one, not the agent's before it.
             TaskLog.onCommand(SESSION, TOKEN, listOf("launch", pkg), "OK", 0, Clock.monoMs() - t0, facts)
             AppLogger.info("ManualScreen", "user opened $pkg: $facts")
-            tr(S.manual_screen_opened_on_the_background_screen, label(ctx, pkg))
+            tr(S.manual_screen_opened_on_the_background_screen, label(app, pkg))
         } catch (t: Throwable) {
             BackgroundOperation.onTaskFinished(SESSION)
             throw t

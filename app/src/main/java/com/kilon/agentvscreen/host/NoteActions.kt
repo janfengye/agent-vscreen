@@ -17,9 +17,7 @@ class NoteActions : BroadcastReceiver() {
         val app = context.applicationContext
         when (intent?.action) {
             HostService.ACTION_STOP, HostService.ACTION_PAUSE -> {
-                // 1.4.0-beta4: the notification's button turns it off (the same as "Off" behind the power button): out of
-                // the shade at once and not woken again.
-                ServiceControl.block(app, "notification")
+                CloseBehavior.onNotificationClose(app)
             }
             HostService.ACTION_ON -> ServiceControl.turnOn(app, "notification")
             HostService.ACTION_ALLOW -> BackgroundOperation.userResume()

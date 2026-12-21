@@ -1271,4 +1271,12 @@ class McpProtocolCompatTest {
         assertEquals("ask_user", Codes.next(res.codeOrDefault))
         assertTrue("Expected thermal reason in output, got: ${res.output}", res.output.contains(ThermalGuard.reason()))
     }
+
+    @Test
+    fun keepToolDoesNotMarkOptionalArgsAsRequired() {
+        val keepSchema = com.kilon.agentvscreen.cmd.CommandSpec.inputSchema(
+            com.kilon.agentvscreen.cmd.CommandSpec.of("keep")!!
+        )
+        assertFalse("vscreen_keep should not require args", keepSchema.has("required"))
+    }
 }

@@ -105,6 +105,13 @@ class HostService : Service() {
 
         fun stop(ctx: Context) { if (pending) stopWhenUp = true else ctx.stopService(Intent(ctx, HostService::class.java)) }
 
+        /** Re-post the foreground notification if running (e.g. after the user changes the notification close action). */
+        fun refreshNotification(ctx: Context) {
+            if (!isAlive) return
+            runCatching { liveInstance?.renotify() }
+        }
+        @Volatile private var liveInstance: HostService? = null
+
         /**
          * 1.4.0-beta5: the local server outlives the service unless the user turned it off. On demand, the app's
          * process often lives on without the service (the accessibility service keeps it), and a server that went with
@@ -161,6 +168,7 @@ class HostService : Service() {
             return
         }
         running.value = true
+        liveInstance = this
         Privileged.wakeRootIfNeeded(applicationContext, "service start")
         Liveness.init(applicationContext)
         Liveness.start()
@@ -219,7 +227,6 @@ class HostService : Service() {
                                 continue
                             }
                             stopSelf()
-                            ServiceControl.sleptOnDemand(applicationContext)
                             break
                         }
                         if (keep != lastKeep) { lastKeep = keep; renotify() }
@@ -368,7 +375,16 @@ class HostService : Service() {
         com.kilon.agentvscreen.host.quiet("HostService:161") { getSystemService(NotificationManager::class.java)?.notify(NOTE_ID, notification()) }
     }
 
+    override fun onTaskRemoved(rootIntent: Intent?) {
+        super.onTaskRemoved(rootIntent)
+        val cls = rootIntent?.component?.className
+        // Only act when the main app task was swiped away from Recents (never for secondary excluded activities).
+        if (cls != null && cls != MainActivity::class.java.name) return
+        CloseBehavior.onRecentsSwiped(applicationContext)
+    }
+
     override fun onDestroy() {
+        if (liveInstance === this) liveInstance = null
         if (refusedBlocked) {
             Liveness.serviceGone()
             super.onDestroy()
@@ -386,10 +402,15 @@ class HostService : Service() {
         WaitingPill.detach()
         Presence.stop()
         // On demand the server (and Gate) stay so the next request wakes the service; off (BLOCKED), dropServer stops Gate too.
-        if (ServiceControl.now(this) == ServiceControl.State.BLOCKED) dropServer() else server?.onChange = null
+        val mode = ServiceControl.now(this)
+        if (mode == ServiceControl.State.BLOCKED) dropServer() else server?.onChange = null
         Liveness.serviceGone()
         if (!Prefs.serviceOn(this)) BackgroundOperation.setEnabled(false)
         com.kilon.agentvscreen.host.quiet("HostService:model-release") { com.kilon.agentvscreen.core.ModelIdle.releaseAll() }
+        if (mode == ServiceControl.State.HIDDEN) {
+            runCatching { Wake.arm(applicationContext) }
+            ServiceControl.sleptOnDemand(applicationContext)
+        }
         super.onDestroy()
     }
 
@@ -424,9 +445,8 @@ class HostService : Service() {
         if (s.windowHidden && s.displayId != null)
             b.addAction(0, tr(S.host_service_show_window), PendingIntent.getBroadcast(this, 5, Intent(this, NoteActions::class.java).setAction(ACTION_SHOW_WINDOW), PendingIntent.FLAG_IMMUTABLE))
         else b.addAction(0, tr(S.host_service_view_screen), PendingIntent.getActivity(this, 2, com.kilon.agentvscreen.ui.Surface.liveIntent(this), PendingIntent.FLAG_IMMUTABLE, com.kilon.agentvscreen.ui.MainDisplay.options()))
-        // 1.3.0: the button says what it does to remote access: with the built-in Tailscale on, hiding stops it.
         val remote = Tailnet.Mode.BUILTIN == com.kilon.agentvscreen.api.ApiConfig.tailnetMode
-        return b.addAction(0, if (remote) tr(S.host_service_off_remote_goes_offline) else tr(S.overview_off), stop).build()
+        return b.addAction(0, CloseBehavior.notificationActionLabel(this, remote), stop).build()
     }
 }
 

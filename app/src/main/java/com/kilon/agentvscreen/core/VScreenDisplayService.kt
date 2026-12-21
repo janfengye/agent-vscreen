@@ -784,6 +784,33 @@ class VScreenDisplayService : Binder {
                             out.writeInt(0)
                             out.writeInt(thawed)
                         }
+                        6 -> {
+                            val enabled = data.readInt() != 0
+                            val secret = data.readString().orEmpty()
+                            val addr = gate.setTailnet(enabled, secret)
+                            out.writeInt(0)
+                            out.writeString(addr.orEmpty())
+                        }
+                        7 -> {
+                            val wantPort = data.readInt()
+                            val internalPort = data.readInt()
+                            val pkg = data.readString().orEmpty()
+                            val processName = data.readString().orEmpty()
+                            val sdk = data.readInt()
+                            val tailEnabled = data.readInt() != 0
+                            val tailSecret = data.readString().orEmpty()
+                            val ownPkg = com.kilon.agentvscreen.BuildConfig.APPLICATION_ID
+                            if (pkg != ownPkg || processName != ownPkg) {
+                                System.err.println("vscreen-service: GATE configure refused for pkg=$pkg proc=$processName")
+                                throw SecurityException("GATE start restricted to own package")
+                            }
+                            runCatching { takeOverPort(caller / 100_000, wantPort) }
+                                .onFailure { System.err.println("vscreen-service: port takeover: ${it.javaClass.simpleName}: ${it.message}") }
+                            val (bound, tailAddr) = gate.configure(wantPort, internalPort, pkg, processName, sdk, tailEnabled, tailSecret)
+                            out.writeInt(0)
+                            out.writeInt(bound)
+                            out.writeString(tailAddr.orEmpty())
+                        }
                         else -> throw IllegalArgumentException("unknown gate op $op")
                     }
                 }

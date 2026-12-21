@@ -172,7 +172,7 @@ handoff park <应用>：把副屏任务移到隐藏的停放屏；handoff unpark
 
 - `--point` 在画面上点一下（默认）
 - `--area` 在画面上框一块，返回框和框里的元素
-- `--field` 圈选值、同行标签和页面标识，确认后返回 field，可在同一会话中重读 10 分钟
+- `--field` 圈选值、旁边或上下的标签和页面标识，确认后返回 field，可在同一会话中重读 10 分钟
 - `--choose <甲|乙|丙>` 从 2–8 个选项里选一个
 - `--text` 写一句话回答
 - `--wait <时长>` 最多等多久（默认 50s，最长 5m；没答复是 ASK_PENDING，之后重发同一条 ask 取答案）
@@ -384,7 +384,6 @@ look x1,y1,x2,y2 的旧写法：放大看一块区域（图边上标着副屏坐
 | `METHOD` | `fix_command` | 这个地址要用另一种 HTTP 方法。 |
 | `NOT_ALLOWED` | `ask_user` | 其它设备访问没有打开或没有登录。 |
 | `NO_SHOT` | `look` | 这张截图已经不在了（只留最近 300 张，副屏释放时清空）。重新看一眼。 |
-| `UNAVAILABLE` | `ask_user` | 私人查询：这项查询、请求或结果现在不可用（未开放、已过期、被拒绝或手机用户还没分享）。不要自动重跑，告诉用户。 |
 | `PEER_DENIED` | `ask_user` | 这台设备不在用户的允许名单里。 |
 | `REPLAYED` | `fix_command` | 这个签名请求已经收到过一次。每个请求用新的 Nonce。 |
 | `BODY_TOO_LARGE` | `fix_command` | 请求体太大（上限 1 MB）。 |
@@ -568,7 +567,7 @@ An answer is information, not permission: payments still need the phone's confir
 
 - `--point` tap once on the picture (default)
 - `--area` drag a box on the picture; returns the box and the elements in it
-- `--field` select a value, row label and page marker. Confirm to return field for ten minutes of reads in this session
+- `--field` select a value, its label beside, above or below it, and a page marker. Confirm to return field for ten minutes of reads in this session
 - `--choose <A|B|C>` choose one of 2–8 options
 - `--text` answer with a line of text
 - `--wait <duration>` how long to wait (default 50s, at most 5m; no answer is ASK_PENDING, send the same ask again later for the answer)
@@ -780,7 +779,6 @@ scope: `look`
 | `METHOD` | `fix_command` | This address needs another HTTP method. |
 | `NOT_ALLOWED` | `ask_user` | Access from other devices is off or not signed in. |
 | `NO_SHOT` | `look` | That screenshot is gone (only the last 300 are kept; they are cleared when the screen is released). Look again. |
-| `UNAVAILABLE` | `ask_user` | Private queries: the query, request or result is not available now (not exposed, expired, declined or not shared by the phone user yet). Do not rerun it automatically; tell the user. |
 | `PEER_DENIED` | `ask_user` | This device is not on the user's allow list. |
 | `REPLAYED` | `fix_command` | This signed request was already received once. Use a fresh nonce for every request. |
 | `BODY_TOO_LARGE` | `fix_command` | The request body is too large (at most 1 MB). |

@@ -123,6 +123,13 @@ class Note(
     val systemText: String = text,
 ) {
     fun line(): String = if (code == null) text else tr(S.connect_name_value, code, text)
+    /** Text-reply form: keeps system explanation outside and untrusted screen excerpts inside `<screen-data>`. */
+    fun fencedLine(): String {
+        if (screenExcerpts.isEmpty()) return line()
+        val head = if (code == null) systemText else tr(S.connect_name_value, code, systemText)
+        val fenced = ScreenText.fence(screenExcerpts.map { ScreenText.clean(it, maxLen = 120) }.filter { it.isNotEmpty() })
+        return if (fenced.isEmpty()) head else head + "\n" + fenced.joinToString("\n")
+    }
     fun json(): org.json.JSONObject = org.json.JSONObject()
         .put("code", code ?: org.json.JSONObject.NULL)
         .put("text", text)
@@ -242,7 +249,11 @@ object ShotStore {
         val cut = System.currentTimeMillis()
         Thread({
             try { Thread.sleep(graceMs) } catch (e: InterruptedException) { return@Thread }
-            runCatching { dir(ctx).listFiles()?.filter { it.name.startsWith("vscreen_") && it.lastModified() <= cut }?.forEach { it.delete() } }
+            runCatching {
+                dir(ctx).listFiles()
+                    ?.filter { it.name.startsWith("vscreen_") && !it.name.startsWith("vscreen_lesson_") && it.lastModified() <= cut }
+                    ?.forEach { it.delete() }
+            }
         }, "vscreen-shots-clear").apply { isDaemon = true }.start()
     }
 

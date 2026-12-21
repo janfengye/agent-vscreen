@@ -179,11 +179,19 @@ automation_after_every_act	ui	每次最后做：{0}	After every act: {0}	毎回�
 automation_agents_can_no_longer_replay	ui	agent 以后不能再用 use {0} 重放它。	Agents can no longer replay it with use {0}.	エージェントは use {0}で再実行できなくなります。	Los agentes ya no podrán reproducirla con use {0}.
 automation_agents_can_no_longer_replay_2	ui	⏎agent 以后不能再用 use 重放它们。	⏎Agents can no longer replay them with use.	⏎エージェントは use で再実行できなくなります。	⏎Los agentes ya no podrán reproducirlas con use.
 automation_agents_run_it_with_act	ui	agent 用：act "use {0}"	Agents run it with: act "use {0}"	エージェントの実行方法：act "use {0}"	Los agentes la ejecutan con: act "use {0}"
+automation_app_habits	ui	应用习惯	App habits	アプリの習慣	Hábitos de la app
+automation_app_icons	ui	视觉图标	Visual icons	アイコン	Iconos visuales
+automation_app_notes	ui	笔记	Notes	メモ	Notas
+automation_app_routines	ui	已保存的示教	Routines	お手本	Rutinas
 automation_at_times	ui	按时间	At times	時々	Por hora
 automation_before_every_act	ui	每次先做：{0}	Before every act: {0}	毎回の act の前：{0}	Al inicio de cada act: {0}
 automation_between	ui	时段	Between	間	Intervalo
 automation_cancel	ui	取消选择	Cancel	キャンセル	Cancelar
 automation_clear	ui	清空	Clear	消去	Borrar
+automation_count_habits	ui	{0} 条习惯	{0} habits	{0} 件の習慣	{0} hábitos
+automation_count_icons	ui	{0} 个图标	{0} icons	{0} 個のアイコン	{0} iconos
+automation_count_notes	ui	{0} 条笔记	{0} notes	{0} 件のメモ	{0} notas
+automation_count_routines	ui	{0} 个示教	{0} routines	{0} 件のお手本	{0} rutinas
 automation_daily	ui	每天	Daily	毎日	Diario
 automation_day	ui	日期	Day	日	Día
 automation_day_fri	ui	五	F	金	V
@@ -194,6 +202,9 @@ automation_day_thu	ui	四	T	木	J
 automation_day_tue	ui	二	T	火	M
 automation_day_wed	ui	三	W	水	X
 automation_delete	ui	删除	Delete	削除	Eliminar
+automation_delete_habit	ui	删除这条应用习惯？	Delete this app habit?	このアプリの習慣を削除しますか？	¿Eliminar este hábito?
+automation_delete_icon	ui	删除图标「{0}」？	Delete icon "{0}"?	アイコン「{0}」を削除しますか？	¿Eliminar el icono «{0}»?
+automation_delete_note	ui	删除这条笔记？	Delete this note?	このメモを削除しますか？	¿Eliminar esta nota?
 automation_delete_routine	ui	删除示教「{0}」？	Delete routine "{0}"?	お手本「{0}」を削除しますか？	¿Eliminar la rutina «{0}»?
 automation_delete_these_routines	ui	删除这 {0} 个示教？	Delete these {0} routines?	これら{0}件のお手本を削除しますか？	¿Eliminar estas {0} rutinas?
 automation_delete_this_schedule	ui	删除这个预约？	Delete this schedule?	この予約を削除しますか？	¿Eliminar esta programación?
@@ -210,6 +221,7 @@ automation_min	ui	 · 保持 {0} 分钟	 · {0} min	 · {0}分	 · mantener {0} 
 automation_min_2	ui	分钟	min	分	min
 automation_more	ui	增加	More	その他	Más
 automation_next	ui	下次 {0}	Next {0}	次回{0}	Siguiente: {0}
+automation_no_routines_for_app	ui	这个应用还没有保存示教、笔记或查询	Nothing kept for this app yet	このアプリにはまだお手本・メモ・クエリがありません	Todavía no hay contenido guardado para esta app
 automation_no_routines_match	ui	没有匹配“{0}”的示教	No routines match "{0}"	「{0}」に一致するお手本はありません	Ninguna rutina coincide con «{0}»
 automation_no_routines_yet	ui	还没有示教	No routines yet	まだお手本はありません	Aún no hay rutinas
 automation_no_schedules_or_watches_yet	ui	还没有预约或监视	No schedules or watches yet	まだ予約や監視はありません	Aún no hay programaciones ni vigilancias
@@ -329,6 +341,40 @@ cli_connect_unreachable	cli	无法连接手机，未检查授权。请检查服�
 cli_connect_unsigned	cli	服务器已接受令牌，但未验证响应签名。	The server accepted the token, but the response was not verified by signature.	サーバーはトークンを受理しましたが、応答署名は確認していません。	El servidor aceptó el token, pero no se verificó la firma de la respuesta.
 cli_connect_user_stopped	cli	agent 已被用户停止，请在手机上查看。	The user stopped the agent. Check it on the phone.	ユーザーがエージェントを停止しました。端末で確認してください。	El usuario detuvo el agente. Revísalo en el teléfono.
 cli_connect_verification_no_write	cli	严格安装验证未通过，未替换现有文件。	Strict installation verification failed. Existing files were not replaced.	厳密なインストールの確認に失敗しました。既存ファイルは置き換えていません。	Falló la verificación de la instalación estricta. No se reemplazaron los archivos existentes.
+close_behavior_exclude_recents_short_summary	ui	后台服务照常运行，防止误划清理	Background service stays active	バックグラウンドは継続	El servicio sigue activo
+close_behavior_exclude_recents_title	ui	从最近任务中隐藏	Hide from recents	最近のアプリに表示しない	Ocultar de recientes
+close_behavior_note_auto	ui	跟随运行模式（推荐）	Follow service mode (recommended)	動作モードに合わせる（推奨）	Seguir modo del servicio (recomendado)
+close_behavior_note_btn_end_run	ui	结束本次	End run	今回を終了	Finalizar
+close_behavior_note_btn_sleep	ui	按需休眠	Sleep	待機へ	Reposo
+close_behavior_note_btn_sleep_remote	ui	休眠（远程离线）	Sleep (remote off)	待機（遠隔オフ）	Reposo (remoto off)
+close_behavior_note_opt_auto_sub	ui	按需模式：结束本次唤醒；常开模式：切到按需休眠	On-Demand: ends run; Always-On: sleeps on demand	オンデマンド：今回を終了／常時オン：オンデマンド待機へ	Bajo demanda: finaliza; Siempre activo: reposo bajo demanda
+close_behavior_note_title	ui	通知栏关闭	Notification close	通知の閉じる	Cerrar desde notificación
+close_behavior_opt_end_run_sub	ui	关闭当前副屏；按需模式立刻休眠，保留下次唤起与预约	Closes screen & sleeps immediately in On-Demand; keeps wake & schedules	副画面を閉じます（オンデマンド時は即待機、起動待機と予約を維持）	Cierra la pantalla y reposa en Bajo demanda manteniendo horarios
+close_behavior_opt_shutdown_sub	ui	停用全部后台服务、远程与预约，下次需手动开启	Stops all background services, remote access, and schedules	全サービス・遠隔・予約を完全停止（次回は手動でオン）	Detiene todo, acceso remoto y horarios hasta reactivar
+close_behavior_opt_sleep_sub	ui	清除常驻通知并转为按需休眠，保留本机唤起与预约	Clears ongoing notification and switches to On-Demand standby	常駐通知を消してオンデマンド待機へ移行（起動待機と予約を維持）	Quita la notificación y pasa a Bajo demanda manteniendo horarios
+close_behavior_preview_hidden	ui	不显示在最近任务	Hidden from Recents	履歴に非表示	Oculto en Recientes
+close_behavior_recents_auto	ui	跟随运行模式（推荐）	Follow service mode (recommended)	動作モードに合わせる（推奨）	Seguir modo del servicio (recomendado)
+close_behavior_recents_opt_auto_sub	ui	按需模式：结束本次并休眠；常开模式：后台继续	On-Demand: ends run & sleeps; Always-On: keeps running	オンデマンド：終了して待機／常時オン：継続	Bajo demanda: finaliza y reposa; Siempre activo: sigue
+close_behavior_recents_opt_keep_sub	ui	只移除卡片，服务与副屏按当前模式照常运行	Removes the card only; service and screen keep running	カードだけ消し、サービスと副画面は継続します	Solo quita la tarjeta; el servicio sigue activo
+close_behavior_recents_title	ui	划掉卡片时	Swipe card away	カード削除時	Al deslizar tarjeta
+close_behavior_section_actions	ui	关闭按钮	Close buttons	閉じるボタン	Botones de cierre
+close_behavior_section_preview	ui	当前生效预览 · {0}	Active preview · {0}	現在の有効動作 · {0}	Vista previa actual · {0}
+close_behavior_section_recents	ui	最近任务	Recents	最近のアプリ	Recientes
+close_behavior_shield_link	ui	自定义关闭与最近任务行为 ›	Customize close & recents behavior ›	終了・履歴表示の挙動を設定 ›	Personalizar cierre y recientes ›
+close_behavior_short_auto	ui	跟随模式	Follow mode	モード連動	Seguir modo
+close_behavior_short_end_run	ui	结束本次	End run	今回を終了	Finalizar
+close_behavior_short_hide	ui	仅隐藏窗口	Hide window	小窓を隠す	Solo ocultar
+close_behavior_short_keep	ui	后台继续	Keep running	バックグラウンド継続	Seguir activo
+close_behavior_short_shutdown	ui	彻底关闭	Shut down	完全終了	Apagar
+close_behavior_short_sleep	ui	按需休眠	Sleep	待機へ	Reposo
+close_behavior_toast_ended_and_sleeping	ui	已结束本次运行并休眠，下次仍可按需唤起	Ended and sleeping; ready for next on-demand wake	実行を終了して待機しました（次回も自動起動可）	Finalizado y en reposo; listo para despertar bajo demanda
+close_behavior_toast_run_ended	ui	已结束本次副屏运行	Current background run ended	今回の副画面実行を終了しました	Ejecución actual finalizada
+close_behavior_toast_service_off	ui	服务已彻底关闭	Service shut down	サービスを完全終了しました	Servicio apagado
+close_behavior_wake_guarantee	ui	「结束本次」与「按需休眠」均保留本机唤起与预约闹钟；彻底停用请选择「彻底关闭」。	'End run' and 'Sleep' both keep local wake and schedules active. Only 'Shut down' disables everything.	「今回を終了」「待機へ」は起動待機と予約を維持します。完全停止は「完全終了」を選択。	«Finalizar» y «Reposo» mantienen el despertar y los horarios; solo «Apagar» detiene todo.
+close_behavior_window_opt_end_run	ui	结束本次（推荐）	End run (recommended)	今回を終了（推奨）	Finalizar (recomendado)
+close_behavior_window_opt_end_run_sub	ui	关闭当前副屏；按需模式同时休眠，下次仍可自动唤起	Closes screen (and sleeps if On-Demand); ready for next wake	副画面を閉じます（オンデマンド時は即待機、次回も自動起動可）	Cierra la pantalla y reposa si está en Bajo demanda
+close_behavior_window_opt_hide_sub	ui	隐藏悬浮窗，AI 继续在后台操作（通知栏可重新显示）	Hides the floating window while AI keeps working in background	小窓だけ隠し、AIは裏で続行します（通知から再表示可）	Oculta la ventana flotante mientras la IA sigue trabajando
+close_behavior_window_title	ui	副屏窗口 ×	Screen window ×	副画面ウィンドウ ×	Ventana de pantalla ×
 cloudflared_a_waf_bot_protection_or	ui	这个域名上的 WAF、机器人防护或 Access 规则拦下了访问。为这个子域名关闭“机器人对抗模式”等防护，或单独放行。	A WAF, bot protection or Access rule on this hostname blocked it. Turn off Bot Fight Mode and similar protection for this subdomain, or allow it.	このホスト名の WAF、ボット対策、Access ルールにブロックされました。このサブドメインの Bot Fight Mode などの保護をオフにするか、許可してください。	Una regla de WAF, protección contra bots o Access de este nombre de host bloqueó el acceso. Desactiva Bot Fight Mode y otras protecciones similares para este subdominio, o permite el acceso.
 cloudflared_built_in_cloudflare_component_missing	ui	内置 Cloudflare 组件缺失（{0}）	Built-in Cloudflare component missing ({0})	内蔵 Cloudflare コンポーネントがありません（{0}）	Falta el componente integrado de Cloudflare ({0})
 cloudflared_cannot_reach_cloudflare_its_edge	ui	连不上 Cloudflare：查不到 Cloudflare 的接入地址。检查网络；开着代理 VPN 时，把 Agent-VScreen 设为直连或分流放行。	Cannot reach Cloudflare: its edge addresses could not be looked up. Check the network; with a proxy VPN on, let Agent-VScreen bypass it.	Cloudflare に接続できません：エッジのアドレスを解決できませんでした。ネットワークを確認し、プロキシ VPN がオンなら Agent-VScreen を除外してください。	No se puede conectar con Cloudflare: no se pudieron resolver sus direcciones de acceso. Revisa la red; si hay una VPN con proxy activa, configura Agent-VScreen para que la omita.
@@ -677,7 +723,6 @@ control_the_user_took_over_the	agent	用户接管了副屏，这一步没有做�
 detector_built_in_small_model	ui	内置小模型	Built-in small model	内蔵の小型モデル	Modelo pequeño integrado
 detector_downloading	ui	下载中 {0}%	Downloading {0}%	ダウンロード中{0}%	Descargando {0}%
 detector_enable_icon_finder	ui	开启无字图标识别	Enable icon finder	アイコン検出を有効化	Activar detector de iconos
-detector_finds_buttons_and_icons_without	ui	识别没有文字标签的按钮和图标	Finds buttons and icons without text labels	文字ラベルのないボタンやアイコンを見つけます	Detecta botones e iconos sin etiqueta de texto
 detector_finds_tappable_items_without_words	ui	在本机找出图标、×、开关这类没有文字的可点目标，agent 的元素列表里会多出“（无文字 图标）”，可以直接 tap #编号。	Finds tappable items without words (icons, ×, switches) on this phone; the agent's element list gains "(no text icon)" entries it can tap by #number.	この端末で文字のないタップ可能な要素（アイコン、×、スイッチ）を見つけます。エージェントの要素リストに「（文字なしアイコン）」が追加され、#番号でタップできます。	Detecta en este teléfono elementos tocables sin texto (iconos, ×, interruptores); la lista de elementos del agente incluirá entradas "(icono sin texto)" que se pueden tocar con tap #número.
 detector_i_understand_turn_on	ui	已了解，开启	I understand, turn on	理解したのでオンにする	Entendido, activar
 detector_icon_without_text_detection	ui	无字图标识别	Icon without text detection	文字のないアイコンの検出	Detección de iconos sin texto
@@ -692,23 +737,70 @@ detector_unavailable	ui	不可用	Unavailable	利用不可	No disponible
 event_hub_and_broadcast_to	agent	，并广播给 {0}	 and broadcast to {0}
 event_hub_queued_for_session_collect_with	agent	已放进会话 {0} 的事件队列（vscreen events 取）	Queued for session {0} (collect with vscreen events)
 event_hub_unavailable	ui	事件存储暂不可用。	Event storage is unavailable.	イベントの保存領域を利用できません。	El almacenamiento de eventos no está disponible por ahora.
+feedback_chip_battery_drain	ui	后台耗电偏快	High background battery drain	バックグラウンドの電池消費が早い	Alto consumo de batería en segundo plano
+feedback_chip_bg_stop	ui	后台运行自行停止	Stops by itself in background	バックグラウンドで勝手に止まる	Se detiene solo en segundo plano
+feedback_chip_blank_screen	ui	副屏白屏或黑屏	Blank white/black screen	副画面が白・黒画面になる	Pantalla secundaria en blanco o negro
+feedback_chip_cant_tap	ui	点不了界面	Cannot tap the screen	画面をタップできない	No se puede tocar la pantalla
+feedback_chip_heat_high	ui	待机或运行发热明显	Device gets noticeably hot	待機・動作時の発熱が大きい	El dispositivo se calienta demasiado
+feedback_chip_input_fail	ui	打字或按键无效	Typing or keys do nothing	文字入力やキー操作が効かない	Escribir o pulsar teclas no funciona
+feedback_chip_ocr_wrong	ui	识别不准或漏元素	Misreads text or misses buttons	文字認識や要素検出が不正確	Lectura de texto o botones imprecisa
+feedback_chip_open_crash	ui	打开副屏时闪退	Exits when opening screen	副画面を開くと落ちる	Se cierra al abrir la pantalla secundaria
+feedback_chip_recents_crash	ui	切最近任务或后台退出	Exits when switching to Recents	最近使ったアプリ切替で終了	Se cierra al abrir recientes
+feedback_chip_remote_fail	ui	远程或公网连不上	Remote / public access fails	リモート・外部接続できない	Falla el acceso remoto o público
+feedback_chip_shizuku_fail	ui	Shizuku 连不上或超时	Shizuku connection timed out	Shizuku 接続失敗・タイムアウト	Shizuku no conecta o agota tiempo
+feedback_chip_wake_fail	ui	按需模式无法唤起	On-demand wake fails	オンデマンド起動できない	No se despierta en modo bajo demanda
+feedback_copied_and_opened	ui	完整脱敏诊断已复制，已打开 GitHub 提交页	Full redacted diagnostics copied; opened GitHub issue page	完全な伏せ字済み診断をコピーし、GitHub 報告ページを開きました	Diagnóstico completo copiado; se abrió la página de GitHub
+feedback_diag_tools_section	ui	诊断工具	Diagnostic tools	診断ツール	Herramientas de diagnóstico
+feedback_freq_always	ui	每次必现	Every time	毎回再現	Siempre
+feedback_freq_once	ui	只遇到一次	Happened once	1回のみ	Solo una vez
+feedback_freq_sometimes	ui	偶尔出现	Sometimes	時々起きる	A veces
+feedback_issue_triage_header	ui	### 本地自动初诊⏎{0}⏎⏎	### Auto-triage⏎{0}⏎⏎	### 自動初期診断⏎{0}⏎⏎	### Diagnóstico automático local⏎{0}⏎⏎
+feedback_page_title	ui	反馈问题	Report a problem	問題を報告	Informar de un problema
+feedback_preview_diag	ui	查看即将附带的脱敏诊断	Preview redacted diagnostics	添付される伏せ字済み診断を見る	Ver diagnóstico anonimizado adjunto
+feedback_quick_chips_label	ui	常见现象（点选可快填）	Common symptoms (tap to fill)	よくある現象（タップで入力）	Síntomas frecuentes (toca para rellenar)
+feedback_scene_label	ui	涉及应用或模式（选填）	Target app or mode (optional)	対象アプリやモード（任意）	App o modo afectado (opcional)
+feedback_scene_placeholder	ui	例如：微信 / 系统设置 / 按需模式	e.g. Settings, Calculator, On-Demand	例：設定 / 電卓 / オンデマンド	p. ej., Ajustes, Calculadora, Bajo demanda
+feedback_scene_unspecified	ui	未填写	Not specified	未記入	No especificado
+feedback_section_details	ui	补充细节	Details	詳細	Detalles
+feedback_section_freq	ui	复现频率	How often it happens	再現頻度	Frecuencia
+feedback_section_topic	ui	问题类型	Problem type	問題の種類	Tipo de problema
+feedback_steps_hint_short	ui	请至少简单写几步操作（6 字以上），否则开发者很难判断怎么触发的	Please add brief reproduction steps (6+ chars) so this can actually be diagnosed	再現手順を簡単に（6文字以上）ご記入ください	Añade pasos breves de reproducción (6+ caracteres) para poder diagnosticarlo
+feedback_steps_label	ui	怎么触发的（必填）	How to reproduce (required)	再現手順（必須）	Cómo reproducirlo (obligatorio)
+feedback_steps_placeholder	ui	1. 在哪里点了什么或执行了什么操作⏎2. 预期怎样，实际发生了什么	1. What you opened or did⏎2. What you expected vs. what happened	1. 何を開いてどんな操作をしたか⏎2. 期待した動作と実際の現象	1. Qué abriste o hiciste⏎2. Qué esperabas frente a qué ocurrió
+feedback_submit_github	ui	复制完整诊断并前往 GitHub 提交	Copy full diagnostics & open GitHub	診断をコピーして GitHub へ進む	Copiar diagnóstico y abrir GitHub
+feedback_title_label	ui	一句话概括现象（必填）	One-line summary (required)	現象の一行要約（必須）	Resumen en una línea (obligatorio)
+feedback_title_placeholder	ui	例如：点不了副屏界面 / 切最近任务闪退	e.g. Cannot tap virtual screen / Exits on Recents	例：副画面をタップできない / 履歴切替で終了	p. ej., No responde al tacto / Se cierra en recientes
+feedback_triage_header	ui	本地自动初诊	Local auto-diagnosis	ローカル自動診断	Diagnóstico automático local
+feedback_triage_open_setup	ui	去首次配置排查	Open Setup to fix	初期設定で確認	Abrir configuración
 field_ambiguous	ui	有多个匹配，请选一个唯一的结果和标签。	More than one match. Choose a result and label that appear only once.	一致するものが複数あります。一つしかない結果とラベルを選んでください。	Hay varias coincidencias. Elige un resultado y una etiqueta que aparezcan una sola vez.
 field_changed	ui	页面、会话或副屏变了，或这次圈选已过期。请重新圈选。	The page, session or background screen changed, or this selection expired. Select again.	ページ、セッション、バックグラウンド画面が変わったか、この選択が期限切れです。選び直してください。	Cambió la página, la sesión o la pantalla en segundo plano, o la selección caducó. Vuelve a seleccionar.
 field_consent	ui	发送标签、结果和读取方式，不发图片和页面标识。提问的 agent 在本会话、这块副屏上 10 分钟内可以重读这一项。	Sends the label, the value and how it was read, not the picture or the page marker. The agent that asked can read this result again in this session on this background screen for 10 minutes.	ラベル、値、読み取り方法を送ります。画像やページの目印は送りません。質問したエージェントは、このセッションとバックグラウンド画面で 10 分間この結果を読み直せます。	Se envían la etiqueta, el valor y cómo se leyó, no la imagen ni el marcador de página. El agente que preguntó puede volver a leer este resultado en esta sesión y esta pantalla en segundo plano durante 10 minutos.
-field_label	ui	2/3  已选「{0}」。点同一行左边的标签。	2/3  Selected "{0}". Tap the label to its left on the same row.	2/3  「{0}」を選びました。同じ行の左にあるラベルをタップします。	2/3  Seleccionaste «{0}». Toca la etiqueta a su izquierda en la misma fila.
-field_local	ui	圈选结果 · 只在本机	Select a result · stays on this phone	結果を選ぶ · この端末内のみ	Seleccionar un resultado · solo en este teléfono
-field_missing	ui	没有找到唯一的结果。检查页面标识和同一行的标签。	The result was not found. Check the page marker and the label on its row.	結果が見つかりません。ページの目印と同じ行のラベルを確認してください。	No se encontró el resultado. Comprueba el marcador de página y la etiqueta de su fila.
+field_label	ui	2/3  已选结果值「{0}」。再点它左侧或上下的固定名称标签。	2/3  Selected value "{0}". Now tap its fixed label to the left, above or below.	2/3  値「{0}」を選びました。左または上下にある固定ラベルをタップします。	2/3  Seleccionaste el valor «{0}». Ahora toca su etiqueta fija a la izquierda, arriba o abajo.
+field_label_duplicate	ui	「{0}」在当前页出现了多次，请选一个唯一标签。	"{0}" appears more than once on this page. Pick a unique label.	「{0}」はこのページに複数あります。一意なラベルを選んでください。	«{0}» aparece más de una vez en esta página. Elige una etiqueta única.
+field_manual_adjust	ui	手动微调	Adjust anchors	手動調整	Ajustar anclas
+field_missing	ui	没有找到唯一的结果。检查页面标识和结果旁边或上下的标签。	No unique result. Check the page marker and the label beside, above or below the result.	結果を特定できません。ページの目印と結果の横か上下のラベルを確認してください。	No hay un resultado único. Comprueba el marcador de página y la etiqueta al lado, encima o debajo del resultado.
 field_new_value	ui	结果变了，请核对新值。	The value changed. Check the new value.	値が変わりました。新しい値を確認してください。	El valor cambió. Comprueba el nuevo valor.
 field_notify	ui	打开副屏，圈选并核对一项结果。	Open the background screen to select and check a result.	バックグラウンド画面を開き、結果を選んで確認してください。	Abre la pantalla en segundo plano para seleccionar y comprobar un resultado.
-field_page	ui	3/3  点「{0}」上方能认出这一页的文字，比如楼层名。	3/3  Tap text above "{0}" that tells this page apart, such as a floor name.	3/3  「{0}」の上にある、このページを見分けられる文字（階の名前など）をタップします。	3/3  Toca el texto encima de «{0}» que identifica esta página, como el nombre de una planta.
+field_page	ui	3/3  最后点「{0}」上方的页面标题（用于确认没跳错页）。	3/3  Tap a page title above "{0}" to confirm you are on the right page.	3/3  最後に「{0}」の上にあるページ見出しをタップします（別ページとの誤認防止）。	3/3  Toca un título de página encima de «{0}» para confirmar que es la página correcta.
+field_page_duplicate	ui	「{0}」在当前页出现了多次，请选一个更唯一的上方标题。	"{0}" appears more than once on this page. Pick a more unique title above.	「{0}」はこのページに複数あります。より一意な上の見出しを選んでください。	«{0}» aparece más de una vez en esta página. Elige un título superior único.
 field_page_section	ui	结果和标签之间的内容变了，可能不是同一栏。请重新核对。	What lies between the label and the page marker changed, so this may be another section. Review it again.	ラベルとページの目印の間の内容が変わったため、別の欄かもしれません。確認し直してください。	Cambió lo que hay entre la etiqueta y el marcador de página; puede ser otra sección. Revísalo de nuevo.
 field_pick	ui	圈选结果	Select a result	結果を選ぶ	Seleccionar un resultado
+field_pick_bad_relation	ui	「{1}」不在「{0}」的紧邻左侧或上下位置，请重选标签。	"{1}" is not directly beside, above or below "{0}". Pick its label instead.	「{1}」は「{0}」のすぐ左または上下にありません。ラベルを選び直してください。	«{1}» no está justo al lado, arriba o abajo de «{0}». Elige su etiqueta.
+field_pick_empty	ui	这里没有可读文字或数字；如需给 agent 指认纯图标，请改用圈选区域（ask --area）。	No readable text or numbers here. For a textless icon, use area selection (ask --area).	ここに読み取れる文字や数字がありません。文字のないアイコンには範囲指定（ask --area）を使ってください。	No hay texto ni números legibles aquí. Para un icono sin texto, usa la selección de área (ask --area).
+field_pick_multiple	ui	框里包含多段文字，请框小一点只选一项。	More than one text item is inside the box. Drag a tighter box around one item.	枠の中に複数の文字が入っています。一つだけ囲むように枠を小さくしてください。	Hay varios textos dentro del recuadro. Haz el recuadro más pequeño para elegir solo uno.
+field_pick_order_reversed	ui	「{0}」在「{1}」右边：请先点右侧结果值（如「{0}」），再点左侧标签（如「{1}」）。	"{0}" is to the right of "{1}". Tap the value on the right ("{0}") first, then its label on the left ("{1}").	「{0}」は「{1}」の右にあります。先に右の値（「{0}」）、次に左のラベル（「{1}」）を選んでください。	«{0}» está a la derecha de «{1}». Toca primero el valor a la derecha («{0}») y luego su etiqueta a la izquierda («{1}»).
+field_pick_same_cell	ui	不能选同一个元素，请点旁边或上下的固定名称标签。	Cannot pick the same item twice. Tap its label beside, above or below it.	同じ項目は選べません。横または上下のラベルを選んでください。	No puedes elegir el mismo elemento dos veces. Toca su etiqueta al lado, arriba o abajo.
 field_preview	ui	{0}  ·  {1}	{0}  ·  {1}	{0}  ·  {1}	{0}  ·  {1}
 field_read	ui	重新读取	Read again	読み直す	Volver a leer
+field_region_label	ui	数值	Value	値	Valor
 field_reset	ui	重选	Start over	選び直す	Empezar de nuevo
+field_screen_asleep	ui	副屏当前处于休眠或停放状态，请先唤醒或回到页面后再读取。	The background screen is asleep or parked. Wake it or return to the page before reading.	バックグラウンド画面がスリープまたは待機中です。画面を起こしてから読み取ってください。	La pantalla en segundo plano está en reposo o aparcada. Actívala o vuelve a la página antes de leer.
+field_secure_screen	ui	当前应用页面开启了防截屏保护，系统不允许读取这一画面。	This page blocks screen capture, so the system does not allow reading it.	このページは画面キャプチャを禁止しているため、読み取れません。	Esta página bloquea la captura de pantalla, por lo que el sistema no permite leerla.
+field_tap_smart	ui	直接点一下或框住你想读取的项，系统会自动匹配标签和标题。	Tap or box the item you want to read; its label and page title are matched automatically.	読み取りたい項目をタップまたは囲むと、ラベルと見出しを自動で関連付けます。	Toca o encuadra el elemento que quieras leer; su etiqueta y título se emparejarán automáticamente.
 field_unavailable	ui	这一画面没法安全读取。回到副屏上能读取的页面。	This picture cannot be read safely. Go back to a readable page on the background screen.	この画面は安全に読み取れません。バックグラウンド画面で読み取れるページに戻ってください。	Esta imagen no se puede leer con seguridad. Vuelve a una página legible en la pantalla en segundo plano.
+field_undo_pick	ui	退一步	Back one step	一つ戻す	Paso atrás
 field_usage	agent	look --field <编号> 单独用，不能和截图、回放参数一起用。	Use look --field <id> alone, without picture or replay options.
-field_value	ui	1/3  在定格的画面上点一下或框住一个结果。	1/3  Tap or box one result on this still picture.	1/3  静止した画面で結果を一つタップするか、枠で囲みます。	1/3  Toca o encuadra un resultado en esta imagen fija.
+field_value	ui	1/3  先点要读取的结果值（如数字、「已开启」等会变的项）。	1/3  First tap the value to read (e.g. a number or status like "On").	1/3  まず読み取る値（数値や「ON」など変わる項目）をタップします。	1/3  Primero toca el valor que quieres leer (p. ej., un número o estado como «Activado»).
 fullscreen_activity_background_screen	ui	后台副屏	Background screen	バックグラウンド画面	Pantalla en segundo plano
 fullscreen_activity_background_screen_closed_cannot_record	ui	副屏已关闭，无法重新录制	Background screen closed; cannot record again	バックグラウンド画面が閉じているため再記録できません	Pantalla en segundo plano cerrada; no se puede volver a grabar
 fullscreen_activity_close_screen	ui	关闭副屏	Close screen	画面を閉じる	Cerrar pantalla
@@ -817,7 +909,6 @@ kept_share_conflicts	ui	{0} 项与本机同名但内容不同：	{0} have the sa
 kept_share_damaged	ui	文件已损坏或被修改（校验不符）	The file is damaged or was modified (checksum mismatch)	ファイルが破損しているか変更されています（チェックサム不一致）	El archivo está dañado o se modificó (la suma de verificación no coincide)
 kept_share_done	ui	导入完成：新增 {0} 项，替换 {1} 项，跳过 {2} 项	Import complete: {0} added, {1} replaced, {2} skipped	インポート完了：追加 {0} 件、置き換え {1} 件、スキップ {2} 件	Importación completada: {0} añadidos, {1} reemplazados, {2} omitidos
 kept_share_empty	ui	文件中没有可导入的内容	The file has nothing to import	インポートできる内容がありません	El archivo no contiene nada que importar
-kept_share_entry_summary	ui	分享到其他设备，或从文件导入	Share to another device, or import from a file	他のデバイスに共有、またはファイルからインポート	Compartir con otro dispositivo o importar desde un archivo
 kept_share_export	ui	导出	Export	エクスポート	Exportar
 kept_share_failed	ui	无法读取文件	Could not read the file	ファイルを読み込めません	No se pudo leer el archivo
 kept_share_footer	ui	导出文件不含令牌、配对信息和截图，疑似密钥和联系方式会被隐去。	Exported files never include tokens, pairing data or screenshots. Anything that looks like a key or contact detail is hidden.	エクスポートしたファイルにはトークン、ペアリング情報、スクリーンショットは含まれません。キーや連絡先らしき文字列は伏せられます。	Los archivos exportados no incluyen tokens, datos de vinculación ni capturas de pantalla. Todo lo que parezca una clave o un dato de contacto se oculta.
@@ -865,57 +956,6 @@ liveness_unknown_reason	ui	原因未知	unknown reason	理由不明	motivo desco
 liveness_vivo_high_background_power_use	ui	vivo 后台高耗电	vivo High background power use	vivo の高バックグラウンド電力消費	vivo: Consumo elevado en segundo plano
 liveness_with_the_screen_on_the	ui	亮屏时系统在后台冻结过本应用 {0} 次（最近一次 {1} 秒）：冻结期间 agent 的命令会一直等，直到你打开本应用。	With the screen on, the system froze this app in the background {0} times (last time {1} s): while frozen, the agent's commands wait until you open this app.	画面オンのまま、システムがこのアプリをバックグラウンドで{0}回凍結しました（最後は{1}秒）。凍結中は、このアプリを開くまでエージェントのコマンドが待たされます。	Con la pantalla encendida, el sistema congeló esta aplicación en segundo plano {0} veces (la última hace {1} s). Mientras está congelada, los comandos del agente quedan en espera hasta que abras esta aplicación.
 liveness_xiaomi_autostart	ui	小米 自启动管理	Xiaomi Autostart	Xiaomi の自動起動	Xiaomi: Inicio automático
-local_query_activate	ui	改用版本 {0}	Use revision {0}	版 {0} を使う	Usar la versión {0}
-local_query_add_option	ui	再加一行备选	Add another row	別の行を追加	Añadir otra fila
-local_query_all	ui	全部查询	All queries	すべてのクエリ	Todas las consultas
-local_query_app_updated	ui	应用在保存这项查询后更新过。页面变了的话，查询会停在那一步，可以只修那一步。	The app was updated after this query was saved. If a page changed, the query stops there and you can repair just that step.	このクエリを保存した後にアプリが更新されました。ページが変わっていればクエリはそこで止まり、その手順だけ直せます。	La app se actualizó después de guardar esta consulta. Si alguna página cambió, la consulta se detendrá allí y podrás reparar solo ese paso.
-local_query_cancelled	ui	查询已停止。	The query stopped.	クエリを止めました。	La consulta se detuvo.
-local_query_checked	ui	{0} 核对 · {1}	Checked {0} · {1}	{0} に確認 · {1}	Comprobado {0} · {1}
-local_query_confirm_run	ui	确认刷新	Confirm and refresh	確認して更新	Confirmar y actualizar
-local_query_current_page	ui	只读取当前页，不点按。	Reads the current page only. No taps.	現在のページだけを読み、タップはしません。	Solo lee la página actual. Sin toques.
-local_query_draft_hint	ui	为每一步选一个能认出该页的标题，再圈选最后一页的结果。只保存你选的这些条件，不发给 agent。	For each tap, pick a title that tells its page apart, then select a result on the last page. Only the rules you pick are saved; nothing is sent to an agent.	各タップで、そのページを見分けられる見出しを選び、最後のページで結果を選びます。保存するのは選んだ条件だけで、エージェントには何も送りません。	Para cada toque, elige un título que identifique su página y luego selecciona un resultado en la última página. Solo se guardan las reglas que elijas; no se envía nada a ningún agente.
-local_query_empty	ui	还没有查询。在首页「在副屏打开应用」，接管后示教最多四次文字按钮点按，在保存页另存为查询。	No queries yet. Open an app on the background screen from the home page, take over and record a routine of up to four text-button taps, then save it as a query on the save page.	クエリはまだありません。ホームでバックグラウンド画面にアプリを開き、引き継いで文字ボタンのタップ（最大 4 回）をお手本として記録し、保存ページでクエリとして保存します。	Aún no hay consultas. Abre una app en la pantalla en segundo plano desde la página de inicio, toma el control y graba una rutina de hasta cuatro toques en botones de texto; luego guárdala como consulta en la página de guardado.
-local_query_failed	ui	查询没有完成。	The query did not finish.	クエリは完了しませんでした。	La consulta no terminó.
-local_query_fix_hint	ui	原来的按钮：「{0}」。选当前页的标题和按钮，核对后另存为新版本。这一步不会被点按。	The old button: "{0}". Pick this page's title and button, then save a new revision. This step is not tapped.	以前のボタン：「{0}」。このページの見出しとボタンを選び、新しい版として保存します。この手順はタップしません。	Botón anterior: «{0}». Elige el título y el botón de esta página y guarda una versión nueva. Este paso no se toca.
-local_query_full	ui	最多保存 {0} 项查询。先删除一项。	You can keep up to {0} queries. Delete one first.	保存できるクエリは最大 {0} 件です。先に一つ削除してください。	Puedes guardar hasta {0} consultas. Elimina una primero.
-local_query_full_lesson	ui	查询要保留完整的点按路线，不能跳过或删掉中间的步骤。	A query keeps the whole tap route. Steps in between cannot be skipped or removed.	クエリはタップの経路全体を保ちます。途中の手順は省いたり消したりできません。	Una consulta conserva toda la ruta de toques. No se pueden saltar ni quitar pasos intermedios.
-local_query_halt_at	ui	停在第 {0} 步，已尝试点按 {1} 次。	Stopped at step {0} after {1} tap attempts.	手順 {0} で止まりました。試したタップは {1} 回です。	Se detuvo en el paso {0} tras {1} intentos de toque.
-local_query_ineligible	ui	这次示教不能另存为查询。请在你自己打开的副屏上重新示教：最多四次文字按钮点按，不输入文字，不用手势。	This routine cannot be saved as a query. Record it again on a background screen you opened yourself: up to four text-button taps, no typing, no gestures.	このお手本はクエリとして保存できません。自分で開いたバックグラウンド画面で記録し直してください。文字ボタンのタップは最大 4 回で、文字入力やジェスチャーは使いません。	Esta rutina no se puede guardar como consulta. Vuelve a grabarla en una pantalla en segundo plano que hayas abierto tú: hasta cuatro toques en botones de texto, sin escribir ni gestos.
-local_query_intro	ui	从核对过的起始页手动刷新一项结果。只在你接管的副屏上运行，不发送结果，不在后台或按预约运行。	Refresh a result by hand from a reviewed starting page. Runs only on the background screen you took over; it sends nothing and never runs in the background or on a schedule.	確認済みの開始ページから、結果を手動で更新します。引き継いだバックグラウンド画面でだけ動き、何も送らず、バックグラウンドや予約では動きません。	Actualiza un resultado a mano desde una página de inicio revisada. Solo funciona en la pantalla en segundo plano que controlas; no envía nada ni se ejecuta en segundo plano o con programación.
-local_query_keep_output	ui	保留查找条件	Keep the lookup rule	検索条件を残す	Conservar la regla de búsqueda
-local_query_last_checked	ui	上次成功：{0} · {1}（不是这次的结果）	Last success: {0} · {1} (not from this run)	前回の成功：{0} · {1}（今回の結果ではありません）	Último resultado correcto: {0} · {1} (no es de esta ejecución)
-local_query_marker	ui	页面标题	Page title	ページの見出し	Título de la página
-local_query_name_taken	ui	这个应用已经有一项叫「{0}」的查询。换一个名字。	This app already has a query named "{0}". Choose another name.	このアプリには「{0}」というクエリがすでにあります。別の名前にしてください。	Esta app ya tiene una consulta llamada «{0}». Elige otro nombre.
-local_query_needs_manual	ui	这一步需要另外授权，或可能是敏感操作。请你自己点，查询不会自动点按。	This step needs a separate permission or may be sensitive. Tap it yourself; the query will not.	この手順は別の許可が必要か、機密性のある操作かもしれません。ご自身でタップしてください。クエリはタップしません。	Este paso necesita un permiso aparte o puede ser delicado. Tócalo tú; la consulta no lo hará.
-local_query_not_a_button	ui	没有找到能可靠认出的唯一文字按钮。	No single text button could be found reliably.	確実に見分けられる文字ボタンが一つも見つかりません。	No se encontró de forma fiable un único botón de texto.
-local_query_not_at_start	ui	副屏不在这项查询的起始页，所以一步都没做。先走到起始页再刷新。	The background screen is not on this query's starting page, so nothing was done. Go to the starting page, then refresh.	バックグラウンド画面がこのクエリの開始ページにないため、何もしていません。開始ページに移ってから更新してください。	La pantalla en segundo plano no está en la página de inicio de esta consulta, así que no se hizo nada. Ve a la página de inicio y vuelve a actualizar.
-local_query_option_conflict	ui	备选行要在同一页、标签不同，结果类型和单位相同。	Pick a different label on the same page, with the same kind of result and unit.	同じページで別のラベルを選んでください。結果の種類と単位は同じにします。	Elige otra etiqueta en la misma página, con el mismo tipo de resultado y unidad.
-local_query_own_screen	ui	在你自己接管的副屏上运行。副屏或控制权变了就会停下。	Run it on a background screen you took over. It stops if the screen or control changes.	引き継いだバックグラウンド画面で実行します。画面や操作権が変わると止まります。	Ejecútala en una pantalla en segundo plano que controles. Se detiene si cambia la pantalla o el control.
-local_query_page_not_reached	ui	点按后没有到达下一页。	The next page did not appear after the tap.	タップの後に次のページが表示されませんでした。	La página siguiente no apareció después del toque.
-local_query_pick_output	ui	圈选查询结果	Select the result	結果を選ぶ	Seleccionar el resultado
-local_query_repair_step	ui	只修第 {0} 步	Repair step {0} only	手順 {0} だけ直す	Reparar solo el paso {0}
-local_query_repaired	ui	已保存版本 {0}，原来的版本也保留。查询没有接着运行。	Saved revision {0}; the earlier one is kept. The query did not go on.	版 {0} を保存しました。以前の版も残っています。クエリは続けて実行していません。	Se guardó la versión {0}; la anterior se conserva. La consulta no continuó.
-local_query_restore	ui	其他版本	Other revisions	他の版	Otras versiones
-local_query_result_option	ui	结果行	Result row	結果の行	Fila del resultado
-local_query_run	ui	刷新	Refresh	更新	Actualizar
-local_query_run_consent	ui	这次最多点按 {0} 次，然后核对结果。点按可能改变应用里的内容，请确认上面的步骤都是你要做的。	This run taps up to {0} times, then checks the result. Taps can change things in the app, so make sure the steps above are what you want.	今回は最大 {0} 回タップしてから結果を確認します。タップでアプリの内容が変わることがあるので、上の手順でよいか確認してください。	Esta ejecución toca hasta {0} veces y luego comprueba el resultado. Los toques pueden cambiar cosas en la app, así que confirma que los pasos de arriba son los que quieres.
-local_query_running	ui	正在刷新，随时可以停止。	Refreshing. You can stop at any time.	更新中です。いつでも止められます。	Actualizando. Puedes detenerla en cualquier momento.
-local_query_save	ui	另存为查询	Save as a query	クエリとして保存	Guardar como consulta
-local_query_save_failed	ui	没有完成。检查当前页面、你的选择和手机存储。	Could not finish. Check the current page, your choices and the phone's storage.	完了できませんでした。現在のページ、選んだ内容、端末の空き容量を確認してください。	No se pudo terminar. Comprueba la página actual, lo que elegiste y el almacenamiento del teléfono.
-local_query_save_revision	ui	保存修好的版本	Save the repaired revision	直した版を保存	Guardar la versión reparada
-local_query_saved	ui	已另存为查询。原来的示教还可以另外保存。	Saved as a query. You can still save the routine itself separately.	クエリとして保存しました。お手本そのものも別に保存できます。	Se guardó como consulta. Aún puedes guardar la rutina por separado.
-local_query_set_aside	ui	有 {0} 项查询读不出来，已移到一边，没有删除。其余查询照常可用。	{0} queries could not be read and were moved aside, not deleted. The others work as before.	{0} 件のクエリが読み取れなかったため、削除せずに別に移しました。ほかのクエリは今までどおり使えます。	{0} consultas no se pudieron leer y se apartaron sin eliminarlas. Las demás funcionan como antes.
-local_query_signer_changed	ui	这个应用的签名变了，可能不是原来那个应用。这项查询只能删除。	This app's signature changed, so it may not be the same app. This query can only be deleted.	このアプリの署名が変わったため、同じアプリではないかもしれません。このクエリは削除しかできません。	La firma de esta app cambió, así que puede no ser la misma app. Esta consulta solo se puede eliminar.
-local_query_source_ocr	ui	文字识别	Text recognition	文字認識	Reconocimiento de texto
-local_query_source_tree	ui	无障碍文字	Accessibility text	アクセシビリティの文字	Texto de accesibilidad
-local_query_stale	ui	查询的版本、应用或副屏变了。请重新核对。	The query's revision, the app or the background screen changed. Review it again.	クエリの版、アプリ、またはバックグラウンド画面が変わりました。確認し直してください。	Cambió la versión de la consulta, la app o la pantalla en segundo plano. Revísala de nuevo.
-local_query_step	ui	第 {0} 步：点「{1}」	Step {0}: tap "{1}"	手順 {0}：「{1}」をタップ	Paso {0}: tocar «{1}»
-local_query_target	ui	文字按钮	Text button	文字ボタン	Botón de texto
-local_query_timeout	ui	没能及时核对结果。没有再点一次。	The result could not be checked in time. Nothing was tapped again.	時間内に結果を確認できませんでした。もう一度タップはしていません。	No se pudo comprobar el resultado a tiempo. No se volvió a tocar nada.
-local_query_title	ui	本机查询	Saved queries	保存したクエリ	Consultas guardadas
-local_query_unknown_effect	ui	先看一下副屏现在的样子：已经尝试的点按可能生效了，不会自动再点。	Look at the background screen first: a tap that was attempted may have taken effect, and it is not repeated.	まずバックグラウンド画面を見てください。試したタップは反映されたかもしれず、自動で繰り返すことはありません。	Mira primero la pantalla en segundo plano: un toque intentado pudo surtir efecto y no se repite.
-local_query_version	ui	版本 {0}	Revision {0}	版 {0}	Versión {0}
-local_query_wrong_page	ui	这不是核对过的页面。	This is not the page you reviewed.	確認したページではありません。	Esta no es la página que revisaste.
 look_agent_standby	ui	agent 待机	Agent standby	エージェント待機中	Agente en espera
 look_agent_stopped	ui	已停止 agent	Agent stopped	エージェントは停止中	Agente detenido
 look_agent_working	ui	agent 操作中	Agent working	エージェントが操作中	Agente operando
@@ -925,9 +965,10 @@ main_activity_copied	ui	已复制：{0}	Copied: {0}	コピーしました：{0}	
 main_activity_copied_2	ui	已复制：{0}（{1}）	Copied: {0} ({1})	コピーしました：{0}（{1}）	Copiado: {0} ({1})
 main_activity_shizuku_is_authorized	ui	Shizuku 已授权	Shizuku is authorized	Shizuku は許可済み	Shizuku autorizado
 main_activity_shizuku_showed_no_dialog_turn	ui	Shizuku 没有弹出授权框：在 Shizuku 的“授权应用”里打开 Agent-VScreen，再回来	Shizuku showed no dialog: turn Agent-VScreen on under "Authorized apps" in Shizuku, then come back	Shizuku がダイアログを表示しませんでした。Shizuku の「承認済みアプリ」で Agent-VScreen をオンにしてから戻ってください	Shizuku no mostró el cuadro de autorización: activa Agent-VScreen en "Aplicaciones autorizadas" de Shizuku y vuelve aquí
-manual_screen_an_agent_is_using_the	agent	agent 正在用副屏，等它这一轮结束，或先按“接管”	An agent is using the screen; wait for its turn to end, or tap Take over first
-manual_screen_opened_on_the_background_screen	agent	已在副屏打开 {0}	Opened {0} on the background screen
-manual_screen_the_service_is_off_turn	agent	服务关着：先在首页打开服务	The service is off: turn it on on the home page first
+manual_screen_an_agent_is_using_the	ui	agent 正在用副屏，等它这一轮结束，或先按“接管”	An agent is using the screen; wait for its turn to end, or tap Take over first	エージェントがバックグラウンド画面を使用中です。終了を待つか先に操作を引き継いでください	Un agente está usando la pantalla; espera a que termine o toma el control primero
+manual_screen_could_not_wake_service	ui	未能唤醒按需服务，请稍后再试或在右上角开关中开启服务	Could not wake the on-demand service. Try again or turn the service on from the top-right power menu.	オンデマンドサービスを起動できませんでした。再試行するか右上の電源ボタンから有効にしてください。	No se pudo activar el servicio bajo demanda. Inténtalo de nuevo o actívalo en el botón superior derecho.
+manual_screen_opened_on_the_background_screen	ui	已在副屏打开 {0}	Opened {0} on the background screen	バックグラウンド画面で {0} を開きました	Se abrió {0} en la pantalla en segundo plano
+manual_screen_the_service_is_off_turn	ui	服务已关闭，请先在首页右上角电源开关开启服务或切到按需模式	The service is off. Turn it on or switch to on-demand mode from the power button on the Home page.	サービスはオフです。ホーム右上の電源ボタンからオンまたはオンデマンドに切り替えてください。	El servicio está desactivado. Actívalo o cambia a modo bajo demanda desde el botón superior de Inicio.
 mcp_operates_apps_on_the_phone	agent	在看不见的副屏里操作手机上的应用（不占用户主屏）。参数 command 是一条 vscreen 命令行，例如 `launch 设置`、`act "tap 搜索; type 耳机; key enter until text:综合"`、`act`（看一眼）、`help act`、`help codes`。也可以用按命令分开的工具（vscreen_act、vscreen_launch …），参数是字段，不用拼命令行。⏎⏎	Operates apps on the phone on an invisible second screen (the user's screen is not used). The command parameter is one vscreen command line, e.g. `launch Settings`, `act "tap Search; type headphones; key enter until text:Results"`, `act` (look), `help act`, `help codes`. The per-command tools (vscreen_act, vscreen_launch …) take fields instead of a command line.⏎⏎
 mcp_optional_session_name_the_screen	agent	可选：会话名（副屏同一时间属于一个会话）	Optional: session name (the screen belongs to one session at a time)
 mcp_picture_attached	agent	[图{0}，见附图]	[picture {0}, attached]
@@ -1043,6 +1084,7 @@ overview_next_have_the_agent_save	ui	下一步：让 agent 保存能力说明	Ne
 overview_no_agent_has_used_it	ui	尚无 agent 使用记录	No agent has used it yet	まだエージェントの使用はありません	Ningún agente lo ha usado todavía
 overview_not_running_normally_starts_when	ui	平时不运行；本机 agent 发出命令或预约时间到时自动启动，空闲后自动停止。远程和公网仅在运行时在线	Not running normally. Starts when a local agent sends a command or a schedule is due, and stops when idle. Remote and public access are online only while it runs.	通常は実行しません。この端末のエージェントがコマンドを送るか予約時刻になると起動し、アイドル時に自動停止します。リモートと公開アクセスは実行中のみオンラインです。	Normalmente no está en ejecución. Se inicia cuando un agente local envía un comando o llega la hora de una tarea programada, y se detiene al quedar inactivo. El acceso remoto y público solo está en línea mientras se ejecuta.
 overview_off	ui	关闭	Off	オフ	Desactivado
+overview_on_demand_ready_to_open	ui	按需待命：手动打开应用或 agent 调用时自动唤醒	On demand: wakes automatically when you open an app or an agent connects	オンデマンド待機中：アプリを開くかエージェント接続時に自動起動します	Bajo demanda: se activa automáticamente al abrir una app o al conectarse un agente
 overview_once_connected_the_agent_operates	ui	连接后，agent 会在后台副屏中操作应用，不占用你正在使用的主屏。	Once connected, the agent operates apps on the background screen, not on the screen you are using.	接続すると、エージェントは使用中の画面ではなく、バックグラウンド画面でアプリを操作します。	Una vez conectado, el agente opera las aplicaciones en la pantalla en segundo plano, sin ocupar la pantalla principal que estás usando.
 overview_once_the_agent_follows_the	ui	agent 按接入消息完成配置后会自动连接	Once the agent follows the setup message, it connects automatically	エージェントが接続メッセージに従って設定すると、自動で接続されます	Cuando el agente siga el mensaje de configuración, se conectará automáticamente
 overview_open	ui	打开	Open	開く	Abrir
@@ -1063,7 +1105,7 @@ overview_setup_steps_left	ui	还差 {0} 项配置	{0} setup steps left	設定が
 overview_shizuku_or_root_and_accessibility	ui	Shizuku（或 Root）和无障碍：让它能在后台开一块副屏	Shizuku (or root) and accessibility: so it can open a background screen	Shizuku（または root）とユーザー補助：バックグラウンド画面を開くために必要	Shizuku (o Root) y Accesibilidad: para poder abrir una pantalla en segundo plano
 overview_something_needs_you	ui	有一项需要处理	Something needs you	対応が必要です	Hay un elemento que requiere tu atención
 overview_standby	ui	待机	Standby	待機中	En espera
-overview_standby_created_when_an_agent	ui	待机，agent 使用时自动创建	Standby; created when an agent uses it	待機中。エージェントが使うときに自動で作成されます	En espera; se crea cuando un agente la usa
+overview_standby_created_when_an_agent	ui	待机，agent 使用时自动创建，也可手动打开应用	Standby; created when an agent uses it, or open an app yourself	待機中。エージェント使用時に自動作成、手動でも開けます	En espera; se crea cuando un agente la usa o puedes abrir una app tú mismo
 overview_started_by_an_agent_tap	ui	已由 agent 启动，点按立即停止	Started by an agent. Tap to stop now.	エージェントが起動しました。タップするとすぐに停止します。	Iniciado por un agente. Toca para detenerlo ahora.
 overview_step	ui	第 {0} 步 · 已用 {1}	Step {0} · {1}	ステップ{0} · {1}	Paso {0} · {1} transcurridos
 overview_strong_confirmation	ui	需要强确认：{0}	Strong confirmation: {0}	強い確認：{0}	Confirmación reforzada: {0}
@@ -1119,41 +1161,6 @@ port_holder_a_system_service_uid	agent	系统服务（uid {0}）	a system servic
 port_holder_agent_vscreen_in_a_parallel	agent	分身或平行空间（用户 {0}）里的 Agent-VScreen	Agent-VScreen in a parallel space or clone (user {0})
 port_holder_an_old_process_of_this	agent	本 App 还没退出的旧进程	an old process of this app that has not exited yet
 port_holder_user	agent	（用户 {0}）	 (user {0})
-private_mcp_check_state	agent	看 structuredContent 里的状态；不会发送屏幕图片，也不会自动重跑。	Read the state in structuredContent. No screen pictures are sent and nothing reruns by itself.
-private_mcp_instructions	agent	这个配对只能用私人查询：列出手机用户开放给你的查询，请求运行一项，再取回用户核对后分享的数值。每次运行和分享都由用户在手机上决定。	This pairing can only use private queries: list the queries the phone user exposed to you, ask for one to run, then collect the number the user checked and chose to share. The user decides each run and each share on the phone.
-private_mcp_list	agent	列出手机用户开放给这个配对的数值查询。没有开放或已过期时为空。	Lists the numeric queries the phone user exposed to this pairing. Empty when none is exposed or the grant expired.
-private_mcp_request	agent	请求运行一项已开放的查询，不会直接操作手机。重试时用同一个 request_id，等用户在手机上处理，不要换新的 ID。	Asks for an exposed query to run; it does not operate the phone. Retry with the same request_id and wait for the user on the phone; do not use a new ID.
-private_mcp_result	agent	查看你这次请求的状态。只有用户核对并分享后才有数值；结果未知时不要自动重跑。	Shows the state of your request. A number comes back only after the user checked and shared it; do not rerun an unknown outcome by yourself.
-private_mcp_unavailable	agent	查询、请求或结果不可用。不要自动重跑，告诉用户。	The query, request or result is not available. Do not rerun it by yourself; tell the user.
-private_pairing_hint	ui	不能看屏，也不能做其他操作。你要另外开放一项数值查询，每次运行和分享都要在手机上同意。	No screen viewing and no other actions. You expose a numeric query separately and agree to each run and each share on the phone.	画面の表示やほかの操作はできません。数値のクエリを別に公開し、実行と共有のたびに端末で同意します。	Sin ver la pantalla ni otras acciones. Expones una consulta numérica por separado y apruebas cada ejecución y cada envío en el teléfono.
-private_pairing_level	ui	仅私人查询	Private queries only	プライベートクエリのみ	Solo consultas privadas
-private_phone_deleted_query	ui	已删除的查询	A deleted query	削除したクエリ	Una consulta eliminada
-private_phone_execute	ui	在这台手机上运行	Run on this phone	この端末で実行	Ejecutar en este teléfono
-private_phone_execute_hint	ui	只在你接管的这块副屏上按上面的步骤运行，结果不会自动发出。	Runs the steps above only on the background screen you took over. The result is not sent by itself.	引き継いだこのバックグラウンド画面でだけ上の手順を実行します。結果が自動で送られることはありません。	Ejecuta los pasos de arriba solo en la pantalla en segundo plano que controlas. El resultado no se envía solo.
-private_phone_grant	ui	开放这项查询	Expose this query	このクエリを公開	Exponer esta consulta
-private_phone_grant_report	ui	向 {3} 开放「{0}」里「{1}」的数值（单位：{2}），30 分钟内最多 5 次请求。对方能看到查询名。	Expose the number in "{1}" from "{0}" (unit: {2}) to {3}, for up to 5 requests in 30 minutes. They can see the query's name.	「{0}」の「{1}」の数値（単位：{2}）を {3} に公開します。30 分間で最大 5 回のリクエストです。相手にはクエリ名が見えます。	Exponer a {3} el número de «{1}» en «{0}» (unidad: {2}), hasta 5 solicitudes en 30 minutos. Verá el nombre de la consulta.
-private_phone_grant_what	ui	私人查询「{0}」 · {1}	Private query "{0}" · {1}	プライベートクエリ「{0}」 · {1}	Consulta privada «{0}» · {1}
-private_phone_history	ui	记录	History	履歴	Historial
-private_phone_history_note	ui	只保存日期、状态和是哪个配对，不保存数值、截图或凭据。结果未知时先在原应用里看一下，不会自动重跑。	Only dates, states and the pairing are kept; never values, pictures or credentials. After an unknown outcome, check the app itself; nothing reruns by itself.	保存するのは日付、状態、ペアリングだけで、値、画像、認証情報は保存しません。結果が不明なときはアプリ自体で確認してください。自動で再実行はしません。	Solo se guardan fechas, estados y la vinculación; nunca valores, imágenes ni credenciales. Si el resultado es incierto, compruébalo en la propia app; nada se repite solo.
-private_phone_intro	ui	只开放你选的一个数值。每次请求都要你在手机上运行，看过结果后再决定是否分享。	Expose only a number you pick. Each request runs on the phone when you say so, and you decide whether to share the value after seeing it.	選んだ数値だけを公開します。リクエストのたびに端末で実行し、結果を見てから共有するか決めます。	Expón solo un número que elijas. Cada solicitud se ejecuta en el teléfono cuando tú lo decides, y decides si compartes el valor después de verlo.
-private_phone_numeric_only	ui	没有可以开放的数值查询。保存查询时圈选一个数值；文字结果不能分享。	There is no numeric query to expose. Select a number when you save a query; text results cannot be shared.	公開できる数値のクエリがありません。クエリを保存するときに数値を選んでください。文字の結果は共有できません。	No hay ninguna consulta numérica para exponer. Selecciona un número al guardar una consulta; los resultados de texto no se pueden compartir.
-private_phone_pair_first	ui	先在公网 MCP 配对时选「仅私人查询」。	First pair a public MCP client with "Private queries only".	まず公開 MCP のペアリングで「プライベートクエリのみ」を選んでください。	Primero vincula un cliente MCP público con «Solo consultas privadas».
-private_phone_pairing	ui	私人查询配对	Private query pairing	プライベートクエリのペアリング	Vinculación de consultas privadas
-private_phone_public_off	ui	公网接入关着，不能开放或运行查询。	Public access is off, so queries cannot be exposed or run.	公開アクセスがオフのため、クエリを公開も実行もできません。	El acceso público está desactivado, así que no se pueden exponer ni ejecutar consultas.
-private_phone_requested	ui	{0} 请求「{1}」里的「{2}」。	{0} asked for "{2}" from "{1}".	{0} が「{1}」の「{2}」を求めています。	{0} pidió «{2}» de «{1}».
-private_phone_review	ui	查看请求	Review the request	リクエストを確認	Revisar la solicitud
-private_phone_share	ui	分享这个数值	Share this number	この数値を共有	Compartir este número
-private_phone_title	ui	私人查询	Private queries	プライベートクエリ	Consultas privadas
-private_phone_unavailable	ui	这一步没有完成。请看下面的当前状态。	This step did not finish. See the current state below.	この操作は完了しませんでした。下の現在の状態を見てください。	Este paso no terminó. Consulta el estado actual abajo.
-private_phone_verify	ui	只会发出：{0} {1}。请先核对。	Only this is sent: {0} {1}. Check it first.	送るのはこれだけです：{0} {1}。先に確認してください。	Solo se envía esto: {0} {1}. Compruébalo primero.
-private_query_need_title	ui	{0} 个私人查询请求	{0} private query requests	プライベートクエリのリクエスト {0} 件	{0} solicitudes de consulta privada
-private_query_notify_title	ui	{0} 请求一项私人查询	{0} asked for a private query	{0} がプライベートクエリを求めています	{0} pidió una consulta privada
-private_query_where	ui	在首页「在副屏打开应用」打开那个应用并接管，再在「本机查询 › 私人查询」里查看。	Open that app on the background screen from the home page and take over, then review it in Saved queries › Private queries.	ホームでそのアプリをバックグラウンド画面に開いて引き継ぎ、「保存したクエリ › プライベートクエリ」で確認します。	Abre esa app en la pantalla en segundo plano desde la página de inicio, toma el control y revísala en Consultas guardadas › Consultas privadas.
-private_state_attempted	ui	已尝试，未核对	Tried, not checked	試行済み・未確認	Intentada, sin comprobar
-private_state_checked	ui	数值已核对	Number checked	数値を確認済み	Número comprobado
-private_state_not_run	ui	没有运行	Not run	未実行	No ejecutada
-private_state_queued	ui	等你在手机上处理	Waiting for you on the phone	端末で対応待ち	Esperando en el teléfono
-private_state_unknown	ui	结果未知	Outcome unknown	結果不明	Resultado incierto
 privileged_agent_vscreen_has_no_permission	ui	Agent-VScreen 尚未获得 {0} 授权	Agent-VScreen has no {0} permission yet	Agent-VScreen にはまだ{0}の権限がありません	Agent-VScreen aún no tiene el permiso de {0}
 privileged_as_shell	ui	（shell 身份）	 (as shell)	（shell として）	 (como shell)
 privileged_not_started_with_root_yet	ui	还没用 root 启动：在 Agent-VScreen 首页的配置里点“用 Root 启动”	Not started with root yet: tap "Start with root" in Agent-VScreen's setup	まだ root で起動していません。Agent-VScreen の設定で「root で起動」をタップしてください	Aún no se inició con root: toca "Iniciar con Root" en la configuración de la pantalla principal de Agent-VScreen
@@ -1454,9 +1461,7 @@ records_diagnostics_and_feedback	ui	诊断与反馈	Diagnostics and feedback	診
 records_ended	ui	已结束	ended	終了	finalizado
 records_every_agent	ui	所有 agent	Every agent	すべてのエージェント	Todos los agentes
 records_feedback	ui	反馈	feedback	フィードバック	comentarios
-records_feedback_continue	ui	继续	Continue	続ける	Continuar
-records_feedback_issue_body	ui	**问题（{1}）：** {0}⏎⏎**怎么出现的（做了什么、出现多久了、能不能重现）：**⏎⏎**诊断摘要（已脱敏，只含与这类问题相关的部分；完整诊断已复制到剪贴板，可粘贴在下面）：**	**Problem ({1}):** {0}⏎⏎**How it happened (what you did, since when, can you repeat it):**⏎⏎**Diagnostics summary (redacted, only the parts for this kind of problem; the full report is on the clipboard, paste it below):**	**問題（{1}）：** {0}⏎⏎**どうやって起きたか（何をしたか、いつからか、再現できるか）：**⏎⏎**診断の概要（伏せ字済み、この種類の問題に関係する部分のみ。完全なレポートはクリップボードにあり、下に貼り付けられます）：**	**Problema ({1}):** {0}⏎⏎**Cómo ocurrió (qué hiciste, desde cuándo, si se puede repetir):**⏎⏎**Resumen de diagnóstico (anonimizado, solo con las partes relacionadas con este tipo de problema; el diagnóstico completo se copió al portapapeles, pégalo abajo):**
-records_feedback_one_line	ui	一句话说明发生了什么	In one line, what happened	何が起きたかを一行で	Describe en una línea lo ocurrido
+records_feedback_issue_body	ui	### 问题现象（{1}）⏎{0}⏎⏎### 涉及应用或场景⏎{2}⏎⏎### 复现频率⏎{3}⏎⏎### 复现步骤⏎{4}⏎⏎{5}### 脱敏诊断摘要（完整报告已复制到剪贴板，可粘贴补充）	### Symptom ({1})⏎{0}⏎⏎### Target app / mode⏎{2}⏎⏎### Frequency⏎{3}⏎⏎### Steps to reproduce⏎{4}⏎⏎{5}### Redacted diagnostics summary (full report copied to clipboard)	### 現象（{1}）⏎{0}⏎⏎### 対象アプリ・モード⏎{2}⏎⏎### 再現頻度⏎{3}⏎⏎### 再現手順⏎{4}⏎⏎{5}### 伏せ字済み診断概要（完全レポートはクリップボードにコピー済み）	### Síntoma ({1})⏎{0}⏎⏎### App o modo afectado⏎{2}⏎⏎### Frecuencia⏎{3}⏎⏎### Pasos para reproducir⏎{4}⏎⏎{5}### Resumen de diagnóstico anonimizado (el informe completo se copió al portapapeles)
 records_feedback_privacy	ui	摘要只放与这类问题有关的诊断；地址、令牌、屏幕上的文字和其他应用的名字已去掉。提交前可以在 GitHub 页面上检查和修改。	The summary holds only the diagnostics for this kind of problem; addresses, tokens, words on the screen and other apps' names are removed. You can check and edit it on GitHub before submitting.	概要にはこの種類の問題に関係する診断だけを入れ、アドレス・トークン・画面上の文字・他のアプリ名は除いています。送信前に GitHub 上で確認・編集できます。	El resumen contiene solo el diagnóstico relacionado con este tipo de problema; se eliminan direcciones, tokens, texto de la pantalla y nombres de otras apps. Puedes revisarlo y editarlo en GitHub antes de enviarlo.
 records_feedback_topic_action	ui	操作没生效或识别不对	An action did nothing or the screen was misread	操作が効かない・画面の読み取りが違う	Una acción no tuvo efecto o la pantalla se interpretó mal
 records_feedback_topic_connect	ui	连不上或配对失败	Cannot connect or pair	接続・ペアリングできない	No se puede conectar o falló la vinculación
@@ -1473,7 +1478,7 @@ records_ocr_test_explicit	ui	用内置测试图检查两套文字识别引擎	Ch
 records_ocr_test_running	ui	正在用测试图片检查文字识别…	Testing text recognition on a sample image…	サンプル画像で文字認識をテストしています…	Probando el reconocimiento de texto con una imagen de muestra…
 records_ocr_test_thermal	ui	手机温度过高，暂不能运行自检。	The phone is too warm to run the test now.	端末の温度が高いため、現在はテストを実行できません。	La temperatura del teléfono es demasiado alta para ejecutar la prueba ahora.
 records_ocr_test_unavailable	ui	未能完成文字识别自检。	The text recognition test did not finish.	文字認識テストを完了できませんでした。	La prueba de reconocimiento de texto no se completó.
-records_opens_a_new_issue_with	ui	选好问题类型后打开新建 issue，附相关诊断的脱敏摘要；相关诊断已复制，可粘贴	Pick the kind of problem, then a new issue opens with a redacted summary. The detailed diagnostics for that topic are copied for pasting.	問題の種類を選ぶと、伏せ字済みの概要つきで新しい issue を開きます。関連する詳しい診断は貼り付け用にコピーされます。	Elige el tipo de problema y se abrirá una incidencia nueva con un resumen anonimizado. El diagnóstico detallado de ese tema se copia para pegarlo.
+records_opens_a_new_issue_with	ui	本地自动初诊 + 结构化复现引导 + 脱敏日志，快速提交有效反馈	Local auto-diagnosis, guided repro steps, and redacted logs for actionable issues	自動診断・再現ガイド・伏せ字済みログ付きで分かりやすく報告できます	Diagnóstico local, guía de reproducción y registros anonimizados para reportes útiles
 records_questions	ui	提问	Questions	質問	Preguntas
 records_refresh	ui	刷新	Refresh	更新	Actualizar
 records_report_a_problem	ui	反馈问题	Report a problem	問題を報告	Informar de un problema
@@ -1596,7 +1601,6 @@ service_control_the_user_turned_the_service	ui	用户关闭了服务	the user tu
 service_control_will_not_start_automatically_use	ui	不会自动启动，点右上角电源键重新打开	Will not start automatically; use the power button at the top to turn it on	自動では起動しません。右上の電源ボタンでオンにしてください	No se iniciará automáticamente; usa el botón de encendido de la parte superior para activarlo
 settings_a_routine_is_a_procedure	ui	示教是你在副屏上录制并保存的操作流程。agent 用 act "use 名称" 调用；点开可查看每一步，不再需要的可删除。⏎⏎示教在全屏页面录制：由 agent 用 teach 发起请求，或你接管后手动开始录制。	A routine is a procedure you recorded on the background screen and saved. An agent calls it with act "use name"; open one to see its steps, and delete those you no longer need.⏎⏎Routines are recorded on the full-screen page: an agent requests one with teach, or you take over and start recording.	お手本とは、バックグラウンド画面で記録して保存した手順です。エージェントは act "use 名前" で呼び出します。開くと手順を確認でき、不要になったものは削除できます。⏎⏎お手本は全画面ページで記録します：エージェントが teach で依頼するか、自分で操作を引き継いで記録を始めます。	Una rutina es un procedimiento que grabaste en la pantalla en segundo plano y guardaste. Un agente la invoca con act "use nombre"; ábrela para ver sus pasos y elimina las que ya no necesites.⏎⏎Las rutinas se graban en una página de pantalla completa: un agente la solicita con teach, o tú tomas el control e inicias la grabación manualmente.
 settings_a_token_is_an_agent	ui	令牌是 agent 的访问凭据，持有令牌即可在副屏上操作你的应用，请只提供给信任的 agent。服务只接受本机请求（开启远程后还接受你 Tailscale 网络内的设备），拒绝所有网页发起的调用。重新生成主令牌后旧令牌立即失效，使用它的 agent 需重新接入。	A token is an agent's credential: whoever holds it can operate your apps on the background screen, so give it only to agents you trust. The service accepts only this phone (and, with remote access on, devices in your Tailscale network) and refuses all calls from web pages. Regenerating the main token invalidates the old one at once; agents using it must connect again.	トークンはエージェントの認証情報です。持っている人はバックグラウンド画面でアプリを操作できるので、信頼できるエージェントにだけ渡してください。サービスはこの端末（リモートアクセスがオンなら Tailscale ネットワーク内の端末も）からの要求だけを受け付け、Web ページからの呼び出しはすべて拒否します。メイントークンを再生成すると古いトークンはすぐに無効になり、それを使っているエージェントは接続し直す必要があります。	Un token es la credencial de acceso de un agente: quien lo tenga puede usar tus apps en la pantalla en segundo plano, así que compártelo solo con agentes de confianza. El servicio solo acepta solicitudes de este teléfono (y, con el acceso remoto activado, de dispositivos de tu red de Tailscale) y rechaza todas las llamadas iniciadas desde páginas web. Al regenerar el token principal, el anterior deja de funcionar de inmediato y los agentes que lo usan deben volver a conectarse.
-settings_a_turn_ends_after_this	ui	无新命令超过此时长，本轮任务结束	A turn ends after this long with no new command	新しいコマンドがないままこの時間が経つとターンが終了します	La ronda termina tras este tiempo sin comandos nuevos
 settings_a_turn_ends_when_the	ui	agent 超过该时长未发送新命令即视为本轮任务结束：副屏随后进入省电暂停，10 分钟后释放。agent 也可以用 vscreen done 立即结束本轮。该时长同时决定“本轮任务内”许可的有效期。	A turn ends when the agent sends no command for this long: the screen then pauses to save power and is released 10 minutes later. The agent can end a turn at once with vscreen done. This length also sets how long a "This turn" allowance lasts.	エージェントがこの時間コマンドを送らないとターンが終わります。画面は省電力のため一時停止し、10分後に解放されます。エージェントは vscreen done ですぐにターンを終えられます。この長さは「このターン」の許可が続く時間にもなります。	Una ronda termina cuando el agente no envía ningún comando durante este tiempo: la pantalla entra en pausa para ahorrar energía y se libera 10 minutos después. El agente también puede terminar la ronda de inmediato con vscreen done. Este tiempo también define cuánto dura un permiso "Esta ronda".
 settings_about	ui	关于项目	About	概要	Acerca del proyecto
 settings_about_floating_window	ui	悬浮窗说明	About floating window	フローティングウィンドウについて	Acerca de la ventana flotante
@@ -1613,8 +1617,6 @@ settings_applies_only_to_the_background	ui	仅作用于副屏，不影响你自�
 settings_apps_on_the_background_screen	ui	副屏中的应用不通过手机扬声器播放声音（如视频、直播）。应用移到主屏或副屏释放时恢复声音；App 异常退出后，下次连接时自动恢复。	Apps on the background screen do not play sound through the phone (videos, live streams). Sound returns when an app moves to the main screen or the screen is released; after a crash it is restored on the next connection.	バックグラウンド画面のアプリは端末から音を出しません（動画、ライブ配信など）。アプリがメイン画面に移るか画面が解放されると音が戻り、クラッシュ後は次の接続時に復元されます。	Las apps de la pantalla en segundo plano no reproducen sonido por el altavoz del teléfono (vídeos, transmisiones en vivo). El sonido se restablece cuando una app pasa a la pantalla principal o se libera la pantalla; tras un cierre inesperado, se restablece en la siguiente conexión.
 settings_background_recording	ui	后台录制	Background recording	バックグラウンド録画	Grabación en segundo plano
 settings_background_screen	ui	副屏	Background screen	バックグラウンド画面	Pantalla en segundo plano
-settings_background_screen_muting_off_manage	ui	副屏静音已关闭 · 可单独管理各应用	Background-screen muting off · manage apps individually	バックグラウンド画面のミュートはオフ · アプリごとに管理できます	Silencio de la pantalla en segundo plano desactivado · administra cada app por separado
-settings_background_screen_muting_on_manage	ui	副屏静音已开启 · 可单独管理各应用	Background-screen muting on · manage apps individually	バックグラウンド画面のミュートはオン · アプリごとに管理できます	Silencio de la pantalla en segundo plano activado · administra cada app por separado
 settings_battery_temperature	ui	电池温度	Battery temperature	バッテリー温度	Temperatura de la batería
 settings_beta	ui	测试版 {0}	Beta {0}	ベータ{0}	Beta {0}
 settings_betas_and_releases	ui	测试版（含正式版）	Betas (and releases)	ベータ版（正式版を含む）	Betas (y versiones estables)
@@ -1631,7 +1633,6 @@ settings_cooling	ui	冷却等待	Cooling	冷却中	Enfriando
 settings_copy_token	ui	复制令牌	Copy token	トークンをコピー	Copiar token
 settings_current_status	ui	当前状态	Current status	現在の状態	Estado actual
 settings_current_version	ui	当前版本 {0}	Current version {0}	現在のバージョン {0}	Versión actual {0}
-settings_default_handling_of_each_action	ui	各档位对每类操作的默认处理；具体档位在各 agent 页面中设置	Default handling of each action type per level; set per agent on its page	各レベルでの操作の種類ごとの既定の扱い。レベルはエージェントごとのページで設定します	Tratamiento predeterminado de cada tipo de acción por nivel; el nivel se define en la página de cada agente
 settings_detected	ui	检测到 {0} · 	Detected {0} · 	{0}を検出 · 	Detectado {0} · 
 settings_diagnostics	ui	诊断	Diagnostics	診断	Diagnóstico
 settings_download_apk	ui	下载 APK	Download APK	APK をダウンロード	Descargar APK
@@ -1639,7 +1640,6 @@ settings_each_agent_uses_its_own	ui	每个 agent 使用独立令牌：各自有�
 settings_english_recommended	ui	英文（推荐）	English (recommended)	英語（推奨）	Inglés (recomendado)
 settings_event_broadcast	ui	事件广播	Event broadcast	イベントのブロードキャスト	Difusión de eventos
 settings_events_from_watches_are_queued	ui	监视条件触发时，事件默认只进入队列，由 agent 通过 vscreen events 读取。填写应用包名后，事件还会广播给该应用，其他应用收不到。	Events from watches are queued by default and read by agents with vscreen events. With a package name set, each event is also broadcast to that app only.	監視のイベントは既定でキューに入り、エージェントが vscreen events で読みます。パッケージ名を設定すると、各イベントはそのアプリにだけブロードキャストもされます。	Cuando se cumple la condición de una vigilancia, el evento solo se pone en cola de forma predeterminada y los agentes lo leen con vscreen events. Si indicas un nombre de paquete, cada evento también se difunde solo a esa app.
-settings_every_command_agents_sent_with	ui	agent 发送的全部命令及结果	Every command agents sent, with results	エージェントが送ったすべてのコマンドと結果	Todos los comandos enviados por los agentes, con sus resultados
 settings_floating_window	ui	悬浮窗	Floating window	フローティングウィンドウ	Ventana flotante
 settings_general	ui	通用	General	一般	General
 settings_help	ui	帮助	Help	ヘルプ	Ayuda
@@ -1647,10 +1647,10 @@ settings_how_it_connects	ui	接入方式	How it connects	接続のしくみ	Form
 settings_how_it_opens_each_new	ui	• 打开方式：每次有新的副屏时，悬浮窗以右上角小窗打开，轻点放大；同一副屏期间，沿用你调整后的大小和位置。⏎⏎• 显示悬浮窗：有副屏时在最上层显示实时画面。⏎⏎• 小窗显示按钮：默认开启，右上角小窗也显示标题、全屏、关闭和停止 agent 按钮。⏎⏎• 点小窗自动放大：默认开启；关闭后轻点小窗不再居中放大，只保留拖动、贴边折叠和长按操作。	• How it opens: each new background screen opens as the small window in the top right corner; tap to enlarge. While the same screen is up, your size and position are kept.⏎⏎• Show floating window: displays the live background screen above other apps.⏎⏎• Show buttons on mini window: on by default; the compact corner window also shows title, fullscreen, close and Stop agent buttons.⏎⏎• Tap mini window to expand: on by default; turn off so tapping the mini window stays compact instead of expanding to center.	• 開き方：新しいバックグラウンド画面ができるたびに、右上のミニウィンドウで開きます。タップで拡大します。同じ画面の間は、調整したサイズと位置が保たれます。⏎⏎• フローティングウィンドウを表示：バックグラウンド画面のライブ映像を他のアプリの上に表示します。⏎⏎• ミニウィンドウにボタンを表示：既定でオン。右上のミニウィンドウにもタイトル、全画面、閉じる、エージェントを停止の各ボタンを表示します。⏎⏎• ミニウィンドウをタップで拡大：既定でオン。オフにすると、タップしても中央に拡大せず、ミニウィンドウのままです。	• Apertura: cada nueva pantalla en segundo plano se abre como una ventana pequeña en la esquina superior derecha; tócala para ampliarla. Mientras la pantalla siga activa, se conservan el tamaño y la posición que ajustaste.⏎⏎• Mostrar ventana flotante: muestra la imagen en directo de la pantalla en segundo plano sobre las demás apps.⏎⏎• Mostrar botones en la ventana pequeña: activado de forma predeterminada; la ventana pequeña de la esquina también muestra los botones de título, pantalla completa, cerrar y detener agente.⏎⏎• Tocar la ventana pequeña para ampliarla: activado de forma predeterminada; si lo desactivas, al tocar la ventana pequeña no se amplía al centro y solo quedan arrastrar, plegar en el borde y mantener pulsado.
 settings_idle_power_saving	ui	空闲省电	Idle power saving	待機時の省電力	Ahorro de energía en inactividad
 settings_keep_on_during_tasks	ui	任务中保持亮屏	Keep on during tasks	タスク中は点灯を維持	Mantener encendida durante tareas
-settings_keeps_background_screen_video_for	ui	保存副屏画面，用于回放和排查	Keeps background-screen video for replay and troubleshooting	再生や調査用にバックグラウンド画面の映像を保存します	Guarda el vídeo de la pantalla en segundo plano para reproducirlo y diagnosticar problemas
 settings_language_of_replies_to_agents	ui	给 agent 的回复语言	Language of replies to agents	エージェントへの返信の言語	Idioma de las respuestas a los agentes
 settings_later	ui	稍后	Later	後で	Más tarde
 settings_left	ui	还差 {0} 项	{0} left	残り{0}	Faltan {0}
+settings_lifecycle_and_close	ui	运行与关闭行为	Lifecycle & close behavior	動作と終了の挙動	Ciclo de vida y cierre
 settings_locked_hot	ui	过热锁定	Locked (hot)	ロック（高温）	Bloqueado (sobrecalentamiento)
 settings_main_token	ui	主令牌	Main token	メイントークン	Token principal
 settings_min	ui	{0} 分钟	{0} min	{0}分	{0} min
@@ -1664,20 +1664,16 @@ settings_normal	ui	正常	Normal	標準	Normal
 settings_off	ui	不广播	Off	オフ	No difundir
 settings_ok	ui	确定	OK	了解	Aceptar
 settings_on_android_17_use_a	ui	Android 17+ 建议使用兼容分支或改用 Root	On Android 17+, use a compatible fork or switch to Root	Android 17以降は互換フォークを使うか Root に切り替えてください	En Android 17+, se recomienda usar una bifurcación compatible o cambiar a Root
-settings_on_mini_window_behavior_buttons	ui	已开启 · 小窗交互与按钮	On · mini-window behavior & buttons	オン · 小窓の動作とボタン	Activado · comportamiento y botones de la ventana pequeña
 settings_one_token_per_agent	ui	每个 agent 一个令牌 · {0}	One token per agent · {0}	エージェントごとにトークン1つ · {0}	Un token por agente · {0}
 settings_only_for_agents_you_trust	ui	仅提供给信任的 agent	Only for agents you trust	信頼できるエージェントにだけ	Compártelo solo con agentes de confianza
 settings_open_releases	ui	打开发布页	Open releases	リリースを開く	Abrir página de versiones
 settings_open_the_release	ui	打开发布页	Open the release	リリースを開く	Abrir página de la versión
 settings_package	ui	包名	Package	パッケージ	Paquete
-settings_pause_background_screen_rendering_after	ui	每轮任务结束后暂停副屏渲染	Pause background-screen rendering after each turn	各ターンの後にバックグラウンド画面の描画を一時停止	Pausar el renderizado de la pantalla en segundo plano tras cada ronda
 settings_pauses_background_screen_rendering_after	ui	每轮任务结束后暂停副屏渲染以节省电量；页面状态保留，收到下一条命令时自动恢复。少数应用恢复时会重新加载，遇到这种情况可关闭此项。	Pauses background-screen rendering after each turn to save power; the page is kept and resumes with the next command. A few apps reload on resume; turn this off if that happens.	省電力のため各ターンの後にバックグラウンド画面の描画を一時停止します。ページは保持され、次のコマンドで再開します。再開時に再読み込みするアプリもあり、その場合はオフにしてください。	Pausa el renderizado de la pantalla en segundo plano tras cada ronda para ahorrar batería; la página se conserva y se reanuda con el siguiente comando. Algunas apps se recargan al reanudar; si ocurre, desactiva esta opción.
-settings_per_app_blocked_read_only	ui	按应用设置禁止操作、只读或每次确认	Per app: blocked, read-only or confirm every time	アプリごと：禁止、読み取り専用、毎回確認	Por app: bloqueada, solo lectura o confirmar siempre
 settings_permission_levels	ui	权限档位	Permission levels	権限レベル	Niveles de permisos
 settings_permission_source	ui	权限来源	Permission source	権限の取得元	Origen de los permisos
 settings_permissions	ui	权限	Permissions	権限	Permisos
 settings_pick_a_level_for_each	ui	在 接入 › agent 详情 中为每个 agent 选择档位，可逐项修改或使用“自定义”。放宽权限需指纹验证，收紧立即生效。经公网接入的 agent 在任何档位都不能做系统操作。	Pick a level for each agent under Connect › the agent; rows can be changed one by one, or use Custom. Widening needs a fingerprint; narrowing applies at once. Agents connected over the public internet can never do system actions, at any level.	接続 › 各エージェントでレベルを選びます。行ごとに変更するか「カスタム」を使えます。権限の拡大には指紋が必要で、縮小はすぐに反映されます。公開インターネット経由で接続したエージェントは、どのレベルでもシステム操作はできません。	Elige el nivel de cada agente en Conexión › el agente; puedes cambiar los elementos uno por uno o usar "Personalizado". Ampliar los permisos requiere la huella dactilar; restringirlos se aplica de inmediato. Los agentes conectados por Internet nunca pueden realizar acciones del sistema, en ningún nivel.
-settings_pp_ocrv6_offline_on_this	ui	PP-OCRv6，本机离线运行	PP-OCRv6, offline on this phone	PP-OCRv6、この端末でオフライン動作	PP-OCRv6, sin conexión en este teléfono
 settings_protection_level	ui	保护强度	Protection level	保護レベル	Nivel de protección
 settings_protection_state	ui	保护状态	Protection state	保護の状態	Estado de la protección
 settings_ready	ui	已就绪	Ready	準備完了	Listo
@@ -1726,7 +1722,6 @@ settings_update_channel	ui	更新渠道	Update channel	アップデートのチ�
 settings_updates	ui	更新	Updates	アップデート	Actualizaciones
 settings_uses_only_shizuku_or_root	ui	仅使用 Shizuku（或 Root）作为特权通道：不占用 adb、不修改无线调试、不重启 adbd。每一项只为本应用添加授权，不改动其他应用的设置；agent 自己使用的 adb / Shizuku 不受影响。	Uses only Shizuku (or root) as the privilege channel: adb is not taken, wireless debugging is not changed, adbd is not restarted. Each item only grants this app and leaves other apps' settings alone; your agent's own adb / Shizuku keep working.	権限の経路には Shizuku（または root）だけを使います。adb を占有せず、ワイヤレスデバッグを変更せず、adbd を再起動しません。各項目はこのアプリにだけ許可し、他のアプリの設定には触れないので、エージェント自身の adb / Shizuku もそのまま使えます。	Usa solo Shizuku (o Root) como canal con privilegios: no ocupa adb, no modifica la depuración inalámbrica y no reinicia adbd. Cada elemento solo concede permisos a esta app y no modifica los ajustes de otras apps; el adb / Shizuku que use tu agente sigue funcionando.
 settings_wake_when_needed	ui	需要时点亮	Wake when needed	必要なときに点灯	Encender cuando sea necesario
-settings_what_each_setting_does	ui	各设置项说明	What each setting does	各設定の説明	Descripción de cada ajuste
 settings_what_s_new	ui	更新日志	What's new	更新履歴	Novedades
 settings_when_a_watch_sees_its	ui	监视条件触发时，事件默认只进入队列。填写应用包名后，事件还会广播给该应用；留空则不广播。	When a watch sees its condition, the event is only queued by default. With a package here it is also broadcast to that app; empty means none.	監視が条件を検出すると、既定ではイベントはキューに入るだけです。ここにパッケージを入れると、そのアプリにもブロードキャストします。空欄なら送りません。	Cuando se cumple la condición de una vigilancia, el evento solo se pone en cola de forma predeterminada. Si indicas aquí un paquete, el evento también se difunde a esa app; si lo dejas vacío, no se difunde.
 settings_when_screen_is_off	ui	熄屏时	When screen is off	画面オフ時	Con la pantalla apagada
@@ -1926,13 +1921,14 @@ teach_review_filled_by_the_agent_each	ui	由 agent 每次填（{{0}}）· 点这
 teach_review_filled_in_by_the_agent	ui	每次由 agent 填写（{{0}}），本次为「{1}」 · 点按改为固定此值	Filled in by the agent each time ({{0}}), "{1}" this time · tap to fix this value	毎回エージェントが入力（{{0}}）、今回は「{1}」 · タップでこの値に固定	Lo rellena el agente cada vez ({{0}}), esta vez "{1}" · toca para fijar este valor
 teach_review_fixed_to_tap_to_let	ui	固定设置为「{0}」 · 点按改为由 agent 填写	Fixed to "{0}" · tap to let the agent fill it in	「{0}」に固定 · タップでエージェントの入力に変更	Fijado en "{0}" · toca para que lo rellene el agente
 teach_review_how_an_agent_runs_it	ui	agent 这样用	How an agent runs it	エージェントの実行方法	Cómo lo ejecuta un agente
-teach_review_name_agents_call_it_with	ui	名称（agent 用 use 名称 调用）	Name (agents call it with use <name>)	名前（エージェントは use 名前 で呼び出します）	Nombre (los agentes lo invocan con use <nombre>)
-teach_review_no_agent_is_waiting_for	ui	没有 agent 在等待这段示教。保存后归你所有，所有 agent 都可以 use。	No agent is waiting for this routine. It is saved as your own, and every agent can use it.	待っているエージェントはいません。自分のお手本として保存され、どのエージェントでも use できます。	Ningún agente está esperando esta rutina. Se guarda como tuya y todos los agentes pueden usarla con use.
-teach_review_nothing_was_recorded	ui	没有记到操作。	Nothing was recorded.	何も記録されませんでした。	No se grabó ninguna acción.
+teach_review_name_agents_call_it_with	ui	名称	Name	名前	Nombre
+teach_review_no_agent_is_waiting_for	ui	保存为操作步骤后，下次 agent 可直接按你的示范完成同类任务。	Saved as reusable steps so agents can follow your demonstration next time.	手順として保存すると、次回エージェントがそのまま再現できます。	Al guardarla como pasos, los agentes podrán repetir tu demostración la próxima vez.
+teach_review_nothing_was_recorded	ui	还没有录到操作步骤。点下方「重新录制」回到副屏操作即可。	No steps recorded yet. Tap Record again to return to the screen.	まだ操作が記録されていません。下の「再記録」から操作してください。	Aún no se grabaron pasos. Toca Grabar de nuevo para volver a la pantalla.
 teach_review_record_again	ui	重新录制	Record again	再記録	Grabar de nuevo
 teach_review_remove_this_check	ui	去掉这个检查	Remove this check	この確認を削除	Quitar esta comprobación
 teach_review_routine	ui	示教	routine	お手本	rutina
-teach_review_save_this_routine	ui	保存刚才的示教	Save this routine	このお手本を保存	Guardar esta rutina
+teach_review_save_routine	ui	保存示教	Save routine	お手本を保存	Guardar rutina
+teach_review_save_this_routine	ui	完成录制	Finish recording	記録を完了	Finalizar grabación
 teach_review_saved_as	ui	已存成「{0}」	Saved as "{0}"	「{0}」として保存しました	Guardada como "{0}"
 teach_review_the_password_is_not_saved	ui	不会保存密码，调用时由 agent 填写	The password is not saved; the agent fills it in when calling	パスワードは保存されません。呼び出し時にエージェントが入力します	La contraseña no se guarda; el agente la rellena al invocar la rutina
 thermal_guard_agent_vscreen_stopped_due_to	ui	Agent-VScreen 已因过热停止	Agent-VScreen stopped due to heat	Agent-VScreen は過熱のため停止しました	Agent-VScreen se detuvo por sobrecalentamiento
@@ -1963,6 +1959,25 @@ thermal_guard_wait_for_thermal_status_below	ui	等待系统热状态降到{0}以
 thermal_mode_off	ui	关闭	Off	オフ	Desactivada
 thermal_mode_relaxed	ui	宽松	Relaxed	緩め	Flexible
 thermal_mode_standard	ui	标准	Standard	標準	Estándar
+triage_a11y_hint	ui	无障碍未开启或被系统回收时，控件识别与点击定位会明显退化。建议先在「首次配置」重新开启	Widget reading and tap targeting degrade when accessibility is disconnected. Re-enable it in Setup first	ユーザー補助が無効または停止していると、画面認識やタップ精度が低下します。初期設定で再度有効にしてください	La lectura de controles y la precisión táctil empeoran sin accesibilidad. Reactívala en Configuración
+triage_a11y_title	ui	无障碍服务未连接	Accessibility service disconnected	ユーザー補助が未接続	Servicio de accesibilidad desconectado
+triage_crash_hint	ui	已自动保存最近一次崩溃堆栈，本次提交会自动附带，便于快速定位根因	The last fatal crash stack trace was saved and will be attached automatically	直近のクラッシュスタックを保存済みです。今回の報告に自動添付されます	Se guardó el último volcado de fallo y se adjuntará automáticamente
+triage_crash_title	ui	检测到近期崩溃记录	Recent crash recorded	直近のクラッシュを検出	Fallo reciente detectado
+triage_frozen_hint	ui	系统近期冻结了后台或限制了前台服务，请在系统「应用启动管理」设为手动管理并允许后台活动	The system froze the app or blocked its foreground service. Allow unrestricted background launch in system settings	システムによりバックグラウンドが凍結または制限されています。端末の起動管理で手動管理・バックグラウンド許可を設定してください	El sistema congeló la app o bloqueó el servicio en primer plano. Permite la ejecución sin restricciones en ajustes del sistema
+triage_frozen_title	ui	系统限制了后台保活	Background execution restricted by OS	OS によるバックグラウンド制限	Ejecución en segundo plano restringida
+triage_gate_wake_hint	ui	按需模式下 Gate 唤醒应用出现失败或超时，建议检查系统自启动限制并附带日志反馈	Gate wake attempts had failures or timeouts in On-Demand mode. Check autostart restrictions and attach these logs	オンデマンド時の Gate 起動に失敗・タイムアウトがあります。自動起動制限を確認のうえログ付きでご報告ください	Hubo fallos o esperas agotadas al despertar vía Gate. Revisa el inicio automático y adjunta estos registros
+triage_gate_wake_title	ui	按需唤醒通道存在失败记录	On-demand wake failures recorded	オンデマンド起動の失敗記録あり	Fallos al despertar bajo demanda
+triage_picture_stuck_hint	ui	目标页面可能开启了防截屏保护（FLAG_SECURE）或画面源停滞，普通应用可尝试重连副屏	The current page may forbid screenshots (FLAG_SECURE) or the frame feed stalled; try reconnecting the screen	対象画面がスクショ禁止（FLAG_SECURE）か映像停止の可能性があります。再接続をお試しください	La pantalla actual puede bloquear capturas (FLAG_SECURE) o el flujo de imagen se detuvo; prueba reconectar
+triage_picture_stuck_title	ui	画面停滞或遇到防截屏页面	Frame feed stalled or secure page	画面停止または保護画面を検出	Imagen detenida o página protegida
+triage_privilege_hint	ui	当前 Shizuku / Root 未连接或未授权，大多数副屏与点击问题都由此引起，请先前往「首次配置」恢复	Shizuku / Root is not connected or authorized yet. Fix this in Setup before testing again	Shizuku / Root が未接続または未許可です。まず初期設定で復旧してから再確認してください	Shizuku / Root no está conectado ni autorizado. Repáralo primero en Configuración
+triage_privilege_title	ui	权限通道未就绪	Privileged backend not ready	権限バックエンド未準備	Canal de permisos no listo
+triage_shizuku_timeout_generic_hint	ui	Shizuku 未能按时启动副屏服务，已退回普通虚拟屏（安卓禁止其跨应用点击）。请重启 Shizuku 或在「首次配置」重连	Shizuku timed out starting the screen service and fell back to an app-owned display (Android blocks cross-app taps on it). Restart Shizuku and retry	Shizuku の副画面サービス起動がタイムアウトし、タップ不可の通常仮想画面にフォールバックしました。Shizuku を再起動して再試行してください	Shizuku agotó el tiempo al iniciar el servicio de pantalla y cayó a una pantalla sin permisos táctiles. Reinicia Shizuku y reintenta
+triage_shizuku_timeout_title	ui	副屏服务启动超时（退回无触摸权限虚拟屏）	Screen service timed out (fell back to touchless display)	副画面サービス起動タイムアウト（操作不可の仮想画面）	Servicio de pantalla agotado (pantalla sin control táctil)
+triage_shizuku_timeout_xiaomi_hint	ui	小米 / HyperOS 请在开发者选项开启「USB 调试（安全设置）」，允许 Shizuku 后台自启动并重启 Shizuku，否则副屏会退回无触摸权限模式	On Xiaomi / HyperOS, enable "USB debugging (Security settings)" in Developer Options, allow Shizuku autostart, and restart Shizuku; otherwise touch injection cannot work	Xiaomi / HyperOS では開発者向けオプションの「USBデバッグ（セキュリティ設定）」をオンにし、Shizuku の自動起動を許可して再起動してください	En Xiaomi / HyperOS activa «Depuración USB (ajustes de seguridad)» en Opciones de desarrollador, permite el inicio automático de Shizuku y reinícialo
+triage_thermal_hint	ui	设备温度偏高触发了温控限流或保护锁，待降温或在「过热保护」中调整档位后可恢复	High device temperature triggered thermal throttling or lock. Let the phone cool down or adjust Thermal Guard	端末温度の上昇によりサーマル制限または停止が作動しています。冷却後、または発熱保護設定の見直しで復旧します	La alta temperatura activó la limitación o bloqueo térmico. Deja enfriar el equipo o ajusta la protección térmica
+triage_thermal_title	ui	触发了温控保护或限流	Thermal protection active	発熱保護・制限が作動中	Protección térmica activa
+triage_watchdog_hint	ui	已自动捕获异常守护线程状态，请直接附带本次日志提交反馈	Unhealthy background watchdog state was captured and will be included in this report	異常な監視スレッドの状態を記録しました。このままログ付きでご報告ください	Se capturó el estado anómalo de los hilos de control; inclúyelo al enviar el informe
+triage_watchdog_title	ui	核心守护线程异常	Critical background loop unhealthy	重要バックグラウンド処理に異常	Hilo de control crítico anómalo
 turns_it_has_a_command_running	agent	（它有命令正在执行，执行完后再安静 {0} 才自动让出）	 (it has a command running; it gives way after {0} of quiet once that finishes)
 turns_its_last_command_ended_ago	agent	（它的上一条命令 {0}前结束，再安静 {1} 自动让出）	 (its last command ended {0} ago; it gives way after {1} more of quiet)
 turns_min_s	agent	{0} 分 {1} 秒	{0} min {1} s
@@ -2041,6 +2056,11 @@ vscreen_act_got_2	agent	{0} {1} → {2}；等到 {3}（{4}）	{0} {1} → {2}; g
 vscreen_act_got_3	agent	等到 {0}（{1}）	got {0} ({1})
 vscreen_act_got_after_round	agent	{0} 第 {1} 次后等到 {2}	{0} got {2} after round {1}
 vscreen_act_human_pacing_is_on_a	agent	仿人节奏开着：每个动作前随机停一下，点击略偏、按住时长和滑动有波动，打字分小段	Human pacing is on: a random pause before each action, taps slightly off-centre, varied holds and swipes, typing in small pieces
+vscreen_act_icon_found	agent	在 ({1},{2}) 找到图标「{0}」	found icon "{0}" at ({1},{2})
+vscreen_act_icon_gone	agent	图标「{0}」已消失	icon "{0}" is gone
+vscreen_act_icon_not_found	agent	画面上没有匹配到图标「{0}」	icon "{0}" was not matched on screen
+vscreen_act_icon_not_saved	agent	应用 {1} 还没有保存图标「{0}」（先用 ask --area 框选，再 note icon {0} x1,y1,x2,y2 保存）	app {1} has no saved icon "{0}" (use ask --area, then note icon {0} x1,y1,x2,y2)
+vscreen_act_icon_still_visible	agent	图标「{0}」仍在画面上	icon "{0}" is still visible on screen
 vscreen_act_if_not_within	agent	{0} if {1}：{2} 内没有，	{0} if {1}: not within {2}, 
 vscreen_act_if_yes	agent	{0} if {1}：成立（{2}）	{0} if {1}: yes ({2})
 vscreen_act_input_boxes	agent	输入框：	input boxes: 
@@ -2072,6 +2092,7 @@ vscreen_act_keep_watches_the_stop_condition	agent	--keep 盯的是 --stop 的条
 vscreen_act_keeps_changing	agent	{0}一直在变	{0} keeps changing
 vscreen_act_kept_for_app_version_now	agent	记于应用 {0} 版，现在是 {1}，可能已过时	kept for app version {0}, now {1}: may be outdated
 vscreen_act_launch_app_name_or_package	agent	launch <应用名或包名>	launch <app name or package>
+vscreen_act_lesson_sheet_ref	agent	⏎示教分镜拼图对照（含起点、关键步与结束）：{0}	⏎Lesson storyboard reference (Start, key steps & End): {0}
 vscreen_act_long_pressed	agent	长按 ({0},{1})	long-pressed ({0},{1})
 vscreen_act_look_at_the_screenshot_to	agent	。看截图决定下一步	. Look at the screenshot to decide what next
 vscreen_act_looked_screen_settled	agent	看了一眼（画面稳定，{0}）	looked (screen settled, {0})
@@ -2210,6 +2231,7 @@ vscreen_args_is_too_small_allowed	agent	--{0} {1} 太小（可用 {2}–{3}）	-
 vscreen_args_write_a_duration_as_500ms	agent	时长写成 500ms / 5s / 30m / 2h（不带单位就是毫秒）：{0}	write a duration as 500ms / 5s / 30m / 2h (no unit means milliseconds): {0}
 vscreen_args_write_as_x1_y1_x2	agent	{0} 写成 x1,y1,x2,y2（收到 {1}）	write {0} as x1,y1,x2,y2 (got {1})
 vscreen_ask_a_question_has_at_most	agent	问题最多 200 字	a question has at most 200 characters
+vscreen_ask_area_crop_saved	agent	，已裁剪区域小图：{0}（若为纯图标按钮，可用 note icon <名字> {1},{2},{3},{4} [说明] 保存，下次直接 tap icon:<名字> 或 wait icon:<名字>）	, cropped preview: {0} (for a textless icon, save with note icon <name> {1},{2},{3},{4} [desc], then tap icon:<name> or wait icon:<name>)
 vscreen_ask_ask_question_point_area_choose	agent	ask "问题" [--point|--area|--field|--choose "甲|乙"|--text]	ask "question" [--point|--area|--field|--choose "A|B"|--text]
 vscreen_ask_choose_takes_2_to_8	agent	--choose 给 2 到 8 个选项，用 | 隔开	--choose takes 2 to 8 options separated by |
 vscreen_ask_from_session	agent	来自会话 {0}	from session {0}
@@ -2426,6 +2448,11 @@ vscreen_notes_has_no_note_number_or	agent	{0} 没有叫“{1}”的笔记编号�
 vscreen_notes_has_no_segment_called_note	agent	{0} 没有叫“{1}”的段（note 列出全部）	{0} has no segment called "{1}" (note lists them)
 vscreen_notes_human_pacing_is_off_for	agent	{0} 的仿人节奏已关（单段要用就 act --human）	Human pacing is off for {0} (for one stretch use act --human)
 vscreen_notes_human_pacing_on_note_human	agent	；仿人节奏：开（note human off 关）	; human pacing: on (note human off)
+vscreen_notes_icon_bad_size	agent	图标框选尺寸过小（至少 12px）或过大（不超过屏幕 2/3）	icon crop is too small (min 12px) or too large (max 2/3 of screen)
+vscreen_notes_icon_deleted	agent	已删除图标「{0}」	Deleted icon "{0}"
+vscreen_notes_icon_saved	agent	已保存图标「{0}」（{1}），之后可在 act/示教中直接用 tap icon:{0}、until icon:{0}、if icon:{0}，look 也会自动识别。	Saved icon "{0}" for {1}. Use tap icon:{0}, until icon:{0}, or if icon:{0} in act/routines; look also matches it automatically.
+vscreen_notes_icon_usage	agent	用法：note icon <名字> <x1,y1,x2,y2> [用途说明]	Usage: note icon <name> <x1,y1,x2,y2> [description]
+vscreen_notes_icons_header	agent	图标（look 自动识别，act 用 tap icon:名 / until icon:名）：	Icons (auto-matched in look; act uses tap icon:<name> / until icon:<name>):
 vscreen_notes_keep_list_keep_off_name	agent	keep（列表）| keep off <名字|all>。开始盯守用 act --stop "条件" --keep notify|wake [--for 1h]	keep (list) | keep off <name|all>. Start a watch with act --stop "condition" --keep notify|wake [--for 1h]
 vscreen_notes_keep_off_name_all	agent	keep off <名字|all>	keep off <name|all>
 vscreen_notes_kept_as_note_the_next	agent	已记到 {0} 第 {1} 条（下次 launch 它会列出来）	Kept as {0} note {1} (the next launch lists it)
@@ -2546,6 +2573,7 @@ vscreen_open_commands_released_on_demand	agent	副屏已释放，上面的应用
 vscreen_open_commands_screen_logical_size_restored_changed	agent	副屏逻辑尺寸还原（上一个应用 {0} 改过）	screen logical size restored (changed by the previous app {0})
 vscreen_open_commands_screen_released_connection_kept_the	agent	副屏已释放（连接保留，下次 launch 会新建副屏）	Screen released (connection kept; the next launch creates a new screen)
 vscreen_open_commands_screen_settled_at_s	agent	画面在 {0}s 时稳定	screen settled at {0}s
+vscreen_open_commands_shots_cleared_note	agent	（临时截图缓存将随本次释放清理，如需查看或发给用户请先在 done/release 前读取；示教拼图会持久保留，随时可用 note show <段名> 重取。）	 (Ephemeral shot cache is cleared on done/release—read or copy shots beforehand; taught storyboards stay saved and can always be retrieved via `note show <segment>`.)
 vscreen_open_commands_start	agent	启动 {0}	start {0}
 vscreen_open_commands_stop_the_app_force_stop	agent	结束应用（force-stop）	stop the app (force-stop)
 vscreen_open_commands_stop_the_whole_of_force	agent	结束整个 {0}（force-stop）	stop the whole of {0} (force-stop)
@@ -2700,6 +2728,7 @@ vscreen_rules_failed	agent	失败：{0}	Failed: {0}
 vscreen_rules_failed_2	agent	失败	Failed	失敗
 vscreen_rules_notification_not_sent	agent	（通知没发出去：	 (notification not sent: 
 vscreen_rules_notifies_the_user	agent	通知用户	notifies the user
+vscreen_rules_paused_for_heat	agent	{0}（已暂停：手机降温后，没到时间的盯守会自动恢复）	{0} (paused: once the phone has cooled down, watches with time left come back by themselves)
 vscreen_rules_replaced_by_a_new_watch	agent	被同名的新盯守替换	replaced by a new watch with the same name
 vscreen_rules_screen_watches	agent	副屏盯守	Screen watches
 vscreen_rules_seen	agent	看到：{0}	seen: {0}
@@ -2919,6 +2948,7 @@ vscreen_steps_write_the_text_to_type	agent	type 后面写要输入的文字	writ
 vscreen_steps_write_what_the_agent_should	agent	check 后面写要 agent 看什么：check "确认收件人" [unless text:已发送]	write what the agent should look at after check: check "confirm the recipient" [unless text:Sent]
 vscreen_teach_at_most_200_characters	agent	最多 200 字	at most 200 characters
 vscreen_teach_at_the_end	agent	结束时	at the end
+vscreen_teach_at_the_start	ui	起点	Start	開始	Inicio
 vscreen_teach_beside	agent	「{0}」旁边	 beside "{0}"
 vscreen_teach_check_that_this_step_went	agent	看一下这一步之后对不对	check that this step went right
 vscreen_teach_do_it_once_on_the	agent	在副屏上做一遍，做完点“完成”，看一下再保存	Do it once on the background screen, tap Done, check it and save

@@ -390,8 +390,8 @@ internal fun VScreenOffloadHandler.releaseCmd(sid: String?): NativeOffloadResult
     // minutes after it; on demand the service then stops by itself (host/OnDemand).
     com.kilon.agentvscreen.api.Turns.doneAfterThis(s)
     BackgroundOperation.setTitle(s, null)
-    val said = if (BackgroundOperation.onDemand()) tr(S.vscreen_open_commands_released_on_demand)
-        else tr(S.vscreen_open_commands_screen_released_connection_kept_the)
+    val said = (if (BackgroundOperation.onDemand()) tr(S.vscreen_open_commands_released_on_demand)
+        else tr(S.vscreen_open_commands_screen_released_connection_kept_the)) + tr(S.vscreen_open_commands_shots_cleared_note)
     return text(said + (mainCheckLines(main0)?.let { "\n${Blocks.notes}$it" } ?: ""))
 }
 
@@ -403,11 +403,12 @@ internal fun VScreenOffloadHandler.doneCmd(sid: String?): NativeOffloadResult {
     BackgroundOperation.setTitle(s, null)
     // A step that worked only after a miss is worth a note: asked for once, here, while the agent still knows how.
     val keep = KeptRecall.doneHint(s) { VScreenKnowledge.label(it) ?: it }?.let { "\n\n" + it } ?: ""
+    val shotNote = tr(S.vscreen_open_commands_shots_cleared_note)
     // 1.4.2-beta4: the user's takeover outlives the turn: say so instead of promising a pause that does not happen.
-    if (BackgroundOperation.heldByUser(s)) return text(tr(S.vscreen_open_commands_this_turn_is_over_the) + keep)
+    if (BackgroundOperation.heldByUser(s)) return text(tr(S.vscreen_open_commands_this_turn_is_over_the) + shotNote + keep)
     // 2.0.2-beta2: on demand the screen and its apps close shortly after, then the service stops.
-    if (BackgroundOperation.onDemand()) return text(tr(S.vscreen_open_commands_done_on_demand, com.kilon.agentvscreen.host.OnDemand.SCREEN_GRACE_MS / 1000) + keep)
-    return text(tr(S.vscreen_open_commands_this_turn_is_over_the_2) + keep)
+    if (BackgroundOperation.onDemand()) return text(tr(S.vscreen_open_commands_done_on_demand, com.kilon.agentvscreen.host.OnDemand.SCREEN_GRACE_MS / 1000) + shotNote + keep)
+    return text(tr(S.vscreen_open_commands_this_turn_is_over_the_2) + shotNote + keep)
 }
 
 /** 1.1 `title <文字>`: what you are doing, shown on the floating window for the user (cleared when the turn ends). */

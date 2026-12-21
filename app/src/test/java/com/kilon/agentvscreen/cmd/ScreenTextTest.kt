@@ -130,4 +130,20 @@ class ScreenTextTest {
         assertEquals(2, ambEx.size)
         assertTrue("AMBIGUOUS screen_excerpts MUST contain both candidates", ambEx.all { it.contains(sentinel) })
     }
+
+    @Test
+    fun noteFencedLineWrapsScreenExcerptsInScreenDataTags() {
+        val plain = Note("STEP_MISSED", "没有变化")
+        assertEquals(plain.line(), plain.fencedLine())
+
+        val n = Note(
+            code = "WAIT_TIMEOUT",
+            text = "3.0s 后仍未等到目标；当前可见：字体设置",
+            screenExcerpts = listOf("字体设置", "自动调节"),
+            systemText = "3.0s 后仍未等到目标；页面文本摘录见下：",
+        )
+        val fenced = n.fencedLine()
+        assertTrue(fenced.contains("<screen-data>\n字体设置\n自动调节\n</screen-data>"))
+        assertFalse(fenced.substringBefore("<screen-data>").contains("字体设置"))
+    }
 }

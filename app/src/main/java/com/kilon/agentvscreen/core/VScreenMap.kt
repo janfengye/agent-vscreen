@@ -28,6 +28,18 @@ internal object VScreenMap {
     private const val TAG = "VScreenMap"
     const val MAX_NOTES = 30
     const val MAX_SEGMENTS = 30
+    const val MAX_ICONS = 30
+
+    /** Named visual icon template learned for an app (e.g. game buttons with no text), matched via [VScreenGame.matchIcon]. */
+    class IconMark(
+        val name: String, val note: String, val rx1: Int, val ry1: Int, val rx2: Int, val ry2: Int,
+        val at: Long, val by: String? = null,
+    ) {
+        fun permille(): android.graphics.Rect = android.graphics.Rect(rx1, ry1, rx2, ry2)
+        fun json(): JSONObject = JSONObject().put("name", name).put("note", note)
+            .put("rx1", rx1).put("ry1", ry1).put("rx2", rx2).put("ry2", ry2).put("at", at)
+            .also { o -> by?.let { o.put("by", it) } }
+    }
 
     /** [page]: the page it was written on (same shape as a lesson's start: app / activity / words), or null. */
     class Note(val id: Int, val text: String, val at: Long, val by: String? = null, val appVersion: String? = null, val page: JSONObject? = null) {
@@ -53,14 +65,17 @@ internal object VScreenMap {
     class AppMap(val pkg: String) {
         val notes = ArrayList<Note>()
         val segments = ArrayList<Segment>()
+        val icons = ArrayList<IconMark>()
         val profile = LinkedHashMap<String, String>()
         var seq = 0
-        fun empty() = notes.isEmpty() && segments.isEmpty() && profile.isEmpty()
+        fun empty() = notes.isEmpty() && segments.isEmpty() && icons.isEmpty() && profile.isEmpty()
     }
 
     @Volatile private var appContext: Context? = null
     private val cache = HashMap<String, AppMap>()
     private val filePkgCache = HashMap<String, Pair<Long, String>>()
+    private val changes = StateRevision()
+    internal val revision = changes.changes
 
     fun init(context: Context) { if (appContext == null) appContext = context.applicationContext }
 
@@ -79,6 +94,7 @@ internal object VScreenMap {
             arr(o, "notes").forEach { n -> m.notes += Note(n.getInt("id"), n.getString("text"), n.optLong("at"), n.optString("by").ifEmpty { null }, n.optString("app_version").ifEmpty { null }, n.optJSONObject("page")) }
             arr(o, "segments").forEach { s -> m.segments += Segment(s.getString("name"), s.getString("steps"), s.optLong("at"), s.optInt("uses"), s.optJSONObject("start"), s.optString("by").takeIf { it.isNotEmpty() },
                 s.optBoolean("taught"), s.optString("asked").takeIf { it.isNotEmpty() }, s.optLong("last_used_at", 0L), s.optBoolean("imported")) }
+            arr(o, "icons").forEach { ic -> m.icons += IconMark(ic.getString("name"), ic.optString("note"), ic.optInt("rx1"), ic.optInt("ry1"), ic.optInt("rx2"), ic.optInt("ry2"), ic.optLong("at"), ic.optString("by").takeIf { it.isNotEmpty() }) }
             o.optJSONObject("profile")?.let { p -> p.keys().forEach { k0 ->
                 val k = LEGACY_KEYS[k0] ?: k0
                 PROFILE_KEYS[k]?.invoke(p.optString(k0))?.let { v -> if (k !in m.profile || k == k0) m.profile[k] = v } } }
@@ -90,12 +106,14 @@ internal object VScreenMap {
     @Synchronized fun save(m: AppMap) {
         val f = file(m.pkg) ?: return
         runCatching {
-            if (m.empty()) { f.delete(); filePkgCache.remove(f.name); return }
+            if (m.empty()) { f.delete(); filePkgCache.remove(f.name); changes.changed(); return }
             f.writeText(JSONObject().put("package", m.pkg).put("seq", m.seq)
                 .put("notes", JSONArray(m.notes.map { it.json() }))
                 .put("segments", JSONArray(m.segments.map { it.json() }))
+                .put("icons", JSONArray(m.icons.map { it.json() }))
                 .put("profile", JSONObject(m.profile as Map<*, *>)).toString(1))
             filePkgCache[f.name] = f.lastModified() to m.pkg
+            changes.changed()
         }.onFailure { AppLogger.warning(TAG, "save(${m.pkg}): ${it.message}") }
     }
 
@@ -182,12 +200,23 @@ internal object VScreenMap {
      * 1.4.0-beta11 (rainbow: the agent's own experience and the user's lessons are one thing). Everything kept for each
      * app, whoever kept it: segments (taught or saved), notes, and the app's habits (before / after / human pacing).
      */
-    class Kept(val pkg: String, val segments: List<Segment>, val notes: List<Note>, val habits: Map<String, String>)
+    class Kept(val pkg: String, val segments: List<Segment>, val notes: List<Note>, val habits: Map<String, String>, val icons: List<IconMark> = emptyList())
 
-    @Synchronized fun allKept(): List<Kept> = knownPkgs().map { p -> val m = load(p)
-        Kept(p, m.segments.sortedByDescending { it.at }, m.notes.sortedByDescending { it.at }, m.profile.filterKeys { it in setOf("before", "after", "human") })
-    }.filter { it.segments.isNotEmpty() || it.notes.isNotEmpty() || it.habits.isNotEmpty() }
-        .sortedByDescending { k -> maxOf(k.segments.maxOfOrNull { it.at } ?: 0L, k.notes.maxOfOrNull { it.at } ?: 0L) }
+    private fun keptOfLoaded(p: String, m: AppMap): Kept? {
+        val visibleHabits = LinkedHashMap<String, String>().apply {
+            m.profile["before"]?.takeIf { it.isNotBlank() }?.let { put("before", it) }
+            m.profile["after"]?.takeIf { it.isNotBlank() }?.let { put("after", it) }
+            m.profile["human"]?.takeIf { it == "true" }?.let { put("human", it) }
+        }
+        val k = Kept(p, m.segments.sortedByDescending { it.at }, m.notes.sortedByDescending { it.at }, visibleHabits, m.icons.sortedByDescending { it.at })
+        return k.takeIf { it.segments.isNotEmpty() || it.notes.isNotEmpty() || it.habits.isNotEmpty() || it.icons.isNotEmpty() }
+    }
+
+    /** Single-app snapshot for the second-level page without scanning every package file. */
+    @Synchronized fun keptOf(pkg: String): Kept? = keptOfLoaded(pkg, load(pkg))
+
+    @Synchronized fun allKept(): List<Kept> = knownPkgs().mapNotNull { p -> keptOfLoaded(p, load(p)) }
+        .sortedByDescending { k -> maxOf(k.segments.maxOfOrNull { it.at } ?: 0L, k.notes.maxOfOrNull { it.at } ?: 0L, k.icons.maxOfOrNull { it.at } ?: 0L) }
 
     /**
      * 1.4.0-beta11 (rainbow: one kind of experience, whoever made it). A segment an agent saved knows no start; the
@@ -212,6 +241,22 @@ internal object VScreenMap {
         return m.segments.removeAll { it.name == name }.also { if (it) { save(m); pictureFile(pkg, name)?.delete() } }
     }
 
+    /** Batch-delete segments across one or more apps, writing each app's file at most once. */
+    @Synchronized fun deleteSegments(items: List<Pair<String, String>>): Int {
+        var removed = 0
+        items.groupBy({ it.first }, { it.second }).forEach { (pkg, names) ->
+            val nameSet = names.toSet()
+            val m = load(pkg)
+            val before = m.segments.size
+            if (m.segments.removeAll { it.name in nameSet }) {
+                removed += before - m.segments.size
+                save(m)
+                nameSet.forEach { n -> pictureFile(pkg, n)?.delete() }
+            }
+        }
+        return removed
+    }
+
     /**
      * 1.3.0 (rainbow): a taught segment keeps a small contact sheet of the lesson (key steps as thumbnails), so an
      * agent can look at what the steps were done on. One file per segment, deleted with it. Written when the lesson
@@ -232,6 +277,67 @@ internal object VScreenMap {
         val f = picture(pkg, name) ?: return false
         val seg = segment(pkg, name) ?: return false
         return seg.at > f.lastModified() + 2_000
+    }
+
+    // ── saved visual icons ───────────────────────────────────────────
+
+    fun iconFile(pkg: String, name: String): File? = appContext?.let {
+        File(File(File(it.filesDir, "vscreen"), "icons"), VScreenStore.safeName(pkg) + "/" + VScreenStore.safeName(name) + ".jpg")
+    }
+
+    @Synchronized fun icons(pkg: String): List<IconMark> = load(pkg).icons.toList()
+
+    @Synchronized fun icon(pkg: String, name: String): IconMark? = load(pkg).icons.firstOrNull { it.name.equals(name, ignoreCase = true) }
+
+    fun iconBitmap(pkg: String, name: String): android.graphics.Bitmap? =
+        iconFile(pkg, name)?.takeIf { it.isFile }?.let { runCatching { android.graphics.BitmapFactory.decodeFile(it.path) }.getOrNull() }
+
+    @Synchronized fun saveIcon(
+        pkg: String,
+        name: String,
+        crop: android.graphics.Bitmap,
+        box: android.graphics.Rect,
+        frameW: Int,
+        frameH: Int,
+        note: String = "",
+        by: String? = com.kilon.agentvscreen.cmd.Call.current()?.tokenId,
+    ): IconMark {
+        val cleanName = name.trim().replace(Regex("\\s+"), "-").take(32)
+        val f = iconFile(pkg, cleanName)
+        if (f != null) {
+            f.parentFile?.mkdirs()
+            Pictures.write(crop, f, Pictures.Use.ICON)
+        }
+        val m = load(pkg)
+        m.icons.removeAll { it.name.equals(cleanName, ignoreCase = true) }
+        val w = frameW.coerceAtLeast(1); val h = frameH.coerceAtLeast(1)
+        val mark = IconMark(
+            name = cleanName,
+            note = note.trim().take(120),
+            rx1 = (box.left * 1000 / w).coerceIn(0, 1000),
+            ry1 = (box.top * 1000 / h).coerceIn(0, 1000),
+            rx2 = (box.right * 1000 / w).coerceIn(1, 1000),
+            ry2 = (box.bottom * 1000 / h).coerceIn(1, 1000),
+            at = System.currentTimeMillis(),
+            by = by,
+        )
+        m.icons += mark
+        while (m.icons.size > MAX_ICONS) {
+            val old = m.icons.removeAt(0)
+            iconFile(pkg, old.name)?.delete()
+        }
+        save(m)
+        return mark
+    }
+
+    @Synchronized fun deleteIcon(pkg: String, name: String): Boolean {
+        val m = load(pkg)
+        val victims = m.icons.filter { it.name.equals(name, ignoreCase = true) }
+        if (victims.isEmpty()) return false
+        m.icons.removeAll(victims.toSet())
+        save(m)
+        victims.forEach { iconFile(pkg, it.name)?.delete() }
+        return true
     }
 
     // ── profile ──────────────────────────────────────────────────────

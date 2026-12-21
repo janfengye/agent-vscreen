@@ -583,8 +583,13 @@ if mkdir -p "$SHOT_DIR" 2>/dev/null; then
     if ! cp "$tmp/b" "$last" || ! mv -f "$last" "$SHOT_DIR/last.txt"; then rm -f "$last"; fi
   fi
   case "$1" in
-    # An HTTP 200 can carry a business failure. Only explicit success may remove this session's pictures.
-    done|release) [ "$exitc" != "0" ] || rm -f "$SHOT_DIR"/vscreen_*.jpg 2>/dev/null ;;
+    # An HTTP 200 can carry a business failure. Only explicit success may remove this session's ephemeral pictures;
+    # keep taught lesson storyboards (vscreen_lesson_*.jpg) so agents can still inspect or forward them after done.
+    done|release) if [ "$exitc" = "0" ]; then
+        for f in "$SHOT_DIR"/vscreen_*.jpg; do
+          case "$f" in "$SHOT_DIR"/vscreen_lesson_*.jpg) ;; *) rm -f "$f" 2>/dev/null ;; esac
+        done
+      fi ;;
     *) keep=${VSCREEN_SHOT_KEEP:-40}
        case "$keep" in *[!0-9]*|??????????*) keep=40 ;; esac
        # Strip leading zeroes: some POSIX shells interpret them as octal in arithmetic.

@@ -74,6 +74,15 @@ class PictureFeedTest {
         assertFalse(PictureFeed.secureWindowIn("", 0))
     }
 
+    @Test fun incompleteOrExplicitlyHiddenWindowIsNotSecureEvidence() {
+        val window = "Window #0 Window{a}:\n mDisplayId=7\n fl=SECURE\n"
+        assertEquals(null, PictureFeed.secureWindowState(window, 7))
+        assertFalse(PictureFeed.secureWindowIn(window + " mViewVisibility=UNKNOWN", 7))
+        assertFalse(PictureFeed.secureWindowIn(window + " mViewVisibility=0x0\n isOnScreen=false", 7))
+        assertFalse(PictureFeed.secureWindowIn(window.replace("=7", "=7unknown") + " mViewVisibility=0x0", 7))
+        assertTrue(PictureFeed.secureWindowIn(window + " mViewVisibility=0x0", 7))
+    }
+
     private fun inputs(tries: Int?) = Readiness.Inputs(true, true, true, "READY", "READY", false, false, false, "off", true,
         pictureStuckTries = tries)
 

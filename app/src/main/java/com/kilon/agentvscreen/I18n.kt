@@ -103,6 +103,12 @@ fun tr(id: Int, vararg args: Any?): String {
     return if (args.isEmpty()) text else Strings.fill(text, args)
 }
 
+/** Always formats [id] in English, for technical diagnostic logs that must survive non-ASCII scrubbing. */
+fun trEn(id: Int, vararg args: Any?): String {
+    val text = Strings.text(id, Strings.EN)
+    return if (args.isEmpty()) text else Strings.fill(text, args)
+}
+
 /**
  * A pair that lives as data rather than in the table: enum titles, command specs, release notes, and replies an agent
  * composes from pieces (agents read Chinese or English only). In another language the English is looked up in the
@@ -126,7 +132,12 @@ object Strings {
     const val ZH = 0
     const val EN = 1
 
-    private class Table(val langs: List<String>, val rows: Array<Array<String>>, val english: Map<String, Int>)
+    private class Table(
+        val langs: List<String>,
+        val rows: Array<Array<String>>,
+        val english: Map<String, Int>,
+        val localizedToEnglish: Map<String, String>,
+    )
 
     private val table: Table by lazy { load() }
 
@@ -144,9 +155,29 @@ object Strings {
             rows += Array(langs.size) { c -> cells.getOrNull(c + 2).orEmpty().replace('⏎', '\n') }
         }
         val english = HashMap<String, Int>(rows.size * 2)
-        rows.forEachIndexed { i, r -> if (r[EN].indexOf('{') < 0) english.putIfAbsent(r[EN], i) }
-        return Table(langs, rows.toTypedArray(), english)
+        val localizedToEnglish = HashMap<String, String>(rows.size * 2)
+        rows.forEachIndexed { i, r ->
+            val en = r.getOrNull(EN).orEmpty()
+            if (en.indexOf('{') < 0) {
+                english.putIfAbsent(en, i)
+                if (en.isNotEmpty()) {
+                    for (c in r.indices) {
+                        if (c == EN) continue
+                        val loc = r[c]
+                        // Only parameterless app strings >= 4 chars containing non-ASCII text: never short words
+                        // or user screen content, always verbatim static app copy from our own strings.tsv.
+                        if (loc.length >= 4 && loc.indexOf('{') < 0 && loc.any { it.code > 127 }) {
+                            localizedToEnglish.putIfAbsent(loc, en)
+                        }
+                    }
+                }
+            }
+        }
+        return Table(langs, rows.toTypedArray(), english, localizedToEnglish)
     }
+
+    /** Reverse-lookup a verbatim localized static string from `strings.tsv` back to English (for log scrubbing). */
+    fun toEnglish(localized: String): String? = table.localizedToEnglish[localized]
 
     /** The column of a language code ("zh", "en", "ja"…), or -1 when the table has none. */
     fun column(code: String): Int = table.langs.indexOf(code)

@@ -60,7 +60,10 @@ internal data class El(val n: Int, val text: String, val box: Rect, val fromA11y
                        /** 2.0.0-beta16 (Item 5): bounds of plain child accessibility text nodes absorbed into this container. */
                        val textBoxes: List<Rect> = emptyList(),
                        /** 2.1.0-beta1: the app that owns the node (result fields only; null elsewhere). */
-                       val pkg: String? = null) {
+                       val pkg: String? = null,
+                       val fieldExcluded: Boolean = false,
+                       /** Tight OCR visual text bounds proven for this cell (used only for drag-box hit fallback, never layout/resolve). */
+                       val visualBox: Rect? = null) {
     val placeholder: Boolean get() = kind != ElKind.TEXT
     /** Nothing can be done with it: plain words. */
     val plain: Boolean get() = !clickable && !editable && !scrollable && checked == null && !password
@@ -205,9 +208,13 @@ internal fun timeHintPart(sinceLastMs: Long?): String {
 // ── elements ─────────────────────────────────────────────────────────
 
 /** The accessibility side of the elements (no OCR): what nodes say, where, and what can be done with them (n = 0). */
-internal fun a11yRaw(d: VScreenDisplay, keepCells: Boolean = false): List<El> {
+internal fun a11yRaw(d: VScreenDisplay, keepCells: Boolean = false): List<El> =
+    a11yRaw(com.kilon.agentvscreen.core.A11yTree.snapshot(d.displayId), d.width, d.height, keepCells) { d.toFrame(it) }
+
+internal fun a11yRaw(tree: com.kilon.agentvscreen.core.A11yTree.Snapshot, width: Int, height: Int,
+                     keepCells: Boolean, toFrame: (Rect) -> Rect): List<El> {
     val raw = ArrayList<El>()
-    val screenArea = d.width.toLong() * d.height
+    val screenArea = width.toLong() * height
     // 1.1: a clickable container with no words of its own (a list row, a card, a search box drawn by the app) takes the
     // words of the plain text nodes inside it, and those nodes are not listed again: one line per thing a person
     // would tap, with the words they would read on it. A wordless node is listed only when it is small (an icon
@@ -217,19 +224,14 @@ internal fun a11yRaw(d: VScreenDisplay, keepCells: Boolean = false): List<El> {
         if (!keepCells && raw.size > 400) return
         val n = node.info
         val visible = node.visible
-        // A partial walk (a WebView still building its tree) may have skipped a second matching label or
-        // an input mask: nothing inside it is read, the rest of the page still is.
-        if (keepCells && n.childCount != node.children.size) {
-            if (visible) raw += El(0, "", d.toFrame(node.box), true, password = true, kind = ElKind.NO_TEXT)
-            return
-        }
+        // Virtual children can disappear during traversal. Cross-check the captured siblings with OCR.
         val text = if (visible) node.words?.takeIf { !isJunkLabel(it) } else null
         val actionable = n.isClickable || n.isEditable || n.isCheckable || n.isScrollable
         // 1.4.0-beta13 (test L18a): the system gives bounds in INPUT space; everything we read, show and tap is in the
         // upright frame space. They differ when the logical display is letterboxed in the picture (a rotated app on a
         // screen built the other way); unmapped, a tap on "9" was named "beside 9" and element taps were mapped twice.
-        val b = d.toFrame(node.box)
-        val inside = visible && b.width() > 0 && b.height() > 0 && b.centerX() in 0 until d.width && b.centerY() in 0 until d.height
+        val b = toFrame(node.box)
+        val inside = visible && b.width() > 0 && b.height() > 0 && b.centerX() in 0 until width && b.centerY() in 0 until height
         val area = b.width().toLong() * b.height()
         val big = area > screenArea / 4
         val start = raw.size
@@ -239,10 +241,11 @@ internal fun a11yRaw(d: VScreenDisplay, keepCells: Boolean = false): List<El> {
             val search = n.isClickable && ((n.viewIdResourceName?.substringAfterLast('/') ?: "") +
                 " " + (n.className ?: "")).contains("search", ignoreCase = true)
             val clipped = text != null && !n.isScrollable &&
-                (b.left < 0 || b.top < 0 || b.right > d.width || b.bottom > d.height)
+                (b.left < 0 || b.top < 0 || b.right > width || b.bottom > height)
             if (n.isPassword || n.isEditable || search || clipped) {
-                // Do not read excluded cells, even when a partial input or visible fragment has OCR.
-                raw += El(0, "", b, true, password = true, kind = ElKind.NO_TEXT)
+                // Skip a large wrapper itself, not its descendants. A password leaf still masks its pixels.
+                if (!big || (n.isPassword && n.childCount == 0)) raw += El(0, "", b, true,
+                    password = n.isPassword, editable = n.isEditable, search = search, fieldExcluded = true, kind = ElKind.NO_TEXT)
                 return
             }
         }
@@ -279,9 +282,9 @@ internal fun a11yRaw(d: VScreenDisplay, keepCells: Boolean = false): List<El> {
             toolbarTitle = inToolbar && !n.isClickable && node.hasText,
             textBoxes = absorbedBoxes, pkg = pkg))
     }
-    com.kilon.agentvscreen.core.A11yTree.snapshot(d.displayId).roots.forEach { walk(it, false) }
+    tree.roots.forEach { walk(it, false) }
     // A nearby text node is not proof that a duplicated field or exclusion mask is redundant.
-    if (keepCells) return raw.distinctBy { listOf(it.key, it.box, it.password, it.editable, it.search) }
+    if (keepCells) return raw.distinctBy { listOf(it.key, it.box, it.pkg, it.password, it.editable, it.search, it.fieldExcluded, it.textBoxes) }
     // Same element at (nearly) the same place: once.
     val out = ArrayList<El>()
     for (r in raw) if (out.none { it.key == r.key && Math.abs(it.box.centerX() - r.box.centerX()) <= 20 && Math.abs(it.box.centerY() - r.box.centerY()) <= 20 }) out += r
@@ -516,7 +519,8 @@ internal fun VScreenOffloadHandler.snapshot(d: VScreenDisplay, freshMs: Long = 1
         val t0 = SystemClock.elapsedRealtime()
         d.requestFreshFrame()
         d.awaitFrameAfter(t0, freshMs)
-        val fv = d.latestWithVersion()
+        if (d.needsUsableRecovery()) d.awaitUsableFrame(700L)
+        val fv = d.latestUsableWithVersion()
         val frameEpochMs = System.currentTimeMillis()
         val a11yF = snapPool.submit<List<El>> { a11yRaw(d, keepCells = fields) }
         fun readTree(): List<El> = try {
@@ -565,7 +569,24 @@ internal fun VScreenOffloadHandler.snapshot(d: VScreenDisplay, freshMs: Long = 1
             com.kilon.agentvscreen.core.VScreenAwake.stateOf(d)?.let { it == android.view.Display.STATE_ON }, d.parked)
         val icons = iconsF?.let { f -> runCatching { f.get(3, java.util.concurrent.TimeUnit.SECONDS) }.getOrNull() }
         val visible = items?.let { VScreenPerception.still(it, mask) }
-        val elements = if (fields) fieldElements(d.height, raw, visible, act?.substringBefore('/')) else mergeElements(d, raw, visible, icons)
+        val baseElements = if (fields) fieldElements(d.height, raw, visible, act?.substringBefore('/')) else mergeElements(d, raw, visible, icons)
+        val elements = if (!fields && fv != null) {
+            val pkg = act?.substringBefore('/')
+            val saved = pkg?.let { com.kilon.agentvscreen.core.VScreenMap.icons(it) }.orEmpty()
+            if (saved.isEmpty()) baseElements else {
+                val matched = saved.mapNotNull { ic ->
+                    val tpl = com.kilon.agentvscreen.core.VScreenMap.iconBitmap(pkg!!, ic.name) ?: return@mapNotNull null
+                    val hit = try { com.kilon.agentvscreen.core.VScreenGame.matchIcon(tpl, ic.permille(), fv.first) } finally { tpl.recycle() }
+                    hit?.let { (box, _) ->
+                        El(0, "icon:${ic.name}", box, fromA11y = false, clickable = true, kind = ElKind.TEXT, hint = ic.note.ifBlank { null })
+                    }
+                }
+                if (matched.isEmpty()) baseElements else {
+                    val startN = (baseElements.maxOfOrNull { it.n } ?: 0) + 1
+                    baseElements + matched.mapIndexed { idx, el -> el.copy(n = startN + idx) }
+                }
+            }
+        } else baseElements
         return Snap(fv?.first, fv?.second ?: -1L, items, elements, act, reused, mask,
             problem ?: VScreenOcr.downLine(null), fellBack, stale)
     }
@@ -1300,7 +1321,7 @@ internal fun formatShortReplyWithShown(
 
     if (!notes.isEmpty) {
         sb.append(Blocks.notes).append('\n')
-        notes.list.forEach { sb.append("- ").append(it.line()).append('\n') }
+        notes.list.forEach { sb.append("- ").append(it.fencedLine()).append('\n') }
     }
     sb.append(quietEscapeLine()).append('\n')
     return ShortReply(sb.toString(), shown)
@@ -1464,7 +1485,7 @@ internal fun VScreenOffloadHandler.fourBlocks(
         sb.append(timing.line(total)).append('\n')
         sb.append("\n" + Blocks.meanwhile + "\n" + tr(S.vscreen_report_the_screen_no_longer_exists) + "\n\n" + Blocks.now + "\n" + tr(S.vscreen_report_no_screen) + "\n")
         sb.append("\n" + Blocks.notes + "\n")
-        notes.list.forEach { sb.append("- ").append(it.line()).append('\n') }
+        notes.list.forEach { sb.append("- ").append(it.fencedLine()).append('\n') }
         val returnedAt = recordReturned(null, -1L, null, if (actLoud != null) false else null, from)
         val data = org.json.JSONObject()
             .put("screen", org.json.JSONObject.NULL)
@@ -1815,7 +1836,7 @@ internal fun VScreenOffloadHandler.fourBlocks(
             sheetNoteLine = sheetNote,
             nowHeader = nowHeader,
             elementLines = elemLines,
-            notesLines = notes.list.map { it.line() },
+            notesLines = notes.list.map { it.fencedLine() },
         )
     )
     val fullText = if (holdFooter != null) baseFull + holdFooter + "\n" else baseFull

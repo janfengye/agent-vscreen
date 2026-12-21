@@ -266,7 +266,7 @@ internal object CommandSpec {
                 "An answer is information, not permission: payments still need the phone's confirmation."),
             listOf(Opt("point", Kind.SWITCH, null, null, "在画面上点一下（默认）", "tap once on the picture (default)"),
                 Opt("area", Kind.SWITCH, null, null, "在画面上框一块，返回框和框里的元素", "drag a box on the picture; returns the box and the elements in it"),
-                Opt("field", Kind.SWITCH, null, null, "圈选值、同行标签和页面标识，确认后返回 field，可在同一会话中重读 10 分钟", "select a value, row label and page marker. Confirm to return field for ten minutes of reads in this session"),
+                Opt("field", Kind.SWITCH, null, null, "圈选值、旁边或上下的标签和页面标识，确认后返回 field，可在同一会话中重读 10 分钟", "select a value, its label beside, above or below it, and a page marker. Confirm to return field for ten minutes of reads in this session"),
                 Opt("choose", Kind.VALUE, "甲|乙|丙", "A|B|C", "从 2–8 个选项里选一个", "choose one of 2–8 options"),
                 Opt("text", Kind.SWITCH, null, null, "写一句话回答", "answer with a line of text"),
                 Opt("wait", Kind.DURATION, "时长", "duration", "最多等多久（默认 50s，最长 5m；没答复是 ASK_PENDING，之后重发同一条 ask 取答案）", "how long to wait (default 50s, at most 5m; no answer is ASK_PENDING, send the same ask again later for the answer)")),
@@ -430,7 +430,7 @@ internal object CommandSpec {
         val props = JSONObject()
         val req = JSONArray()
         if (c.positional.isNotEmpty()) {
-            val optional = c.positional.startsWith("[")
+            val optional = c.positional.startsWith("[") || c.positional.startsWith("|")
             props.put(
                 "args",
                 JSONObject().put("type", "string").put(

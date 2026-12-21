@@ -138,16 +138,19 @@ sealed interface Route : NavKey {
     @Serializable data class PublicGuide(val channel: String) : Route
     @Serializable data object Security : Route
     @Serializable data object FloatingWindow : Route
+    @Serializable data object Lifecycle : Route
     @Serializable data object Thermal : Route
     @Serializable data object Tokens : Route
     @Serializable data object ConnectionStatus : Route
     @Serializable data object Rules : Route
     @Serializable data object Schedules : Route
     @Serializable data object Lessons : Route
+    @Serializable data class AppRoutines(val pkg: String) : Route
     @Serializable data object KeptShare : Route
     @Serializable data object Sound : Route
     @Serializable data object Log : Route
     @Serializable data object Diag : Route
+    @Serializable data object Feedback : Route
     @Serializable data object Help : Route
     @Serializable data class Task(val id: Long) : Route
 }
@@ -278,6 +281,7 @@ fun AppRoot(host: AppHost, firstPage: Route?, snack: SnackbarHostState, firstTab
                 entry<Route.PublicGuide>(swipeDismiss = swipe) { PublicGuidePage(it.channel) }
                 entry<Route.Security>(swipeDismiss = swipe) { SecurityPage() }
                 entry<Route.FloatingWindow>(swipeDismiss = swipe) { FloatingWindowPage() }
+                entry<Route.Lifecycle>(swipeDismiss = swipe) { LifecyclePage() }
                 entry<Route.Thermal>(swipeDismiss = swipe) { ThermalPage() }
                 entry<Route.NewAgent>(swipeDismiss = swipe) { NewAgentPage() }
                 entry<Route.Agent>(swipeDismiss = swipe) { r -> AgentPage(r.id) }
@@ -286,10 +290,12 @@ fun AppRoot(host: AppHost, firstPage: Route?, snack: SnackbarHostState, firstTab
                 entry<Route.Rules>(swipeDismiss = swipe) { RulesPage() }
                 entry<Route.Schedules>(swipeDismiss = swipe) { SchedulesPage() }
                 entry<Route.Lessons>(swipeDismiss = swipe) { LessonsPage() }
+                entry<Route.AppRoutines>(swipeDismiss = swipe) { r -> AppRoutinesPage(r.pkg) }
                 entry<Route.KeptShare>(swipeDismiss = swipe) { KeptSharePage() }
                 entry<Route.Sound>(swipeDismiss = swipe) { SoundPage() }
                 entry<Route.Log>(swipeDismiss = swipe) { LogPage() }
                 entry<Route.Diag>(swipeDismiss = swipe) { DiagPage() }
+                entry<Route.Feedback>(swipeDismiss = swipe) { FeedbackPage() }
                 entry<Route.Help>(swipeDismiss = swipe) { HelpPage() }
                 entry<Route.Task>(swipeDismiss = swipe) { r -> TaskPage(r.id) }
             }
@@ -528,6 +534,7 @@ fun MiuixPage(
     actions: @Composable RowScope.() -> Unit = {},
     marqueeTitle: Boolean = false,
     resetScrollKey: Any? = null,
+    floatingActionButton: @Composable () -> Unit = {},
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val nav = LocalNav.current
@@ -559,6 +566,7 @@ fun MiuixPage(
                     color = barColor, navigationIcon = navigation, actions = actions)
             }
         },
+        floatingActionButton = floatingActionButton,
     ) { pad ->
         Box(if (backdrop != null) Modifier.layerBackdrop(backdrop) else Modifier) {
             Column(
@@ -585,6 +593,7 @@ fun MiuixLazyPage(
      * title, such as a filter. It sits at the end of the large title's line and moves into the bar once that folds.
      */
     titleEnd: (@Composable () -> Unit)? = null,
+    floatingActionButton: @Composable () -> Unit = {},
     content: androidx.compose.foundation.lazy.LazyListScope.() -> Unit,
 ) {
     val nav = LocalNav.current
@@ -606,6 +615,7 @@ fun MiuixLazyPage(
                 else TopAppBar(title = title, scrollBehavior = bar, color = barColor, navigationIcon = navigation, actions = actions)
             }
         },
+        floatingActionButton = floatingActionButton,
     ) { pad ->
         Box(if (backdrop != null) Modifier.layerBackdrop(backdrop) else Modifier) {
             androidx.compose.foundation.lazy.LazyColumn(

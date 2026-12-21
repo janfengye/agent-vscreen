@@ -21,6 +21,18 @@ object Surface {
     /** The pane the screen page shows while it is in front; null when it is not. Reported by the page itself. */
     val page: StateFlow<Pane?> = _page.asStateFlow()
     internal fun report(p: Pane?) { _page.value = p }
+    /** Diagnostic snapshot of the full-screen host window's active security flags (FLAG_SECURE / setHideOverlayWindows). */
+    @Volatile internal var hostSecureWindow: Boolean = false
+    @Volatile internal var hostHideOverlays: Boolean = false
+    private val secureHosts = java.util.concurrent.ConcurrentHashMap.newKeySet<Any>()
+    /** Process-wide check covering both FullscreenActivity's protected phase and StrongConfirmActivity. */
+    internal val anySecureHostVisible: Boolean get() = hostSecureWindow || secureHosts.isNotEmpty()
+    internal fun registerSecureHost(token: Any) { secureHosts.add(token) }
+    internal fun unregisterSecureHost(token: Any) { secureHosts.remove(token) }
+    internal fun reportProtection(secure: Boolean, hideOverlays: Boolean) {
+        hostSecureWindow = secure
+        hostHideOverlays = hideOverlays
+    }
 
     private fun intent(ctx: Context, p: Pane) = Intent(ctx, FullscreenActivity::class.java).putExtra(EXTRA, p.name)
         .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)

@@ -101,6 +101,11 @@ internal class Probe(
     private var appAt = 0L
     private var appNow: List<String> = emptyList()
     private val wantsText = conds.any { it.kind == CondKind.TEXT || it.kind == CondKind.GONE }
+    private val wantsIcon = conds.any { it.kind == CondKind.ICON || it.kind == CondKind.ICON_GONE }
+    private val iconCache = HashMap<String, Pair<com.kilon.agentvscreen.core.VScreenMap.IconMark, Bitmap>?>()
+    private var iconPollAt = 0L
+    private var iconPkg: String? = null
+    private var iconPkgAt = 0L
     private var actionAt = 0L
     private var changedAt = 0L
     private var calmAt = 0L
@@ -146,7 +151,26 @@ internal class Probe(
         prev?.recycle(); prev = null
         cropCache.values.forEach { it.first.recycle() }
         cropCache.clear()
+        iconCache.values.forEach { it?.second?.recycle() }
+        iconCache.clear()
         colorWatches.values.forEach { d.unwatchColor(it) }
+    }
+
+    private fun matchSavedIcon(name: String, full: Bitmap?): Rect? {
+        if (full == null || full.isRecycled) return null
+        val now = SystemClock.elapsedRealtime()
+        if (iconPkg == null || now - iconPkgAt >= 1_000L) {
+            iconPkg = runCatching { VScreenShell.topPackage(d.displayId) }.getOrNull()
+            iconPkgAt = now
+        }
+        val pkg = iconPkg ?: return null
+        val key = "$pkg::$name"
+        val loaded = iconCache.getOrPut(key) {
+            val mark = com.kilon.agentvscreen.core.VScreenMap.icon(pkg, name) ?: return@getOrPut null
+            val bmp = com.kilon.agentvscreen.core.VScreenMap.iconBitmap(pkg, mark.name) ?: return@getOrPut null
+            mark to bmp
+        } ?: return null
+        return com.kilon.agentvscreen.core.VScreenGame.matchIcon(loaded.second, loaded.first.permille(), full)?.first
     }
 
     /**
@@ -511,6 +535,8 @@ internal class Probe(
                     ?.let { tr(S.vscreen_act_is_now, c.x, c.y, VPixels.hex(it)) }
                     ?: tr(S.vscreen_act_cannot_read_the_color_at, c.x, c.y)
                 CondKind.APP -> tr(S.vscreen_act_front_app_is) + (appFacts().takeIf { it.isNotEmpty() }?.joinToString(" / ") ?: tr(S.vscreen_act_unreadable))
+                CondKind.ICON -> tr(S.vscreen_act_icon_not_found, c.text)
+                CondKind.ICON_GONE -> tr(S.vscreen_act_icon_still_visible, c.text)
                 else -> c.raw
             }
         }
@@ -524,7 +550,7 @@ internal class Probe(
         lastObsId = null
         lastObsEpochMs = null
         if (wantsText && !cropOnly) VScreenPerception.hurry(d.displayId)
-        val needFull = needsSmall || wantsText || conds.withIndex().any { (i, c) ->
+        val needFull = needsSmall || wantsText || wantsIcon || conds.withIndex().any { (i, c) ->
             c.kind == CondKind.COLOR && colorWatches[i]?.let { it.sampledAtMs < 0L || it.sampledAtMs < d.latestCaptureAtMs } != false
         }
         val full = if (needFull) d.latestFrame() else null
@@ -543,10 +569,14 @@ internal class Probe(
                 }
             }
             val wordsOk = wordsReady(now)
+            val iconsOk = finalLook || (wordsOk && (iconPollAt == 0L || now - iconPollAt >= 200L))
+            if (wantsIcon && iconsOk) iconPollAt = now
             for ((i, c) in conds.withIndex()) {
                 val hit: String? = when (c.kind) {
                     CondKind.TEXT -> if (!wordsOk) null else seen(c.text!!, c.area, full)?.let { tr(S.vscreen_act_saw, it) }
                     CondKind.GONE -> if (!wordsOk) null else if (gone(c.text!!, c.area, full)) tr(S.vscreen_act_is_gone_from_the_screen, c.text) else null
+                    CondKind.ICON -> if (!iconsOk) null else matchSavedIcon(c.text!!, full)?.let { b -> tr(S.vscreen_act_icon_found, c.text, b.centerX(), b.centerY()) }
+                    CondKind.ICON_GONE -> if (!iconsOk || full == null) null else if (matchSavedIcon(c.text!!, full) == null) tr(S.vscreen_act_icon_gone, c.text) else null
                     CondKind.CHANGE -> { val b = base; if (b != null && cur != null) diff(b, cur, c).takeIf { it >= Change.CHANGED }?.let { tr(S.vscreen_act_changed_of_sample_points_differ, where(c), (it * 100).roundToInt()) }
                         ?: smallChange(b, cur, c)?.let { r -> tr(S.vscreen_act_a_small_part_of_the, Report.box(r)) } else null }
                     CondKind.STILL -> {
@@ -974,6 +1004,13 @@ internal fun VScreenOffloadHandler.runSegment(
     // to go on from the step after it (`use NAME … from N` inside a segment, the remaining steps in a plain act).
     class Checkpoint(val label: String, val what: String, val resumeWith: String?)
     var checkpoint: Checkpoint? = null
+    var lastUsedSeg: Pair<String, String>? = null
+    fun lessonSheetRef(pkg: String?, segName: String?): String? {
+        if (pkg.isNullOrBlank() || segName.isNullOrBlank()) return null
+        return VScreenMap.picture(pkg, segName)?.let { f ->
+            runCatching { android.graphics.BitmapFactory.decodeFile(f.path) }.getOrNull()
+        }?.let { bmp -> try { ShotStore.save(context, bmp, "lesson") } finally { bmp.recycle() } }
+    }
     var errorData: org.json.JSONObject? = null
     // Where each running `use` is (its name, values and which of its own steps), innermost last; and the top-level step.
     class UseAt(val name: String, val params: List<String>, val size: Int) { var at = 0 }
@@ -1157,15 +1194,21 @@ internal fun VScreenOffloadHandler.runSegment(
             if (seg0 == null && toks.size > 1) app?.let { VScreenMap.segment(it, toks[0]) }?.let { seg0 = it; name = toks[0]; params = toks.drop(1) }
             val seg = seg0 ?: throw StepRefused("NOT_FOUND", tr(S.vscreen_act_no_segment_named_note_lists, name, app ?: "当前应用", app ?: "current app"))
             if (depth >= 3) throw StepRefused("INVALID_STEP", tr(S.vscreen_act_use_is_nested_too_deep))
-            // 1.4.0-beta4: a lesson starts from the page it was shown on. Not there: do nothing and say what it looks like.
-            // Going on after a check (from N > 1) is in the middle, not at the start.
+            // 1.4.0-beta4 & 2.1: verify both the starting page AND clean dynamic display state (e.g. Calculator leftover result).
             seg.start?.takeIf { fromN == 1 }?.let { st ->
+                val rawA11y = runCatching { a11yRaw(d) }.getOrNull().orEmpty()
                 val shot = runCatching { com.kilon.agentvscreen.core.A11yTree.snapshot(d.displayId) }.getOrNull()
                 val read = VScreenPerception.reading(d.displayId, 0L, 0)?.items.orEmpty()
                 val top = runCatching { VScreenShell.topActivity(d.displayId) }.getOrNull()
-                Teach.atStart(st, top?.substringBefore('/'), top, { w -> val pat = TextPat(w); shot?.shows(pat::hit)?.isNotEmpty() == true || read.any { pat.hit(it.text) } })
-                    ?.let { why -> throw StepRefused("NOT_AT_START", tr(S.vscreen_act_starts_from_its_own_page, name, why)) }
+                val combinedEls = rawA11y + read.map { El(0, it.text, it.box, fromA11y = false) }
+                val liveDirty = Teach.dynamicDisplayState(combinedEls).second
+                Teach.atStart(st, top?.substringBefore('/'), top, { w -> val pat = TextPat(w); shot?.shows(pat::hit)?.isNotEmpty() == true || read.any { pat.hit(it.text) } }, liveDirty)
+                    ?.let { why ->
+                        val picNote = lessonSheetRef(app, name)?.let { ref -> tr(S.vscreen_act_lesson_sheet_ref, ref) } ?: ""
+                        throw StepRefused("NOT_AT_START", tr(S.vscreen_act_starts_from_its_own_page, name, why) + picNote)
+                    }
             } ?: app?.let { a -> if (VScreenMap.oldLesson(a, seg)) notes += tr(S.vscreen_act_is_an_old_format_lesson, name) }
+            if (app != null) lastUsedSeg = app to name
             val filled = Steps.split(seg.steps).map { Teach.fill(it, params) }
             val missing = filled.flatMap { it.second }.distinct().sorted()
             if (missing.isNotEmpty()) throw StepRefused("INVALID_STEP", tr(S.vscreen_act_segment_takes_values_missing_use, name, missing.max(), missing.joinToString(" ") { "{$it}" }, (1..missing.max()).joinToString(" ") { "<$it>" }))
@@ -1683,14 +1726,16 @@ internal fun VScreenOffloadHandler.runSegment(
     missed?.let { m ->
         outcome = "missed"
         val missCode = outs.lastOrNull { it.status == "missed" }?.code ?: "STEP_MISSED"
-        notes.add(buildMissedNote(missCode, m, missedSystem ?: m, missedExcerpts, skipped))
+        val sheetNote = lastUsedSeg?.let { (p, nm) -> lessonSheetRef(p, nm) }?.let { tr(S.vscreen_act_lesson_sheet_ref, it) } ?: ""
+        notes.add(buildMissedNote(missCode, m + sheetNote, (missedSystem ?: m) + sheetNote, missedExcerpts, skipped))
         if (skipped > 0) lines += tr(S.vscreen_act_the_remaining_steps_were_not_2, skipped)
     }
     checkpoint?.let { c ->
-        notes.add("CHECKPOINT", trPair("停在检查点 ${c.label}：${c.what}。先看【现在】的画面：没问题就接着跑" + (c.resumeWith?.let { "：$it" } ?: "（后面没有步骤了）") +
-                "；不对就先用 act 改好，再接着跑。改的事每次都一样的话，把它写回段里（note save），下次就不用停。",
-            "Stopped at checkpoint ${c.label}: ${c.what}. Look at [Now] first: if it is right, go on" + (c.resumeWith?.let { ": $it" } ?: " (no steps were left)") +
-                "; if not, put it right with act first, then go on. If the fix is the same every time, write it into the segment (note save) so it need not stop next time."))
+        val sheetNote = lastUsedSeg?.let { (p, nm) -> lessonSheetRef(p, nm) }?.let { tr(S.vscreen_act_lesson_sheet_ref, it) } ?: ""
+        notes.add("CHECKPOINT", trPair("停在检查点 ${c.label}：${c.what}。先对照【现在】的画面" + (if (sheetNote.isNotEmpty()) "与示教拼图" else "") + "：没问题就接着跑" + (c.resumeWith?.let { "：$it" } ?: "（后面没有步骤了）") +
+                "；不对就先用 act 改好，再接着跑。改的事每次都一样的话，把它写回段里（note save），下次就不用停。" + sheetNote,
+            "Stopped at checkpoint ${c.label}: ${c.what}. Compare [Now]" + (if (sheetNote.isNotEmpty()) " against the lesson storyboard" else "") + " first: if it is right, go on" + (c.resumeWith?.let { ": $it" } ?: " (no steps were left)") +
+                "; if not, put it right with act first, then go on. If the fix is the same every time, write it into the segment (note save) so it need not stop next time." + sheetNote))
         if (skipped > 0) lines += tr(S.vscreen_act_the_steps_after_the_checkpoint, skipped)
         com.kilon.agentvscreen.host.Needs.checkpoint(context, sid, c.what, app)
     }
@@ -1920,6 +1965,26 @@ internal fun VScreenOffloadHandler.target(sid: String, d: VScreenDisplay, t: Ste
                 )
             }
         }
+    }
+    is StepTarget.Icon -> run {
+        val pkg = workApp(sid, d) ?: runCatching { VScreenShell.topPackage(d.displayId) }.getOrNull()
+        val mark = pkg?.let { com.kilon.agentvscreen.core.VScreenMap.icon(it, t.name) }
+            ?: throw StepRefused("NOT_FOUND", tr(S.vscreen_act_icon_not_saved, t.name, pkg ?: "?"))
+        val tpl = com.kilon.agentvscreen.core.VScreenMap.iconBitmap(pkg, mark.name)
+            ?: throw StepRefused("NOT_FOUND", tr(S.vscreen_act_icon_not_saved, t.name, pkg))
+        val frame = freshFrameOf(d)
+        val matched = try {
+            com.kilon.agentvscreen.core.VScreenGame.matchIcon(tpl, mark.permille(), frame)
+        } finally {
+            tpl.recycle()
+        } ?: throw StepRefused("NOT_FOUND", tr(S.vscreen_act_icon_not_found, t.name))
+        val b = matched.first
+        val x = b.centerX() + t.dx
+        val y = b.centerY() + t.dy
+        if (x !in 0 until d.width || y !in 0 until d.height) {
+            throw StepRefused("OUT_OF_BOUNDS", tr(S.vscreen_act_is_outside_the_x_screen, x, y, d.width, d.height))
+        }
+        Target(x, y, "icon:${mark.name}", box = if (t.dx == 0 && t.dy == 0) b else null, isElement = t.dx == 0 && t.dy == 0)
     }
     is StepTarget.Words -> run {
         // 1.4.0-beta5: with an offset the point is beside the words, not on them (no box: it is a point tap).
@@ -2851,12 +2916,6 @@ internal fun VScreenOffloadHandler.act(sid: String?, args: OffloadArgs): NativeO
     BackgroundOperation.requireNotParked(s)
     val d = BackgroundOperation.acquire(s, create = false)
     VScreenPerception.ensure(d)
-    // 1.4.0-beta4: a lesson with a starting page checks that page itself before its first step, so the user having had
-    // the screen (REREAD_REQUIRED) does not stop it: it either finds its start or refuses with NOT_AT_START.
-    steps.singleOrNull()?.takeIf { it.kind == StepKind.USE }?.let { st ->
-        val nm = Steps.tokens(st.raw).getOrNull(1)
-        if (nm != null && workApp(s, d)?.let { VScreenMap.segment(it, nm) }?.start != null) BackgroundOperation.acknowledgeReread(s)
-    }
     // 3.12: read lastReturn[sid] BEFORE fourBlocks overwrites it.
     val prevReturnAt = synchronized(VScreenOffloadHandler.lastReturn) { VScreenOffloadHandler.lastReturn[s] }
     // 3.11: `act --full` with no steps replays the last act window without re-running steps.
@@ -2956,7 +3015,7 @@ internal fun blockedBlocks(done: List<String>, notes: Notes, pkg: String): Nativ
     notes.add("APP_BLOCKED", tr(S.vscreen_act_the_screen_shows_which_the, pkg))
     sb.append("\n" + Blocks.meanwhile + "\n" + tr(S.vscreen_act_not_read_the_user_blocked, pkg) + "\n\n" + Blocks.now + " $pkg\n" +
         tr(S.vscreen_act_not_read_the_user_blocked_2) + "\n\n" + Blocks.notes + "\n")
-    notes.list.forEach { sb.append("- ").append(it.line()).append('\n') }
+    notes.list.forEach { sb.append("- ").append(it.fencedLine()).append('\n') }
     val data = org.json.JSONObject().put("outcome", "refused").put("done", org.json.JSONArray(done)).put("screen", org.json.JSONObject().put("app", pkg).put("blocked", true))
         .put("notes", org.json.JSONArray(notes.list.map { it.json() }))
     return NativeOffloadResult(1, sb.toString(), "APP_BLOCKED", data, softFail = true)

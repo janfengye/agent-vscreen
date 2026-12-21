@@ -16,6 +16,7 @@ import androidx.lifecycle.repeatOnLifecycle
 import com.kilon.agentvscreen.core.snapshotChanges
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.conflate
 
@@ -52,6 +53,22 @@ internal fun <T> Flow<T>.collectWhileVisible(initial: T): State<T> {
     val visible = LocalUiVisible.current
     val lifecycle = LocalView.current.findViewTreeLifecycleOwner()?.lifecycle
     val state = remember(source) { mutableStateOf(initial) }
+    LaunchedEffect(source, visible, lifecycle) {
+        if (visible) lifecycle?.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            source.collect { state.value = it }
+        }
+    }
+    return state
+}
+
+private fun <T> snapshotInitial(flow: StateFlow<T>): T = flow.value
+
+@Composable
+internal fun <T> StateFlow<T>.collectWhileVisible(): State<T> {
+    val source = this
+    val visible = LocalUiVisible.current
+    val lifecycle = LocalView.current.findViewTreeLifecycleOwner()?.lifecycle
+    val state = remember(source) { mutableStateOf(snapshotInitial(source)) }
     LaunchedEffect(source, visible, lifecycle) {
         if (visible) lifecycle?.repeatOnLifecycle(Lifecycle.State.RESUMED) {
             source.collect { state.value = it }

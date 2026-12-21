@@ -97,8 +97,11 @@ object Change {
     /**
      * 2.1.0-beta1: every pixel inside [regions] is the same, and the rest of the picture changed no more than
      * [rest]. A result field's own boxes may not change at all; a clock or a spinner elsewhere on the page may.
+     * 2.1.0-beta2: [skip] (areas that keep moving by themselves) is left out of the rest; never out of [regions].
      */
-    internal fun identicalIn(a: Bitmap, b: Bitmap?, regions: List<Rect>, rest: Level = Level.SETTLED): Boolean {
+    internal fun identicalIn(
+        a: Bitmap, b: Bitmap?, regions: List<Rect>, rest: Double = Level.SETTLED.max, skip: List<Rect> = emptyList(),
+    ): Boolean {
         if (b == null || a.isRecycled || b.isRecycled || a.width != b.width || a.height != b.height) return false
         if (a === b) return true
         for (region in regions) {
@@ -112,7 +115,7 @@ object Change {
                 if (!rowA.contentEquals(rowB)) return false
             }
         }
-        return same(a, b, rest, skip = regions)
+        return ratio(a, b, skip = regions + skip).let { it >= 0.0 && it <= rest }
     }
 
     /** [a] and [b] are the same at [level] (false when they cannot be compared). */

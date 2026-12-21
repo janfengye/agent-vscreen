@@ -37,6 +37,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -71,6 +72,7 @@ import com.kilon.agentvscreen.host.Audit
 import com.kilon.agentvscreen.host.Risk
 import com.kilon.agentvscreen.host.StrongConfirm
 import com.kilon.agentvscreen.tr
+import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.RadioButton
 import top.yukonga.miuix.kmp.basic.Text
@@ -135,6 +137,7 @@ class StrongConfirmActivity : ComponentActivity() {
     private var actionBar: LinearLayout? = null
     private var denyBtn: TextView? = null
     private var confirmBtn: StrongConfirmButtonView? = null
+    private val secureHostToken = Any()
 
     private fun currentDisplayId(): Int =
         runCatching { display?.displayId }.getOrNull()
@@ -300,15 +303,18 @@ class StrongConfirmActivity : ComponentActivity() {
 
     override fun onStart() {
         super.onStart()
+        Surface.registerSecureHost(secureHostToken)
         Overlay.fullscreenShown(true)
     }
 
     override fun onStop() {
+        Surface.unregisterSecureHost(secureHostToken)
         Overlay.fullscreenShown(false)
         super.onStop()
     }
 
     override fun onDestroy() {
+        Surface.unregisterSecureHost(secureHostToken)
         if (liveActivityRef?.get() === this) liveActivityRef = null
         runCatching { bioCancel?.cancel() }
         super.onDestroy()
@@ -377,10 +383,11 @@ class StrongConfirmActivity : ComponentActivity() {
         val statusMsg = statusMessageState.value
         val chosenScope = selectedScopeState.value
 
+        val cs = MiuixTheme.colorScheme
         Box(
             Modifier
                 .fillMaxSize()
-                .backdrop()
+                .background(cs.surface)
                 .statusBarsPadding()
                 .navigationBarsPadding()
                 .padding(horizontal = 20.dp, vertical = 16.dp),
@@ -388,22 +395,25 @@ class StrongConfirmActivity : ComponentActivity() {
             // An expired request seen here leaves 等你处理 and its notification at once, not at the next event.
             androidx.compose.runtime.LaunchedEffect(req?.id) { if (req != null && req.answer == null && !req.live) StrongConfirm.expireDue() }
             if (req == null || !req.live) {
-                Column(
+                Card(
                     Modifier
                         .align(Alignment.Center)
-                        .fillMaxWidth()
-                        .glass(RoundedCornerShape(26.dp))
-                        .padding(24.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(14.dp),
+                        .fillMaxWidth(),
+                    insideMargin = PaddingValues(24.dp),
                 ) {
-                    Text(
-                        tr(S.strong_confirm_activity_this_confirmation_request_is_already),
-                        fontSize = 16.sp,
-                        fontWeight = FontWeight.SemiBold,
-                    )
-                    SoftButton(onClick = { finish() }, modifier = Modifier.fillMaxWidth()) {
-                        Text(tr(S.ask_activity_close))
+                    Column(
+                        Modifier.fillMaxWidth(),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(14.dp),
+                    ) {
+                        Text(
+                            tr(S.strong_confirm_activity_this_confirmation_request_is_already),
+                            fontSize = 16.sp,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                        SoftButton(onClick = { finish() }, modifier = Modifier.fillMaxWidth()) {
+                            Text(tr(S.ask_activity_close))
+                        }
                     }
                 }
             } else {
@@ -462,16 +472,14 @@ class StrongConfirmActivity : ComponentActivity() {
                         }
                     }
 
-                    // 6.5 / 7.2 / 7.7: glass card (public pairing shows pairing code, client_name, redirect host, look/operate).
+                    // 6.5 / 7.2 / 7.7: native Miuix confirmation card (public pairing shows pairing code, client_name, redirect host, look/operate).
+                    val cardShape = RoundedCornerShape(20.dp)
                     Column(
                         Modifier
                             .fillMaxWidth()
-                            .glass(RoundedCornerShape(24.dp))
-                            .border(
-                                1.2.dp,
-                                Brush.linearGradient(listOf(Color(0xFF8B7CFF), Palette.asking)),
-                                RoundedCornerShape(24.dp),
-                            )
+                            .clip(cardShape)
+                            .background(cs.surfaceContainer)
+                            .border(1.2.dp, cs.primary.copy(alpha = 0.45f), cardShape)
                             .padding(20.dp),
                         verticalArrangement = Arrangement.spacedBy(14.dp),
                     ) {
@@ -480,7 +488,7 @@ class StrongConfirmActivity : ComponentActivity() {
                                 Modifier
                                     .fillMaxWidth()
                                     .clip(RoundedCornerShape(16.dp))
-                                    .background(Color(0x1F7B6CFF))
+                                    .background(cs.primaryContainer)
                                     .padding(horizontal = 16.dp, vertical = 14.dp),
                                 horizontalAlignment = Alignment.CenterHorizontally,
                                 verticalArrangement = Arrangement.spacedBy(4.dp),
@@ -488,7 +496,7 @@ class StrongConfirmActivity : ComponentActivity() {
                                 Text(
                                     tr(S.strong_confirm_activity_verify_pairing_code),
                                     fontSize = 12.sp,
-                                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                                    color = cs.onSurfaceVariantSummary,
                                 )
                                 Text(
                                     req.pairingCode,
@@ -496,6 +504,7 @@ class StrongConfirmActivity : ComponentActivity() {
                                     fontWeight = FontWeight.Bold,
                                     fontFamily = FontFamily.Monospace,
                                     letterSpacing = 2.sp,
+                                    color = cs.onSurface,
                                 )
                             }
                             // Where the authorization goes back to is the reliable fact (the code is only ever sent to this
@@ -505,8 +514,8 @@ class StrongConfirmActivity : ComponentActivity() {
                                 Modifier
                                     .fillMaxWidth()
                                     .clip(RoundedCornerShape(16.dp))
-                                    .background(Color(0x147B6CFF))
-                                    .border(1.dp, Color(0x337B6CFF), RoundedCornerShape(16.dp))
+                                    .background(cs.secondaryContainer)
+                                    .border(1.dp, cs.primary.copy(alpha = 0.25f), RoundedCornerShape(16.dp))
                                     .padding(start = 16.dp, end = 4.dp, top = 6.dp, bottom = 12.dp),
                                 verticalArrangement = Arrangement.spacedBy(2.dp),
                             ) {
@@ -514,14 +523,14 @@ class StrongConfirmActivity : ComponentActivity() {
                                     Text(
                                         tr(S.strong_confirm_activity_returns_to),
                                         fontSize = 12.sp,
-                                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                                        color = cs.onSurfaceVariantSummary,
                                         modifier = Modifier.weight(1f),
                                     )
                                     IconButton(onClick = { showReturnHelp = true }) {
                                         Icon(
                                             Icons.AutoMirrored.Filled.HelpOutline,
                                             contentDescription = tr(S.strong_confirm_activity_help),
-                                            tint = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                                            tint = cs.onSurfaceVariantSummary,
                                         )
                                     }
                                 }
@@ -529,7 +538,7 @@ class StrongConfirmActivity : ComponentActivity() {
                                     req.redirectHost ?: "-",
                                     fontSize = 20.sp,
                                     fontWeight = FontWeight.Bold,
-                                    color = Color(0xFF7B6CFF),
+                                    color = cs.primary,
                                 )
                                 if (verified) {
                                     Text(
@@ -547,15 +556,7 @@ class StrongConfirmActivity : ComponentActivity() {
                                 label = tr(S.strong_confirm_activity_source_address),
                                 value = req.sourceAddress?.takeIf { it.isNotBlank() } ?: tr(S.settings_unknown),
                             )
-                            // 2.1.0-beta1: "private queries only" is offered once there is a numeric on-device query to expose.
-                            val appCtx = androidx.compose.ui.platform.LocalContext.current.applicationContext
-                            val hasQueries by androidx.compose.runtime.produceState(false, appCtx) {
-                                value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                                    runCatching { com.kilon.agentvscreen.cmd.LocalQueries.list(appCtx).any { q -> q.current.outputs.any { it.numeric } } }
-                                        .getOrDefault(false)
-                                }
-                            }
-                            val opts = req.selectableScopes.filter { it in Tokens.PUBLIC_PAIRING_OPTIONS && (it != Tokens.PRIVATE_QUERIES || hasQueries) }
+                            val opts = req.selectableScopes.filter { it in Tokens.PUBLIC_LEVELS }
                                 .ifEmpty { listOf(Tokens.LOOK) }
                             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                 Text(

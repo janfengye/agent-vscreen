@@ -59,6 +59,12 @@ internal fun noteLines(pkg: String, verNow: String? = null): List<String> {
     if (m.notes.isEmpty()) out += tr(S.vscreen_notes_notes_none) else { out += tr(S.vscreen_notes_notes); m.notes.forEach { out += "  ${it.id}. ${it.text}" + noteOrigin(it, verNow) } }
     if (m.segments.isEmpty()) out += tr(S.vscreen_notes_segments_none) else { out += tr(S.vscreen_notes_segments_act_use_name); m.segments.forEach { out += "  ${it.name} = ${it.steps}" + tr(S.vscreen_notes_used_times, it.uses) + "（" + segmentFrom(pkg, it) + "）" +
         (if (VScreenMap.picture(pkg, it.name) != null) tr(S.vscreen_notes_lesson_thumbnails_note_show, it.name) else "") } }
+    if (m.icons.isNotEmpty()) {
+        out += tr(S.vscreen_notes_icons_header)
+        m.icons.forEach { ic ->
+            out += "  icon:${ic.name}" + (if (ic.note.isNotBlank()) " — ${ic.note}" else "")
+        }
+    }
     val p = m.profile
     val none = tr(S.vscreen_notes_not_kept)
     out += tr(S.vscreen_notes_before_steps) + (p["before"] ?: none) + tr(S.vscreen_notes_after_steps) + (p["after"] ?: none) +
@@ -130,6 +136,47 @@ internal fun VScreenOffloadHandler.noteCmd(sid: String?, args: OffloadArgs): Nat
             val use = "use $name" + (1..n).joinToString("") { " <$it>" }
             tr(S.vscreen_notes_s_segment_not_run_run, if (had) "改写" else "存下", pkg, name, use, if (had) "Rewrote" else "Saved")
         }
+        first == "icon" -> {
+            // 2.1: save a named visual icon crop from the current screen so future look/act/teach can match it directly.
+            val name = p.getOrNull(1)?.trim()?.removePrefix("icon:")?.replace(Regex("\\s+"), "-")?.take(32)
+                ?.takeIf { it.isNotEmpty() && !it.contains(';') && !it.contains('；') }
+                ?: throw ActionError("INVALID_ARGS", tr(S.vscreen_notes_icon_usage))
+            val rest = p.drop(2)
+            if (rest.isEmpty()) throw ActionError("INVALID_ARGS", tr(S.vscreen_notes_icon_usage))
+            val box: android.graphics.Rect
+            val noteText: String
+            val firstBox = runCatching { parseRect(rest[0], tr(S.vscreen_helpers_region)) }.getOrNull()
+            if (firstBox != null) {
+                box = firstBox
+                noteText = rest.drop(1).joinToString(" ").trim()
+            } else if (rest.size >= 4 && rest.take(4).all { it.toIntOrNull() != null }) {
+                val nums = rest.take(4).map { it.toInt() }
+                box = android.graphics.Rect(minOf(nums[0], nums[2]), minOf(nums[1], nums[3]), maxOf(nums[0], nums[2]), maxOf(nums[1], nums[3]))
+                noteText = rest.drop(4).joinToString(" ").trim()
+            } else {
+                throw ActionError("INVALID_ARGS", tr(S.vscreen_notes_icon_usage))
+            }
+            val d = sid?.let { BackgroundOperation.previewDisplayFor(it) }
+                ?: throw ActionError("NO_SCREEN", tr(S.vscreen_ask_point_area_are_answered_on))
+            val frame = freshFrameOf(d)
+            val clamped = android.graphics.Rect(
+                box.left.coerceIn(0, (frame.width - 1).coerceAtLeast(0)),
+                box.top.coerceIn(0, (frame.height - 1).coerceAtLeast(0)),
+                box.right.coerceIn(1, frame.width),
+                box.bottom.coerceIn(1, frame.height),
+            )
+            if (clamped.width() < 12 || clamped.height() < 12 || clamped.width() > frame.width * 2 / 3 || clamped.height() > frame.height * 2 / 3) {
+                throw ActionError("INVALID_ARGS", tr(S.vscreen_notes_icon_bad_size))
+            }
+            val crop = android.graphics.Bitmap.createBitmap(frame, clamped.left, clamped.top, clamped.width(), clamped.height())
+            try {
+                VScreenMap.saveIcon(pkg, name, crop, clamped, frame.width, frame.height, noteText)
+            } finally {
+                crop.recycle()
+            }
+            sid?.let { KeptRecall.noted(it, pkg) }
+            tr(S.vscreen_notes_icon_saved, name, pkg)
+        }
         first == "show" -> {
             // 1.3.0 (rainbow): a saved segment, step by step, with its lesson's thumbnails when it was taught.
             val name = p.drop(1).joinToString(" ").trim().ifEmpty { throw ActionError("INVALID_ARGS", tr(S.vscreen_notes_note_show_segment)) }
@@ -157,8 +204,15 @@ internal fun VScreenOffloadHandler.noteCmd(sid: String?, args: OffloadArgs): Nat
             val what = p.drop(1).joinToString(" ").trim().ifEmpty { throw ActionError("INVALID_ARGS", tr(S.vscreen_notes_note_delete_number_before_after)) }
             when {
                 (VScreenMap.LEGACY_KEYS[what] ?: what) in setOf("before", "after") -> { val k = VScreenMap.LEGACY_KEYS[what] ?: what; VScreenMap.setProfile(pkg, mapOf(k to "")); tr(S.vscreen_notes_deleted_s_steps, pkg, k) }
+                what.startsWith("icon:", ignoreCase = true) -> {
+                    val nm = what.substringAfter(':').trim()
+                    if (nm.isNotEmpty() && VScreenMap.deleteIcon(pkg, nm)) tr(S.vscreen_notes_icon_deleted, nm)
+                    else throw ActionError("NOT_FOUND", tr(S.vscreen_notes_has_no_note_number_or, pkg, what))
+                }
                 what.toIntOrNull() != null -> if (VScreenMap.deleteNote(pkg, what.toInt())) tr(S.vscreen_notes_deleted_note, what) else throw ActionError("NOT_FOUND", tr(S.vscreen_notes_has_no_note, pkg, what))
-                else -> if (VScreenMap.deleteSegment(pkg, what)) tr(S.vscreen_notes_deleted_segment, what) else throw ActionError("NOT_FOUND", tr(S.vscreen_notes_has_no_note_number_or, pkg, what))
+                VScreenMap.deleteSegment(pkg, what) -> tr(S.vscreen_notes_deleted_segment, what)
+                VScreenMap.deleteIcon(pkg, what) -> tr(S.vscreen_notes_icon_deleted, what)
+                else -> throw ActionError("NOT_FOUND", tr(S.vscreen_notes_has_no_note_number_or, pkg, what))
             }
         }
         else -> {

@@ -89,6 +89,23 @@ class V204DiagTest {
         assertTrue(text.contains("×2"))
     }
 
+    @Test fun logScrubPreservesKnownInternalChineseErrorsInsteadOfTextPlaceholders() {
+        // Issue #146 regression: localized internal errors like "等待 Shizuku 启动副屏服务超时" used to be mangled into
+        // "<text 2> Shizuku <text 8>". Known verbatim app strings from strings.tsv now translate cleanly to English
+        // while user screen text and third-party package names remain masked.
+        val line = "12-21 16:51:57.000 W/ApiServer: gateStart failed: 等待 Shizuku 启动副屏服务超时"
+        val p = LogDigest.problems(line)
+        assertEquals(1, p.size)
+        val formatted = LogDigest.formatProblems(p, 5)
+        assertTrue(formatted, formatted.contains("Timed out waiting for Shizuku to start the screen service"))
+        assertFalse(formatted, formatted.contains("<text "))
+
+        val userLine = LogDigest.scrub("tap 张三 failed in com.tencent.mm")
+        assertTrue(userLine, userLine.contains("<text 2>"))
+        assertTrue(userLine, userLine.contains("<package>"))
+        assertFalse(userLine, userLine.contains("张三") || userLine.contains("tencent"))
+    }
+
     @Test fun commandsWithoutArguments() {
         val now = 10_000_000L
         val cmds = listOf(

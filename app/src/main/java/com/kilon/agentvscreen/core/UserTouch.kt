@@ -33,7 +33,12 @@ object UserTouch {
         sent++
         sink?.let { it(id, op, x, y); return }
         // 1.4.2-beta6: the user's own input: not fenced, and its cancel takes away only the user's finger.
-        runCatching { Control.asUser { VScreenShell.finger(id, op, FINGER, x, y) } }
+        runCatching {
+            val (out, _) = Control.asUser { VScreenShell.finger(id, op, FINGER, x, y) }
+            if (op != "move" && !out.ok) {
+                com.kilon.agentvscreen.host.AppLogger.warning("UserTouch", "finger $op($x,$y) on display $id failed: ${out.code} ${out.message}")
+            }
+        }
     }
 
     /**

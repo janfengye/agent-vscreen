@@ -1,5 +1,7 @@
 package com.kilon.agentvscreen.ui
 
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.CropFree
 import com.kilon.agentvscreen.S
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -46,7 +48,7 @@ fun DetectorPreference() {
     val on = remember(tick) { VScreenDetector.active(ctx) }
     ArrowPreference(
         title = tr(S.detector_icon_without_text_detection),
-        summary = tr(S.detector_finds_buttons_and_icons_without),
+        startAction = { SettingsIconBadge(Icons.Outlined.CropFree) },
         endActions = {
             Value(
                 when {

@@ -2,6 +2,7 @@ package com.kilon.agentvscreen.core
 
 import com.kilon.agentvscreen.S
 import com.kilon.agentvscreen.tr
+import com.kilon.agentvscreen.trEn
 
 import android.content.ComponentName
 import android.content.ServiceConnection
@@ -26,6 +27,13 @@ import rikka.shizuku.Shizuku
  * 1.4.2-beta3: the same service also runs in a root-started process ([RootMain]); which one answers depends only on
  * [Privileged.via]. Every call below is the same for both ways in.
  */
+/** Internal exception carrying localized user copy plus always-English diagnostic text so logs survive scrubbing. */
+internal class ServiceFault(userMessage: String, val techMessage: String) : IllegalStateException(userMessage)
+
+internal fun Throwable.techMessage(): String = (this as? ServiceFault)?.techMessage ?: message ?: javaClass.simpleName
+
+internal fun techMessageOf(t: Throwable): String = t.techMessage()
+
 internal object VScreenRemoteDisplay {
     private const val TAG = "VScreenRemoteDisplay"
     private const val BIND_TIMEOUT_S = 10L
@@ -50,7 +58,10 @@ internal object VScreenRemoteDisplay {
         java.util.concurrent.SynchronousQueue()) { r -> Thread(r, "vscreen-call").apply { isDaemon = true } }
     @Volatile private var stuckSince = 0L
 
-    internal fun notResponding(s: Long) = IllegalStateException(tr(S.vscreen_remote_display_the_screen_service_has_not, s))
+    internal fun notResponding(s: Long) = ServiceFault(
+        tr(S.vscreen_remote_display_the_screen_service_has_not, s),
+        trEn(S.vscreen_remote_display_the_screen_service_has_not, s),
+    )
 
     private fun <T> timed(what: String, extraMs: Long = 0L, block: () -> T): T {
         val since = stuckSince
@@ -110,24 +121,35 @@ internal object VScreenRemoteDisplay {
     }
     @Volatile private var latch: CountDownLatch? = null
 
+    /** Last English bind/connect failure reason for diagnostics and local auto-triage; cleared once bound. */
+    @Volatile var lastBindError: String? = null; private set
+    @Volatile var lastBindErrorAtMs: Long = 0L; private set
+
+    private fun failBind(id: Int, vararg args: Any?): Result<IBinder> {
+        val tech = trEn(id, *args)
+        lastBindError = tech
+        lastBindErrorAtMs = System.currentTimeMillis()
+        return Result.failure(ServiceFault(tr(id, *args), tech))
+    }
+
     /** A live service binder, binding (and waiting) if needed. Never on the main thread. */
     private fun service(): Result<IBinder> {
         if (Privileged.via == Privileged.Via.ROOT) return RootBackend.awaitBinder()
-        shizukuBinder?.takeIf { it.isBinderAlive }?.let { return Result.success(it) }
-        if (!ShizukuManager.isReady()) return Result.failure(IllegalStateException(tr(S.vscreen_remote_display_shizuku_not_ready)))
+        shizukuBinder?.takeIf { it.isBinderAlive }?.let { lastBindError = null; return Result.success(it) }
+        if (!ShizukuManager.isReady()) return failBind(S.vscreen_remote_display_shizuku_not_ready)
         synchronized(lock) {
-            shizukuBinder?.takeIf { it.isBinderAlive }?.let { return Result.success(it) }
+            shizukuBinder?.takeIf { it.isBinderAlive }?.let { lastBindError = null; return Result.success(it) }
             val l = CountDownLatch(1).also { latch = it }
             try {
                 Shizuku.bindUserService(args, conn)
             } catch (t: Throwable) {
-                return Result.failure(IllegalStateException(tr(S.vscreen_remote_display_shizuku_does_not_support_userservice, t.message)))
+                return failBind(S.vscreen_remote_display_shizuku_does_not_support_userservice, t.message)
             }
             if (!l.await(BIND_TIMEOUT_S, TimeUnit.SECONDS)) {
-                return Result.failure(IllegalStateException(tr(S.vscreen_remote_display_timed_out_waiting_for_shizuku)))
+                return failBind(S.vscreen_remote_display_timed_out_waiting_for_shizuku)
             }
-            return shizukuBinder?.let { Result.success(it) }
-                ?: Result.failure(IllegalStateException(tr(S.vscreen_remote_display_connecting_to_the_screen_service)))
+            return shizukuBinder?.let { lastBindError = null; Result.success(it) }
+                ?: failBind(S.vscreen_remote_display_connecting_to_the_screen_service)
         }
     }
 
@@ -184,7 +206,7 @@ internal object VScreenRemoteDisplay {
                 }
             } finally { data.recycle(); reply.recycle() }
         }
-    }.onFailure { AppLogger.warning(TAG, "remote create failed: ${it.message}") }
+    }.onFailure { AppLogger.warning(TAG, "remote create failed: ${it.techMessage()}") }
 
     fun createParking(active: Int, width: Int, height: Int, dpi: Int): Result<Int> =
         call(VScreenDisplayService.CREATE_PARKING, {
@@ -217,7 +239,10 @@ internal object VScreenRemoteDisplay {
             try {
                 data.writeInterfaceToken(VScreenDisplayService.DESCRIPTOR)
                 write(data)
-                if (!b.transact(code, data, reply, 0)) error(tr(S.vscreen_remote_display_the_screen_service_does_not))
+                if (!b.transact(code, data, reply, 0)) throw ServiceFault(
+                    tr(S.vscreen_remote_display_the_screen_service_does_not),
+                    trEn(S.vscreen_remote_display_the_screen_service_does_not),
+                )
                 if (reply.readInt() != 0) error(reply.readString() ?: "unknown error")
                 read(reply)
             } finally { data.recycle(); reply.recycle() }
@@ -245,7 +270,10 @@ internal object VScreenRemoteDisplay {
                     data.writeInterfaceToken(VScreenDisplayService.DESCRIPTOR)
                     data.writeStringArray(argv); data.writeStringArray(env); data.writeString(cwd); data.writeLong(timeoutMs)
                     outPipe[1].writeToParcel(data, 0); errPipe[1].writeToParcel(data, 0)
-                    if (!b.transact(VScreenDisplayService.EXEC, data, reply, 0)) error(tr(S.vscreen_remote_display_the_screen_service_is_too))
+                    if (!b.transact(VScreenDisplayService.EXEC, data, reply, 0)) throw ServiceFault(
+                        tr(S.vscreen_remote_display_the_screen_service_is_too),
+                        trEn(S.vscreen_remote_display_the_screen_service_is_too),
+                    )
                     if (reply.readInt() != 0) error(reply.readString() ?: "unknown error")
                     reply.readInt()
                 } finally { data.recycle(); reply.recycle() }
@@ -455,6 +483,35 @@ internal object VScreenRemoteDisplay {
 
     /** 2.0.0-beta5 (5.1): ask Gate to unfreeze all held processes and clear its hold file. */
     fun gateUnhold(): Result<Int> = call(VScreenDisplayService.GATE, { it.writeInt(5) }) { it.readInt() }
+
+    /** Configure Gate's privileged system-Tailscale listener (On-Demand wake for 100.64.0.0/10). */
+    fun gateSetTailnet(enabled: Boolean, secret: String): Result<String?> =
+        call(VScreenDisplayService.GATE, {
+            it.writeInt(6)
+            it.writeInt(if (enabled) 1 else 0)
+            it.writeString(secret)
+        }) { it.readString()?.takeIf { s -> s.isNotEmpty() } }
+
+    /** Atomically configure Gate loopback + system-Tailscale forwarding in one Binder round-trip (GATE op 7). */
+    fun gateConfigure(
+        wantPort: Int,
+        internalPort: Int,
+        pkg: String,
+        processName: String,
+        sdk: Int,
+        tailnetEnabled: Boolean,
+        tailnetSecret: String,
+    ): Result<Pair<Int, String?>> =
+        call(VScreenDisplayService.GATE, {
+            it.writeInt(7)
+            it.writeInt(wantPort)
+            it.writeInt(internalPort)
+            it.writeString(pkg)
+            it.writeString(processName)
+            it.writeInt(sdk)
+            it.writeInt(if (tailnetEnabled) 1 else 0)
+            it.writeString(tailnetSecret)
+        }) { it.readInt() to it.readString()?.takeIf { s -> s.isNotEmpty() } }
 
     /** [gateStatus] only when the service is already connected (never binds or waits); null otherwise. */
     fun gateStatusIfConnected(): String? {

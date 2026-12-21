@@ -69,6 +69,13 @@ fun VScreenLiveFrame(sessionId: String, modifier: Modifier = Modifier) {
         if (long > 0) display.setPreview(viewer, if (fast) 33L else 50L, long)
         else display.clearPreview(viewer)
     }
+    // If display-0 FLAG_SECURE previously suppressed trailing frames while this viewer was hidden, nudge one
+    // non-pausing recovery on mount so a static target screen refreshes cleanly.
+    LaunchedEffect(display) {
+        if (display.needsUsableRecovery() && !Surface.anySecureHostVisible) {
+            withContext(Dispatchers.IO) { runCatching { display.awaitUsableFrame(700L) } }
+        }
+    }
     // Recompose on each new frame while this composable is on screen.
     val shown = display.previewVersion.collectAsState().value
     val preview = remember(display, shown) { display.previewFrame() }

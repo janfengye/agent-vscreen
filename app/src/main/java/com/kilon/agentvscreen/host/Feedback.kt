@@ -59,6 +59,37 @@ object Feedback {
     fun issueTitle(version: String, topic: String, oneLine: String): String =
         "[$version] $topic: " + oneLine.replace(Regex("\\s+"), " ").trim().take(80)
 
+    enum class ReproFrequency(val key: String) { ALWAYS("always"), SOMETIMES("sometimes"), ONCE("once") }
+
+    data class StructuredDraft(
+        val topic: FeedbackTopic,
+        val topicLabel: String,
+        val oneLine: String,
+        val steps: String,
+        val frequencyLabel: String,
+        val scene: String = "",
+        val triageSummary: String? = null,
+    )
+
+    /** Minimum non-whitespace length for reproduction steps to prevent completely blank reports like Issue #146. */
+    const val MIN_STEPS_CHARS = 6
+
+    fun isStepsSufficient(steps: String): Boolean = steps.count { !it.isWhitespace() } >= MIN_STEPS_CHARS
+
+    /** Build the structured Markdown intro for a GitHub issue from a filled [StructuredDraft]. */
+    fun formatIssueIntro(
+        draft: StructuredDraft,
+        unspecifiedScene: String,
+        triageSection: (String) -> String,
+        bodyTemplate: (oneLine: String, topicLabel: String, scene: String, freq: String, steps: String, triageBlock: String) -> String,
+    ): String {
+        val cleanOneLine = draft.oneLine.replace(Regex("\\s+"), " ").trim()
+        val cleanScene = draft.scene.replace(Regex("\\s+"), " ").trim().ifEmpty { unspecifiedScene }
+        val cleanSteps = draft.steps.trim()
+        val triageBlock = draft.triageSummary?.trim()?.takeIf { it.isNotEmpty() }?.let(triageSection).orEmpty()
+        return bodyTemplate(cleanOneLine, draft.topicLabel, cleanScene, draft.frequencyLabel, cleanSteps, triageBlock).trimEnd()
+    }
+
     /** A new-issue link with [title] and a body holding [intro] and the (already redacted) [summary] in a code block. */
     fun issueUrl(title: String, intro: String, summary: String): String {
         val body = "$intro\n\n```\n${fit(summary)}\n```\n"

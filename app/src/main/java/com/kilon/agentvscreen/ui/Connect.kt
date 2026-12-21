@@ -29,6 +29,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -81,16 +83,25 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 @Composable
 private fun rememberRemoteBase(mode: Tailnet.Mode): String? {
     val ts by Tailnet.status.collectAsState()
-    var sysAddr by remember { mutableStateOf<String?>(null) }
-    LaunchedEffect(Unit) { while (true) { sysAddr = HostService.server?.tailAddress; delay(1_000) } }
+    var sysEndpoint by remember { mutableStateOf<Pair<String?, Int>>(null to 0) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            val srv = HostService.server
+            sysEndpoint = srv?.tailAddress to (srv?.tailBoundPort ?: 0)
+            delay(1_000)
+        }
+    }
     val live = when (mode) {
-        Tailnet.Mode.BUILTIN -> ts.ip?.takeIf { ts.loggedIn }
-        Tailnet.Mode.SYSTEM -> sysAddr
+        Tailnet.Mode.BUILTIN -> ts.ip?.takeIf { ts.loggedIn }?.let { "http://$it:${ApiConfig.port}" }
+        Tailnet.Mode.SYSTEM -> sysEndpoint.first?.let { ip ->
+            val p = sysEndpoint.second.takeIf { it > 0 } ?: ApiConfig.port
+            "http://$ip:$p"
+        }
         else -> null
     }
     var last by remember(mode) { mutableStateOf<String?>(null) }
     if (live != null && live != last) last = live
-    return (live ?: last)?.let { "http://$it:${ApiConfig.port}" }
+    return live ?: last
 }
 
 @Composable
@@ -115,8 +126,6 @@ fun ConnectPage(tab: Boolean = false, bottom: androidx.compose.ui.unit.Dp = 0.dp
     var portShown by remember { mutableIntStateOf(ApiConfig.port) }
     val steps = rememberConnectionSteps(refreshed)
     MiuixLazyPage(tr(S.app_connect), back = !tab, bottom = bottom) {
-        // 2.0.4-beta3 (rainbow: the checks pushed the connected agents down): one row, plus only what needs the user.
-        item(key = "connection-status") { ConnectionSummary(steps) { editPort = true } }
         // 2.0.0-beta11 (rainbow: left the wizard while the agent was still connecting; nothing showed here). A cloud agent
         // exists only once its pairing is approved, so a pairing still waiting is listed here, above the connected ones.
         if (pairings.isNotEmpty()) item(key = "pairing") {
@@ -196,15 +205,14 @@ fun ConnectPage(tab: Boolean = false, bottom: androidx.compose.ui.unit.Dp = 0.dp
         Group {
             ArrowPreference(title = tr(S.connect_tokens), onClick = { nav.go(Route.Tokens) })
         }
+        ConnectionSummary(steps) { editPort = true }
         } }
     }
     if (editPort) PortDialog(onDone = { editPort = false; portShown = ApiConfig.port; refreshed++ })
 }
 
-internal fun levelLabel(level: String): String = if (level == com.kilon.agentvscreen.api.Tokens.PRIVATE_QUERIES)
-    tr(S.private_pairing_level) else com.kilon.agentvscreen.api.Policy.levelTitle(level)
-internal fun levelHint(level: String): String = if (level == com.kilon.agentvscreen.api.Tokens.PRIVATE_QUERIES)
-    tr(S.private_pairing_hint) else com.kilon.agentvscreen.api.Policy.levelHint(level)
+internal fun levelLabel(level: String): String = com.kilon.agentvscreen.api.Policy.levelTitle(level)
+internal fun levelHint(level: String): String = com.kilon.agentvscreen.api.Policy.levelHint(level)
 
 /**
  * 2.0.0-beta8 (rainbow 00:52): an agent's table, one row per class of action, three choices per row. Rows changed
@@ -681,11 +689,7 @@ fun AgentPage(id: String) {
             }
         }
         AgentNow(id)
-        if (token?.privateQueriesOnly == true) {
-            Group(tr(S.connect_permission_level)) {
-                BasicComponent(title = tr(S.private_pairing_level), summary = tr(S.private_pairing_hint))
-            }
-        } else if (token != null) {
+        if (token != null) {
             val T = com.kilon.agentvscreen.api.Tokens
             val allowed = if (token.publicOnly) T.PUBLIC_LEVELS else T.LEVELS
             /** Apply a new table: narrower or equal at once, anything wider with a fingerprint. */
@@ -1167,11 +1171,12 @@ internal fun PortDialog(onDone: () -> Unit) {
         title = { DialogTitle(tr(S.connect_port_title)) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                androidx.compose.material3.OutlinedTextField(
-                    text, { v -> text = v.filter { it.isDigit() }.take(5) }, Modifier.fillMaxWidth(), singleLine = true,
-                    placeholder = { Text(ApiConfig.DEFAULT_PORT.toString()) },
+                AvsField(
+                    value = text,
+                    onValueChange = { v -> text = v.filter { it.isDigit() }.take(5) },
+                    placeholder = ApiConfig.DEFAULT_PORT.toString(),
+                    singleLine = true,
                     keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Number),
-                    isError = problem != null, shape = RoundedCornerShape(18.dp),
                 )
                 Text(problem ?: tr(S.connect_port_note, ApiConfig.PORT_SPAN), fontSize = 13.sp, lineHeight = 18.sp,
                     color = if (problem != null) Palette.stopped else MiuixTheme.colorScheme.onSurfaceVariantSummary)

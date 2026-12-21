@@ -27,13 +27,13 @@ class V130Test2 {
         assertEquals(emptyList<Int>(), Teach.spread(xs, 0))
     }
 
-    @Test fun theSheetHasAtMostEightCellsInRowsOfFour() {
-        val lines = (1..12).map { TeachLine("tap 项$it", null, "", "tap", at = 100 to 200, pic = pic()) }
-        val r = Teach.Result("s", null, null, null, "com.x", lines, pic())
+    @Test fun theSheetHasAtMostTwelveCellsInRowsOfFourIncludingStartAndProgress() {
+        val lines = (1..16).map { TeachLine("tap 项$it", null, "", "tap", at = 100 to 200, pic = pic()) }
+        val r = Teach.Result("s", null, null, null, "com.x", lines, pic(), startPic = pic(), progressPics = listOf(3_000L to pic(), 6_000L to pic()))
         val sheet = Teach.sheet(r, lines.indices.toSet())!!
-        // 8 cells: 2 rows of 4.
+        // 12 cells: 3 rows of 4 (Start + steps/progress + End).
         assertEquals(4 * TeachPic.W + 5 * 6, sheet.width)
-        assertEquals(2 * (480 + 26) + 3 * 6, sheet.height)
+        assertEquals(3 * (480 + 26) + 4 * 6, sheet.height)
         // Steps without pictures and no end picture: nothing to show.
         assertNull(Teach.sheet(Teach.Result("s", null, null, null, "com.x", listOf(TeachLine("back", null, "", "key")), null), setOf(0)))
         // Unticked steps are left out.

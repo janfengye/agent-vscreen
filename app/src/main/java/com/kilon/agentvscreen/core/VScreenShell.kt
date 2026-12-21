@@ -203,7 +203,7 @@ internal object VScreenShell {
      */
     fun secureWindowOn(displayId: Int): Boolean? = runCatching {
         val r = run(arrayOf("dumpsys", "window", "windows"), 8_000L)
-        if (r.exitCode != 0) null else PictureFeed.secureWindowIn(r.stdout, displayId)
+        if (r.exitCode != 0) null else PictureFeed.secureWindowState(r.stdout, displayId)
     }.getOrNull()
 
     /**

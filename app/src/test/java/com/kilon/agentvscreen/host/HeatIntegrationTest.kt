@@ -90,4 +90,39 @@ class HeatIntegrationTest {
         assertTrue(Prefs.serviceOn(app)); assertEquals(ServiceControl.State.BLOCKED, ServiceControl.now(app))
         battery(app, 300)
     }
+
+    @Test fun pauseForHeatPreservesSavedWatchUntilRestoreAndStopAllClearsIt() {
+        val app = RuntimeEnvironment.getApplication()
+        app.getSharedPreferences("thermal_safety_v1", Context.MODE_PRIVATE).edit().clear().commit()
+        battery(app, 300)
+        ThermalGuard.init(app)
+        VScreenRules.init(app)
+        VScreenRules.resetForTest()
+        val noop = object : VScreenRules.Host {
+            override fun check(l: VScreenRules.Live, d: com.kilon.agentvscreen.core.VScreenDisplay): String? = null
+        }
+        VScreenRules.hostFactory = { noop }
+        try {
+            val spec = VScreenRules.Spec("heat-watch", "default", "text:ready", null, 1_000L, 600_000L, wake = false, notify = true)
+            VScreenRules.start(spec, noop)
+            assertEquals(1, VScreenRules.running().size)
+
+            VScreenRules.pauseForHeat("hot")
+            assertTrue(VScreenRules.running().isEmpty())
+            assertTrue(VScreenRules.cards.value.single().stopped)
+
+            assertEquals(1, VScreenRules.restore())
+            assertEquals(1, VScreenRules.running().size)
+            assertEquals(1, VScreenRules.cards.value.size)
+            assertFalse(VScreenRules.cards.value.single().stopped)
+
+            // Pause again, then stopAll() must clear the saved paused watch too.
+            VScreenRules.pauseForHeat("hot")
+            assertTrue(VScreenRules.running().isEmpty())
+            VScreenRules.stopAll()
+            assertEquals(0, VScreenRules.restore())
+        } finally {
+            VScreenRules.resetForTest()
+        }
+    }
 }

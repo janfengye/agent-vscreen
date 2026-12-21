@@ -38,24 +38,27 @@ val LocalBackdrop = staticCompositionLocalOf<LayerBackdrop?> { null }
 
 /** The main action: filled violet. [color] for a coloured action (a banner's own button). */
 @Composable
-fun PrimaryButton(onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true, color: Color? = null, content: @Composable RowScope.() -> Unit) =
-    top.yukonga.miuix.kmp.basic.Button(onClick, modifier, enabled,
-        colors = if (color != null) ButtonDefaults.buttonColorsPrimary(color = color) else ButtonDefaults.buttonColorsPrimary(),
-        content = content)
+fun PrimaryButton(onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true, color: Color? = null, compact: Boolean = false, content: @Composable RowScope.() -> Unit) {
+    val colors = if (color != null) ButtonDefaults.buttonColorsPrimary(color = color) else ButtonDefaults.buttonColorsPrimary()
+    if (compact) top.yukonga.miuix.kmp.basic.Button(onClick, modifier, enabled, colors = colors, insideMargin = androidx.compose.foundation.layout.PaddingValues(horizontal = 14.dp, vertical = 9.dp), content = content)
+    else top.yukonga.miuix.kmp.basic.Button(onClick, modifier, enabled, colors = colors, content = content)
+}
 
 /** A second action: a quiet tinted pill. */
 @Composable
-fun SoftButton(onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true, content: @Composable RowScope.() -> Unit) =
-    top.yukonga.miuix.kmp.basic.Button(onClick, modifier, enabled,
-        colors = ButtonDefaults.buttonColors(color = MiuixTheme.colorScheme.secondaryContainer, contentColor = MiuixTheme.colorScheme.primary),
-        content = content)
+fun SoftButton(onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true, compact: Boolean = false, content: @Composable RowScope.() -> Unit) {
+    val colors = ButtonDefaults.buttonColors(color = MiuixTheme.colorScheme.secondaryContainer, contentColor = MiuixTheme.colorScheme.primary)
+    if (compact) top.yukonga.miuix.kmp.basic.Button(onClick, modifier, enabled, colors = colors, insideMargin = androidx.compose.foundation.layout.PaddingValues(horizontal = 14.dp, vertical = 9.dp), content = content)
+    else top.yukonga.miuix.kmp.basic.Button(onClick, modifier, enabled, colors = colors, content = content)
+}
 
 /** A text action (dialogs, small links): no fill, violet words; the same size as the other buttons so a row of them lines up. */
 @Composable
-fun LinkButton(onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true, content: @Composable RowScope.() -> Unit) =
-    top.yukonga.miuix.kmp.basic.Button(onClick, modifier, enabled,
-        colors = ButtonDefaults.buttonColors(color = Color.Transparent, disabledColor = Color.Transparent, contentColor = MiuixTheme.colorScheme.primary),
-        content = content)
+fun LinkButton(onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true, compact: Boolean = false, content: @Composable RowScope.() -> Unit) {
+    val colors = ButtonDefaults.buttonColors(color = Color.Transparent, disabledColor = Color.Transparent, contentColor = MiuixTheme.colorScheme.primary)
+    if (compact) top.yukonga.miuix.kmp.basic.Button(onClick, modifier, enabled, colors = colors, insideMargin = androidx.compose.foundation.layout.PaddingValues(horizontal = 10.dp, vertical = 9.dp), content = content)
+    else top.yukonga.miuix.kmp.basic.Button(onClick, modifier, enabled, colors = colors, content = content)
+}
 
 /**
  * The app's dialog: a pane of violet-tinted frosted glass. Over a page that shares its [LocalBackdrop] the page behind

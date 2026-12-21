@@ -2,14 +2,16 @@
 
 Full release history follows newest first. See also [GitHub Releases](https://github.com/kilolonion/agent-vscreen/releases) and [中文版本记录](CHANGELOG.zh-CN.md).
 
-## 2.1.0-beta1 (versionCode 110)
+## 2.1.0-beta3 (versionCode 112)
 
-First 2.1.0 beta. It combines the work tried in three unpublished alphas (codes 96–98) and the fixes from their review.
+First public 2.1.0 pre-release: unified native light-purple Miuix design, Hide from Recents & per-entry close policies (#145), guided diagnostics & local auto-triage, visual icon library & smart teach storyboards, and hardened system-Tailscale On-Demand wake (PR #144).
 
-- **Select and read a result again.** `ask --field` lets the user select a value, its row label and a page marker on a still picture of the background screen; nothing is sent until they confirm. `look --field <id>` reads it again in the same session and background screen for 10 minutes. Missing or duplicate matches stop the read instead of guessing.
-- **Save a routine as a query.** After taking over the background screen, record up to four text-button taps, pick each page's title and the final result, and save it as a query. Refresh it by hand from the full-screen page; it never runs in the background or on a schedule and is never sent to an agent. A changed page stops the run at that step, which can be repaired on its own; earlier revisions stay available.
-- **Private queries only pairing.** A public MCP client can be paired with no screen viewing and no other actions. The user exposes one numeric query (fingerprint required), sees each request in the home page's waiting list and as a notification, and approves each run and each share on the phone. See [private queries](PRIVATE-QUERIES.md).
-- **Update order.** The beta channel offers only beta and rc builds. Within one version, alpha < beta < rc < stable, so 2.0.x installs see 2.1.0-beta1 as newer.
+- **Hide from Recents & unified close behavior (#145).** Added Hide from Recents and customizable policies for Recents swipe, notification close, and background-screen `×` under Settings › General › Running & close behavior; On-Demand `endRun` preserves local Gate wake and booked schedules, and `onTaskRemoved` is ignored when hidden from Recents so swiping into Recents during a manual launch never kills the screen.
+- **Guided feedback, local auto-diagnosis, and crash trace persistence.** Replaced the cramped feedback dialog with a native Miuix page (`Route.Feedback`) featuring passive local triage (flagging Xiaomi/HyperOS Shizuku UserService timeouts, missing permissions, OS freezes, and recent crashes before filing), synchronous scrubbed fatal-crash persistence (`CrashStore`), deduplicated diagnostic headers, and readable English internal error logs instead of `<text N>` placeholders.
+- **Per-app visual icon library, smart teach storyboards, and widened `ask --field` / `look --field`.** Save cropped visual templates for icon-only/game buttons (`tap|until|if icon:<name>`) with thumbnails in Records › Routines; routine recording preserves start & progress storyboards across `done`/`release` for initial-state verification; result selection supports 1-tap smart selection, bottom titles, and region values.
+- **Unified native Miuix UI & Records › Routines redesign.** Unified Fullscreen, Teach Review, Ask, Strong Confirm, and Floating Window into native light-purple Miuix; added uniform soft-lavender icon badges across Settings; reorganized Records › Routines into per-app pages and Miuix bottom sheets; removed dead local/private query bloat.
+- **System Tailscale On-Demand wake & same-IP VPN rebind (PR #144, thanks @issoso).** Added atomic `GATE op 7` configuration, enforced a single tailnet listener owner (`OFF / APP / GATE`), tracked actual bound ports and `ifIndex` / `NetworkHandle` rebinds, and brought Gate tailnet preface reads inside HTTP timeout and idle eviction accounting.
+- **Reliability & thermal improvements.** Manual background-screen launch wakes On-Demand mode automatically; thermal stops pause watches instead of discarding them and resume after cooldown; fixed main-display `FLAG_SECURE` bleed, API 37 RGBX frame probing, On-Demand home self-wake, and beta update ordering.
 
 ## 2.0.4 (versionCode 95)
 

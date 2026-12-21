@@ -289,7 +289,8 @@ object BackgroundOperation {
                 mainHandler.post { scheduleIdleRelease() }
                 return@Thread
             }
-            if (idleReleaseOnDemand && com.kilon.agentvscreen.host.AppFront.visible && display != null) {
+            if ((idleReleaseOnDemand && com.kilon.agentvscreen.host.AppFront.visible ||
+                    com.kilon.agentvscreen.cmd.Teach.lesson.value is com.kilon.agentvscreen.cmd.Lesson.Review) && display != null) {
                 idleReleaseAt = 0L
                 mainHandler.post { scheduleIdleRelease() }
                 return@Thread
@@ -336,7 +337,8 @@ object BackgroundOperation {
             val owner = s.ownerSessionId
             val busy = owner != null && synchronized(lock) { tasks.containsKey(owner) }
             val d = display
-            if (!busy && holds == 0 && s.idle && s.takeoverSessionId == null && d != null && !d.released && VScreenStore.idlePowerSave.value) {
+            val reviewingLesson = com.kilon.agentvscreen.cmd.Teach.lesson.value is com.kilon.agentvscreen.cmd.Lesson.Review
+            if (!busy && !reviewingLesson && holds == 0 && s.idle && s.takeoverSessionId == null && d != null && !d.released && VScreenStore.idlePowerSave.value) {
                 if (d.park()) {
                     _state.update { it.copy(powerSaving = true) }
                     AppLogger.info(TAG, "idle display ${d.displayId} paused to save power")
@@ -797,6 +799,21 @@ object BackgroundOperation {
         if (_state.value.ownerSessionId == sessionId) { Control.bump(); releaseScreen(tr(S.background_operation_you_closed_the_screen)) }
     }
 
+    /**
+     * End the active background-screen run (whether manual or agent-owned) cleanly without disabling the service:
+     * releases the virtual screen, clears any hidden-window or user-stop state, and leaves the engine ready for the
+     * next command or manual launch.
+     */
+    fun endCurrentRun(reason: String = tr(S.background_operation_you_closed_the_screen)) {
+        val owner = _state.value.ownerSessionId
+        _state.update { it.copy(windowHidden = false, userStopped = false, stoppedAt = 0L) }
+        if (owner != null && ManualScreen.isManual(owner)) {
+            ManualScreen.end { Control.bump(); releaseScreen(reason) }
+            return
+        }
+        stopAndRelease(reason)
+    }
+
     /** 1.4.2-beta4: the user holds [sessionId]'s screen right now (for replies that must not say otherwise). */
     fun heldByUser(sessionId: String?): Boolean = sessionId != null && _state.value.takeoverSessionId == sessionId
 
@@ -829,62 +846,6 @@ object BackgroundOperation {
         runCatching { VScreenRemoteDisplay.fence(d.displayId, Control.epoch, agentMayAct(_state.value)) }
             .onFailure { AppLogger.warning(TAG, "fence on ${d.displayId}: ${it.message}") }
     }
-
-    /**
-     * Temporarily hand only the reserved on-device manual screen to a foreground local query.
-     * Remote dispatch has no path here. Use the normal control epoch and service input fence, not
-     * asUser: Stop, taking over, closing or replacing the screen invalidates every later input.
-     */
-    internal fun <T> withManualQuery(generation: Long, reviewedEpoch: Long, block: (Long) -> T): T {
-        check(com.kilon.agentvscreen.cmd.Call.current() == null && !Control.isUser())
-        val admitted = java.util.concurrent.CompletableFuture<Boolean>()
-        val (id, plan) = synchronized(controlLock) {
-            val s = _state.value
-            if (!manualQueryReady(s, generation, reviewedEpoch, held = true) || UserTouch.active || s.operating ||
-                ManualScreen.SESSION !in _activeTurns.value || com.kilon.agentvscreen.cmd.Teach.recording)
-                throw ActionError("CONTROL_CHANGED", tr(S.local_query_own_screen))
-            val id = checkNotNull(s.displayId)
-            val plan = Control.bump()
-            _state.update {
-                if (it.ownerSessionId == ManualScreen.SESSION && it.displayId == id && it.generation == generation)
-                    it.copy(takeoverSessionId = null) else it
-            }
-            if (manualQueryReady(_state.value, generation, plan, held = false))
-                Control.fence(id, plan, true) { admitted.complete(it) }
-            else admitted.complete(false)
-            id to plan
-        }
-        try {
-            // Order behind the previous human finger-up and behind the fence update.
-            val ready = try { admitted.get(2, java.util.concurrent.TimeUnit.SECONDS) }
-            catch (_: java.util.concurrent.TimeoutException) { false }
-            if (!ready) {
-                throw ActionError("BUSY", tr(S.local_query_own_screen))
-            }
-            return Control.withPlan(plan) {
-                if (!manualQueryReady(_state.value, generation, plan, held = false))
-                    throw ActionError("CONTROL_CHANGED", tr(S.local_query_own_screen))
-                block(plan)
-            }
-        } finally {
-            synchronized(controlLock) {
-                // Do not undo a Stop, hand-back, or a new human takeover that happened meanwhile.
-                if (manualQueryReady(_state.value, generation, plan, held = false) && ManualScreen.SESSION in _activeTurns.value) {
-                    _state.update {
-                        if (it.ownerSessionId == ManualScreen.SESSION && it.displayId == id && it.generation == generation)
-                            it.copy(takeoverSessionId = ManualScreen.SESSION) else it
-                    }
-                    val returned = Control.bump()
-                    Control.fence(id, returned, false)
-                }
-            }
-        }
-    }
-
-    internal fun manualQueryReady(s: State, generation: Long, epoch: Long, held: Boolean): Boolean =
-        s.enabled && s.connection == Connection.READY && s.ownerSessionId == ManualScreen.SESSION &&
-            s.displayId?.let { it > 0 } == true && s.generation == generation && !s.userStopped && !s.powerSaving &&
-            !s.idle && s.takeoverSessionId == (if (held) ManualScreen.SESSION else null) && Control.epoch == epoch
 
     fun beginTakeover(sessionId: String): Boolean {
         val s = _state.value

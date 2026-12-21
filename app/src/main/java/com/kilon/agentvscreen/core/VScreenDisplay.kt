@@ -81,7 +81,7 @@ class VScreenDisplay private constructor(
     val generation: Long,
     val isPublic: Boolean,
     private val virtualDisplay: VirtualDisplay?,
-    private val reader: ImageReader,
+    @Volatile private var reader: ImageReader,
     @Volatile private var thread: HandlerThread,
     /** Created by the Shizuku shell service: owned by the shell uid, so `am start --display` may use it. */
     val shellOwned: Boolean = false,
@@ -214,33 +214,39 @@ class VScreenDisplay private constructor(
     /** The display has its own input focus (Android 14+ OWN_FOCUS): key events reach it without stealing focus. */
     val ownFocus: Boolean get() = flags and (1 shl 14) != 0
 
-    @Volatile private var latestRaw: Bitmap? = null
-    /** Turn applied to [latestRaw]. */
-    @Volatile private var latestTurn = 0
+    private data class FrameRecord(
+        val bitmap: Bitmap,
+        val version: Long,
+        val capturedAtMs: Long,
+        val turn: Int,
+    )
+
+    @Volatile private var latestRecord: FrameRecord? = null
+    private val latestRaw: Bitmap? get() = latestRecord?.bitmap
     /**
-     * The newest frame, turned the way [bufferTurn] says NOW: when the turn changes while the
+     * The newest usable frame, turned the way [bufferTurn] says NOW: when the turn changes while the
      * screen is static (no new frame arrives) the kept frame is re-turned here, once.
      */
     private val latest: Bitmap?
         get() {
-            val b = latestRaw ?: return null
+            val rec = latestRecord ?: return null
             val want = bufferTurn
-            if (want == latestTurn) return b
+            if (want == rec.turn) return rec.bitmap
             synchronized(frameLock) {
                 if (released) return null
-                val cur = latestRaw ?: return null
-                if (want == latestTurn) return cur
-                val m = android.graphics.Matrix().apply { postRotate(((want - latestTurn + 360) % 360).toFloat()) }
-                val t = runCatching { Bitmap.createBitmap(cur, 0, 0, cur.width, cur.height, m, false) }.getOrNull() ?: return cur
-                latestRaw = t; latestTurn = want
-                _frameVersion.value = _frameVersion.value + 1
+                val cur = latestRecord ?: return null
+                if (want == cur.turn) return cur.bitmap
+                val m = android.graphics.Matrix().apply { postRotate(((want - cur.turn + 360) % 360).toFloat()) }
+                val t = runCatching { Bitmap.createBitmap(cur.bitmap, 0, 0, cur.bitmap.width, cur.bitmap.height, m, false) }.getOrNull() ?: return cur.bitmap
+                val nextVer = _frameVersion.value + 1
+                latestRecord = cur.copy(bitmap = t, version = nextVer, turn = want)
+                _frameVersion.value = nextVer
                 return t
             }
         }
     private val throttle = CaptureThrottle()
-    @Volatile private var latestCaptureMs = -1L
     /** Elapsed-realtime when [latestFrame] was captured (-1 = none yet). */
-    val latestCaptureAtMs: Long get() = latestCaptureMs
+    val latestCaptureAtMs: Long get() = latestRecord?.capturedAtMs ?: -1L
     @Volatile private var fullConversions = 0L
     @Volatile var released = false
         private set
@@ -358,6 +364,7 @@ class VScreenDisplay private constructor(
      * started then and closed it judged a static screen by the picture before it.
      */
     private var pending: android.media.Image? = null
+    private var pendingGen: Long = -1L
     @Volatile private var pumpHandler: Handler? = null
     private val pumpLock = Any()
     @Volatile private var pumpWatchdog: LoopWatchdog.ExternalHandle? = null
@@ -368,27 +375,37 @@ class VScreenDisplay private constructor(
     private var pendingWasPreviewed = false
 
     /** Pump thread only: keep [img] as the held-back frame; the one held before is older and is closed. */
-    private fun hold(img: android.media.Image, at: Long, previewed: Boolean) {
+    private fun hold(img: android.media.Image, at: Long, previewed: Boolean, gen: Long) {
         pending?.let { old -> com.kilon.agentvscreen.host.quiet("VScreenDisplay:hold") { old.close() } }
         pending = img
+        pendingGen = gen
         pendingWasPreviewed = previewed
         heldAtMs = at
     }
 
-    /** Pump thread only: close the held-back frame because a newer frame is delivered instead. */
-    private fun dropHeld() {
+    /** Pump thread only: close the held-back frame (or only when owned by [onlyGen]) because a newer frame arrived or a reader retired. */
+    private fun dropHeld(onlyGen: Long? = null) {
+        if (onlyGen != null && pendingGen != onlyGen) return
         pending?.let { old -> com.kilon.agentvscreen.host.quiet("VScreenDisplay:245") { old.close() } }
         pending = null
+        pendingGen = -1L
         pendingWasPreviewed = false
         heldAtMs = -1L
     }
 
     private val flushPending = Runnable {
         val p = pending ?: return@Runnable
+        val pGen = pendingGen
         val at = heldAtMs
         pending = null
+        pendingGen = -1L
         var handed = false
         try {
+            if (pGen != activeReaderGen && pGen != swapCandidateGen) {
+                com.kilon.agentvscreen.host.quiet("VScreenDisplay:flush-stale") { p.close() }
+                handed = true
+                return@Runnable
+            }
             // Watches set up while the frame was held (a hold that starts on a static screen gets no other frame).
             if (colorWatches.isNotEmpty()) sampleColors(p, at, onlyNewer = true)
             // The trailing frame is also the picture the viewer must end on.
@@ -451,14 +468,34 @@ class VScreenDisplay private constructor(
         }
     }
 
-    private fun attachPumpListenerLocked() {
-        val h = Handler(thread.looper).also { pumpHandler = it }
-        reader.setOnImageAvailableListener({ r ->
+    /** Monotonic ImageReader generation so retired readers never publish frames or drop a successor's pending frame. */
+    @Volatile private var activeReaderGen: Long = 1L
+    @Volatile private var swapCandidateGen: Long = -1L
+    private var nextReaderGen: Long = 1L
+    private val swapInFlight = java.util.concurrent.atomic.AtomicBoolean(false)
+
+    /** True when one or more all-zero suppressed frames arrived since the last usable frame (never serves stale frame as fresh). */
+    @Volatile var latestAllZero: Boolean = false
+        private set
+    @Volatile private var suppressedSinceVersion: Long = -1L
+    @Volatile private var suppressedCount: Long = 0L
+
+    /** True when the display has not yet delivered a usable frame since launch or since the last all-zero suppression. */
+    internal fun needsUsableRecovery(): Boolean = latestAllZero || latestRecord == null
+
+    internal fun isAllZeroVersion(version: Long): Boolean = latestAllZero && version > 0L && version <= suppressedSinceVersion
+
+    private fun attachPumpListenerLocked(target: ImageReader = reader, gen: Long = activeReaderGen, reuseHandler: Boolean = false) {
+        val h = (if (reuseHandler) pumpHandler else null) ?: Handler(thread.looper).also { pumpHandler = it }
+        target.setOnImageAvailableListener({ r ->
             try {
                 pumpWatchdog?.beat()
                 // Always acquire, and never hold more than one image (the pending one):
                 // the queue must never fill up.
                 val img = runCatching { r.acquireLatestImage() }.getOrNull() ?: return@setOnImageAvailableListener
+                if (released || (gen != activeReaderGen && gen != swapCandidateGen)) {
+                    img.close(); return@setOnImageAvailableListener
+                }
                 val dropForHeat = com.kilon.agentvscreen.host.ThermalGuard.ocrPaused ||
                     (com.kilon.agentvscreen.host.ThermalGuard.limited && !throttle.isUrgent() && latestRaw != null)
                 if (dropForHeat || (VScreenAwake.screenOff && !BackgroundOperation.needsAwake())) {
@@ -466,14 +503,58 @@ class VScreenDisplay private constructor(
                 }
                 val now = SystemClock.elapsedRealtime()
                 lastFrameAtMs = now
+                // Classify suppressed all-zero RGBA frames BEFORE preview/color-watch/conversion publication so
+                // MagicOS display-0 FLAG_SECURE blanking never contaminates LiveFrame, OCR, motion, or ColorWatch,
+                // while still marking [latestAllZero]=true so exact readers never mistake an older frame as current.
+                val plane0 = img.planes[0]
+                val imgFmt = img.format
+                val hwFmt = rawHwFormat(img)
+                val forceOpaque = shouldForceOpaque(imgFmt, hwFmt)
+                val rawAllZero = !forceOpaque && runCatching {
+                    isAllZeroRgba(plane0.buffer, img.width, img.height, plane0.rowStride, plane0.pixelStride)
+                }.getOrDefault(false)
+                if (rawAllZero) {
+                    val curVer = _frameVersion.value
+                    synchronized(frameLock) {
+                        latestAllZero = true
+                        suppressedSinceVersion = curVer
+                        suppressedCount++
+                    }
+                    h.removeCallbacks(flushPending)
+                    dropHeld()
+                    val probe = FrameProbe(
+                        version = curVer,
+                        imgFormat = imgFmt,
+                        hwFormat = hwFmt,
+                        pixelStride = plane0.pixelStride,
+                        rowStride = plane0.rowStride,
+                        width = img.width,
+                        height = img.height,
+                        preCopied = false,
+                        allZero = true,
+                        rawMinAlpha = 0,
+                        rawMaxAlpha = 0,
+                        rawMinLum = 0,
+                        rawMaxLum = 0,
+                        rawUniform = true,
+                        exactUniform = true,
+                        hostPane = com.kilon.agentvscreen.ui.Surface.page.value?.name ?: "NONE",
+                        hostSecure = com.kilon.agentvscreen.ui.Surface.anySecureHostVisible,
+                        hostHideOverlays = com.kilon.agentvscreen.ui.Surface.hostHideOverlays,
+                        previewLongSide = previewLongSide,
+                    )
+                    lastProbe = probe
+                    if (!wasAllZero) {
+                        wasAllZero = true
+                        wasExactFlat = true
+                        AppLogger.info(TAG, "frame probe transition on display $displayId: ${probe.line()}")
+                    }
+                    com.kilon.agentvscreen.host.quiet("VScreenDisplay:zero-close") { img.close() }
+                    synchronized(frameSignal) { frameSignal.notifyAll() }
+                    return@setOnImageAvailableListener
+                }
                 if (colorWatches.isNotEmpty()) sampleColors(img, now)
                 if (colorFastMode && latestRaw != null) {
-                    // 5.7 #1: no 10MB full-res LOS bitmap per frame during a pure-color hold; ColorWatch is sampled on
-                    // every frame (above), and every 500ms the preview (reusing scratch) and a lightweight 480px
-                    // thumbnail for VScreenRecorder on the low-priority perception thread are refreshed.
-                    // 2.0.4-beta7: the newest frame is held (one at a time, like the throttle) and delivered when the
-                    // hold ends, a reader asks or the screen has been quiet that long: the picture after a hold is the
-                    // last one the screen showed, not the one from before the finger went down.
                     val previewBefore = _previewVersion.value
                     if (colorFastFrameDue(now, maxOf(lastColorFastFrameMs, latestCaptureAtMs))) {
                         lastColorFastFrameMs = now
@@ -495,7 +576,7 @@ class VScreenDisplay private constructor(
                             }
                         }
                     }
-                    hold(img, now, previewed = _previewVersion.value != previewBefore)
+                    hold(img, now, previewed = _previewVersion.value != previewBefore, gen = gen)
                     h.removeCallbacks(flushPending)
                     h.postDelayed(flushPending, if (throttle.isUrgent()) 0L else COLOR_FAST_INTERVAL_MS)
                     return@setOnImageAvailableListener
@@ -504,15 +585,9 @@ class VScreenDisplay private constructor(
                 val copiedScratch = if (now - lastPreviewMs >= previewIntervalMs) drawPreview(img) else null
                 val previewed = _previewVersion.value != previewBefore
                 val wait = throttle.delayMs(now, frameInterval)
-                if (wait > 0 && latestRaw != null) {
-                    // Throttled. Keep this frame as the trailing one instead of dropping it:
-                    // otherwise the LAST frame of an animation (a list snapping back, a page
-                    // sliding in) can be lost and a static screen keeps showing a mid-animation
-                    // picture (e.g. two stacked title bars) until something else redraws.
-                    hold(img, now, previewed)
+                if (wait > 0 && latestRaw != null && !latestAllZero) {
+                    hold(img, now, previewed, gen = gen)
                     h.removeCallbacks(flushPending)
-                    // A reader that asked for the picture while this frame was being put aside does not wait out the
-                    // limit ([requestFreshFrame] looks at the held frame after asking; this looks after holding).
                     h.postDelayed(flushPending, if (throttle.isUrgent()) 0L else wait)
                     return@setOnImageAvailableListener
                 }
@@ -528,7 +603,7 @@ class VScreenDisplay private constructor(
         }, h)
     }
 
-    /** Pump thread only: copy [img]'s raw RGBA plane into the reused pump-local [scratch] bitmap. */
+    /** Pump thread only: copy [img]'s raw RGBA/RGBX plane into the reused pump-local [scratch] bitmap. */
     private fun copyToScratch(img: android.media.Image): Bitmap {
         val plane = img.planes[0]
         val rowPx = plane.rowStride / plane.pixelStride
@@ -542,8 +617,48 @@ class VScreenDisplay private constructor(
         buf.rewind()
         sc.copyPixelsFromBuffer(buf)
         buf.rewind()
+        if (shouldForceOpaque(img.format, rawHwFormat(img))) sc.setHasAlpha(false)
+        else sc.setHasAlpha(true)
         return sc
     }
+
+    /** Latest raw ImageReader probe recorded at conversion time (read by `vscreen diag` without touching pixels again). */
+    internal data class FrameProbe(
+        val version: Long,
+        val imgFormat: Int,
+        val hwFormat: Int,
+        val pixelStride: Int,
+        val rowStride: Int,
+        val width: Int,
+        val height: Int,
+        val preCopied: Boolean,
+        val allZero: Boolean,
+        val rawMinAlpha: Int,
+        val rawMaxAlpha: Int,
+        val rawMinLum: Int,
+        val rawMaxLum: Int,
+        val rawUniform: Boolean,
+        val exactUniform: Boolean,
+        val hostPane: String,
+        val hostSecure: Boolean,
+        val hostHideOverlays: Boolean,
+        val previewLongSide: Int,
+    ) {
+        fun line(): String =
+            "v=$version fmt=${formatName(imgFormat)}(hw=${formatName(hwFormat)}) ${width}x$height ps=$pixelStride rs=$rowStride " +
+                "preCopied=$preCopied all_zero=$allZero raw_a=$rawMinAlpha..$rawMaxAlpha raw_lum=$rawMinLum..$rawMaxLum raw_flat=$rawUniform " +
+                "exact_flat=$exactUniform host=$hostPane(S=${if (hostSecure) 1 else 0},H=${if (hostHideOverlays) 1 else 0}) " +
+                "preview_px=$previewLongSide"
+    }
+
+    @Volatile internal var lastProbe: FrameProbe? = null
+        private set
+    @Volatile private var wasAllZero: Boolean = false
+    @Volatile private var wasExactFlat: Boolean = false
+    @Volatile private var formatMismatchCount: Long = 0L
+
+    private fun rawHwFormat(img: android.media.Image): Int =
+        if (android.os.Build.VERSION.SDK_INT >= 28) runCatching { img.hardwareBuffer?.use { it.format } ?: -1 }.getOrDefault(-1) else -1
 
     /** Convert [img] into the shared bitmap and close it. Pump thread only. */
     private fun convert(img: android.media.Image, capturedAt: Long, preCopied: Bitmap? = null) {
@@ -551,16 +666,32 @@ class VScreenDisplay private constructor(
             if (released) return
             throttle.onConvert(SystemClock.elapsedRealtime(), capturedAt)
             val plane = img.planes[0]
+            val imgFmt = img.format
+            val hwFmt = rawHwFormat(img)
+            val forceOpaque = shouldForceOpaque(imgFmt, hwFmt)
+            if (imgFmt != PixelFormat.RGBA_8888 || (hwFmt > 0 && hwFmt != android.hardware.HardwareBuffer.RGBA_8888)) {
+                val n = ++formatMismatchCount
+                if (n <= 5L || n % 50L == 0L) {
+                    AppLogger.warning(TAG, "unexpected image format on display $displayId (#$n): img=${formatName(imgFmt)} hw=${formatName(hwFmt)} ps=${plane.pixelStride} rs=${plane.rowStride} ${img.width}x${img.height}")
+                }
+            }
+            val rawSample = runCatching {
+                sampleRawPlane(plane.buffer, img.width, img.height, plane.rowStride, plane.pixelStride)
+            }.getOrNull()
+            val allZero = !forceOpaque && runCatching {
+                isAllZeroRgba(plane.buffer, img.width, img.height, plane.rowStride, plane.pixelStride)
+            }.getOrDefault(false)
             val rowPx = plane.rowStride / plane.pixelStride
             val turn = bufferTurn
-            val exact: Bitmap = if (rowPx == img.width && turn == 0 && preCopied == null) {
+            val usedPreCopied = preCopied != null && !preCopied.isRecycled
+            val exactRaw: Bitmap = if (rowPx == img.width && turn == 0 && !usedPreCopied) {
                 Bitmap.createBitmap(img.width, img.height, Bitmap.Config.ARGB_8888).also {
                     val buf = plane.buffer
                     buf.rewind()
                     it.copyPixelsFromBuffer(buf)
                 }
             } else {
-                val src = if (preCopied != null && !preCopied.isRecycled) preCopied else copyToScratch(img)
+                val src = if (usedPreCopied) preCopied!! else copyToScratch(img)
                 if (turn == 0) {
                     Bitmap.createBitmap(src, 0, 0, img.width, img.height)
                 } else {
@@ -568,15 +699,49 @@ class VScreenDisplay private constructor(
                     Bitmap.createBitmap(src, 0, 0, img.width, img.height, m, false)
                 }
             }
+            val exact: Bitmap = if (forceOpaque) forceBitmapOpaque(exactRaw).also { if (it !== exactRaw) exactRaw.recycle() } else exactRaw
             // The old bitmap is NOT recycled: a preview frame may still be
             // drawing it. Letting the GC reclaim it is the safe choice.
+            val newVer: Long
             synchronized(frameLock) {
                 if (released) return
-                latestRaw = exact
-                latestTurn = turn
+                newVer = _frameVersion.value + 1
+                latestRecord = FrameRecord(exact, newVer, capturedAt, turn)
+                latestAllZero = allZero
+                if (allZero) suppressedSinceVersion = newVer
                 fullConversions++
-                latestCaptureMs = capturedAt
-                _frameVersion.value = _frameVersion.value + 1
+                _frameVersion.value = newVer
+            }
+            if (rawSample != null) {
+                val exactFlat = allZero || VScreenActivity.uniform(exact)
+                val probe = FrameProbe(
+                    version = newVer,
+                    imgFormat = imgFmt,
+                    hwFormat = hwFmt,
+                    pixelStride = plane.pixelStride,
+                    rowStride = plane.rowStride,
+                    width = img.width,
+                    height = img.height,
+                    preCopied = usedPreCopied,
+                    allZero = allZero,
+                    rawMinAlpha = rawSample.minAlpha,
+                    rawMaxAlpha = rawSample.maxAlpha,
+                    rawMinLum = rawSample.minLum,
+                    rawMaxLum = rawSample.maxLum,
+                    rawUniform = rawSample.uniform,
+                    exactUniform = exactFlat,
+                    hostPane = com.kilon.agentvscreen.ui.Surface.page.value?.name ?: "NONE",
+                    hostSecure = com.kilon.agentvscreen.ui.Surface.anySecureHostVisible,
+                    hostHideOverlays = com.kilon.agentvscreen.ui.Surface.hostHideOverlays,
+                    previewLongSide = previewLongSide,
+                )
+                lastProbe = probe
+                // Event-driven logging ONLY on all-zero or flat-state transitions (zero per-frame spam).
+                if (allZero != wasAllZero || exactFlat != wasExactFlat) {
+                    wasAllZero = allZero
+                    wasExactFlat = exactFlat
+                    AppLogger.info(TAG, "frame probe transition on display $displayId: ${probe.line()}")
+                }
             }
             synchronized(frameSignal) { frameSignal.notifyAll() }
         } catch (t: Throwable) {
@@ -625,7 +790,9 @@ class VScreenDisplay private constructor(
 
     @Synchronized internal fun frameWork(): String =
         "${physWidth}x$physHeight, source_latest_ms=${lastFrameAtMs.takeIf { it != 0L }?.let { SystemClock.elapsedRealtime() - it } ?: -1}, " +
-            "full_conversions=$fullConversions, preview_frames=${_previewVersion.value}, viewers=${viewers.size}"
+            "full_conversions=$fullConversions, preview_frames=${_previewVersion.value}, viewers=${viewers.size}, preview_px=$previewLongSide" +
+            (if (formatMismatchCount > 0L) ", fmt_mismatch=$formatMismatchCount" else "") +
+            (lastProbe?.let { ", probe=[${it.line()}]" } ?: "")
 
     @Synchronized fun setPreview(viewer: Any, intervalMs: Long, longSidePx: Int) {
         if (released) return
@@ -691,6 +858,8 @@ class VScreenDisplay private constructor(
             val r = android.graphics.RectF(0f, 0f, sw.toFloat(), sh.toFloat()); m.mapRect(r); m.postTranslate(-r.left, -r.top)
         }
         val c = android.graphics.Canvas(b!!)
+        // Always clear reused opaque ring slots so a transparent source frame never leaves stale pixels behind.
+        c.drawColor(android.graphics.Color.WHITE)
         c.concat(m)
         val box = android.graphics.Rect(0, 0, sw, sh)
         c.drawBitmap(src, box, box, previewPaint)
@@ -784,6 +953,112 @@ class VScreenDisplay private constructor(
         return ok
     } }
 
+    /**
+     * Hand the display a brand-new ImageReader Surface WITHOUT ever passing null (so the virtual display stays
+     * STATE_ON and apps on it never pause). A new BufferQueue producer forces SurfaceFlinger to re-composite even a
+     * static display after a temporary compositor suppression (e.g. a main-display FLAG_SECURE window just cleared).
+     */
+    fun swapReaderSurface(): Boolean { synchronized(surfaceLock) {
+        if (released || parked) return false
+        if (!ensurePumpAlive()) return false
+        val fresh = runCatching { ImageReader.newInstance(physWidth, physHeight, PixelFormat.RGBA_8888, 3) }
+            .onFailure { AppLogger.warning(TAG, "swapReaderSurface($displayId): ImageReader failed: ${it.message}") }
+            .getOrNull() ?: return false
+        val candGen: Long
+        synchronized(pumpLock) {
+            if (released) { runCatching { fresh.close() }; return false }
+            candGen = ++nextReaderGen
+            swapCandidateGen = candGen
+            attachPumpListenerLocked(fresh, gen = candGen, reuseHandler = true)
+        }
+        fun retireReaderOnPump(target: ImageReader, targetGen: Long) {
+            runCatching { target.setOnImageAvailableListener(null, null) }
+            val h = pumpHandler
+            val queued = h != null && runCatching {
+                h.post {
+                    dropHeld(onlyGen = targetGen)
+                    com.kilon.agentvscreen.host.quiet("VScreenDisplay:swap-close") { target.close() }
+                }
+            }.getOrDefault(false)
+            if (!queued) runCatching { target.close() }
+        }
+        val ok = try {
+            if (shellOwned) {
+                VScreenRemoteDisplay.setSurface(displayId, fresh.surface).isSuccess
+            } else runCatching {
+                val vd = virtualDisplay ?: return false
+                vd.surface = fresh.surface
+                true
+            }.getOrDefault(false)
+        } catch (t: Throwable) {
+            swapCandidateGen = -1L
+            retireReaderOnPump(fresh, candGen)
+            throw t
+        }
+        if (!ok) {
+            swapCandidateGen = -1L
+            retireReaderOnPump(fresh, candGen)
+            AppLogger.warning(TAG, "swapReaderSurface($displayId): setSurface failed")
+            return false
+        }
+        val old = reader
+        val oldGen = activeReaderGen
+        reader = fresh
+        activeReaderGen = candGen
+        swapCandidateGen = -1L
+        retireReaderOnPump(old, oldGen)
+        boost(3_000)
+        requestFreshFrame()
+        AppLogger.info(TAG, "swapped ImageReader surface on display $displayId without parking (gen=$candGen)")
+        return true
+    } }
+
+    /**
+     * Return a usable (non-all-zero) frame within a single absolute [timeoutMs] deadline.
+     * Returns immediately when a usable frame is already current; when all-zero suppression occurred (e.g. while a
+     * display-0 FLAG_SECURE window was visible), waits for a genuinely new usable frame and runs at most one
+     * single-flight non-pausing [swapReaderSurface] if the screen is static and no secure host is still visible.
+     * Returns null (fail-closed) if no usable frame arrives before the deadline.
+     */
+    fun awaitUsableFrame(timeoutMs: Long = 700L): Bitmap? {
+        if (released) return null
+        val deadline = SystemClock.elapsedRealtime() + timeoutMs.coerceAtLeast(1L)
+        val leftBeforeCatchUp = deadline - SystemClock.elapsedRealtime()
+        if (leftBeforeCatchUp > 0L) catchUp(minOf(CATCH_UP_MS, leftBeforeCatchUp))
+        if (!needsUsableRecovery()) return latest
+        if (com.kilon.agentvscreen.ui.Surface.anySecureHostVisible) return null
+        val waitNatural = minOf(maxOf(1L, (deadline - SystemClock.elapsedRealtime()) / 3L), 200L)
+        val firstDeadline = minOf(deadline, SystemClock.elapsedRealtime() + waitNatural)
+        requestFreshFrame()
+        while (!released && SystemClock.elapsedRealtime() < firstDeadline) {
+            if (!needsUsableRecovery()) return latest
+            synchronized(frameSignal) {
+                val left = firstDeadline - SystemClock.elapsedRealtime()
+                if (left > 0L) frameSignal.wait(minOf(left, 25L))
+            }
+        }
+        if (!needsUsableRecovery()) return latest
+        if (released || parked || com.kilon.agentvscreen.ui.Surface.anySecureHostVisible) return null
+        if (swapInFlight.compareAndSet(false, true)) {
+            try {
+                if (!released && !parked && needsUsableRecovery() && SystemClock.elapsedRealtime() < deadline) {
+                    swapReaderSurface()
+                }
+            } finally {
+                swapInFlight.set(false)
+                synchronized(frameSignal) { frameSignal.notifyAll() }
+            }
+        }
+        while (!released && SystemClock.elapsedRealtime() < deadline) {
+            if (!needsUsableRecovery()) return latest
+            synchronized(frameSignal) {
+                val left = deadline - SystemClock.elapsedRealtime()
+                if (left > 0L) frameSignal.wait(minOf(left, 25L))
+            }
+        }
+        return if (!needsUsableRecovery()) latest else null
+    }
+
     /** Give the surface back and wait (max ~3 s) for the first new frame. Returns a short note. */
     fun unpark(): String = unparkResult().let { resumeText(it) }
 
@@ -827,7 +1102,21 @@ class VScreenDisplay private constructor(
     /** Latest frame together with its version number (for OCR caching and stale checks). */
     fun latestWithVersion(): Pair<Bitmap, Long>? {
         val b = latest ?: return null
-        return synchronized(frameLock) { (latestRaw ?: b) to _frameVersion.value }
+        return synchronized(frameLock) {
+            val rec = latestRecord ?: return@synchronized (b to _frameVersion.value)
+            rec.bitmap to rec.version
+        }
+    }
+
+    /** Atomically returns the latest usable (non-suppressed) frame and its version, or null if suppressed/unavailable. */
+    fun latestUsableWithVersion(): Pair<Bitmap, Long>? {
+        if (needsUsableRecovery()) return null
+        val b = latest ?: return null
+        return synchronized(frameLock) {
+            if (latestAllZero) return@synchronized null
+            val rec = latestRecord ?: return@synchronized null
+            rec.bitmap to rec.version
+        }
     }
 
     /** Make the pump convert the very next frame regardless of the throttle, and deliver a frame it holds back now. */
@@ -851,7 +1140,7 @@ class VScreenDisplay private constructor(
         requestFreshFrame()
         val deadline = SystemClock.elapsedRealtime() + timeoutMs
         synchronized(frameSignal) {
-            while (!released && heldAtMs >= 0L && latestCaptureMs < held) {
+            while (!released && heldAtMs >= 0L && latestCaptureAtMs < held) {
                 val left = deadline - SystemClock.elapsedRealtime()
                 if (left <= 0L) break
                 frameSignal.wait(minOf(left, 20L))
@@ -869,21 +1158,26 @@ class VScreenDisplay private constructor(
         // Force the next frame to be converted regardless of the throttle.
         requestFreshFrame()
         while (SystemClock.elapsedRealtime() < deadline) {
-            if (latestCaptureMs >= notOlderThanMs) latest?.let { return it }
+            if (latestCaptureAtMs >= notOlderThanMs && !latestAllZero) latest?.let { return it }
             synchronized(frameSignal) { frameSignal.wait((deadline - SystemClock.elapsedRealtime()).coerceIn(1L, 30L)) }
         }
-        // A static screen produces no new frames; the last one is still correct.
-        return latest
+        // A static screen produces no new frames; the last one is still correct when not suppressed.
+        return if (!latestAllZero) latest else null
     }
 
     fun release() {
-        if (released) return
-        released = true
+        val activeReader: ImageReader
+        synchronized(surfaceLock) {
+            if (released) return
+            released = true
+            activeReader = reader
+            swapCandidateGen = -1L
+        }
         pumpWatchdog?.markStopped()
         pumpWatchdog = null
         listener?.let { l -> runCatching { (watchContext?.getSystemService(Context.DISPLAY_SERVICE) as? DisplayManager)?.unregisterDisplayListener(l) } }
         listener = null
-        com.kilon.agentvscreen.host.quiet("VScreenDisplay:403") { reader.setOnImageAvailableListener(null, null) }
+        com.kilon.agentvscreen.host.quiet("VScreenDisplay:403") { activeReader.setOnImageAvailableListener(null, null) }
         val h = pumpHandler
         synchronized(this) { viewers.clear(); previewLongSide = 0; previewIntervalMs = Long.MAX_VALUE }
         colorWatches.clear()
@@ -902,12 +1196,12 @@ class VScreenDisplay private constructor(
             h.post {
                 dropHeld()
                 dropPreviewBuffers()
-                com.kilon.agentvscreen.host.quiet("VScreenDisplay:414") { reader.close() }
+                com.kilon.agentvscreen.host.quiet("VScreenDisplay:414") { activeReader.close() }
             }
         }.getOrDefault(false)
-        if (!queued) { dropHeld(); dropPreviewBuffers(); runCatching { reader.close() } }
+        if (!queued) { dropHeld(); dropPreviewBuffers(); runCatching { activeReader.close() } }
         com.kilon.agentvscreen.host.quiet("VScreenDisplay:418") { thread.quitSafely() }
-        synchronized(frameLock) { latestRaw = null }
+        synchronized(frameLock) { latestRecord = null }
     }
 
     companion object {
@@ -1003,6 +1297,152 @@ class VScreenDisplay private constructor(
         /** 2.0.0-beta5 (5.7 #1): minimum preview & full-frame refresh cadence during colorFastMode (500ms). */
         const val COLOR_FAST_INTERVAL_MS = 500L
 
+        internal data class RawPlaneSample(
+            val centerHex: String,
+            val minAlpha: Int,
+            val maxAlpha: Int,
+            val minLum: Int,
+            val maxLum: Int,
+            val uniform: Boolean,
+        )
+
+        /**
+         * API 37 (Android 17) allows ImageReader to deliver buffers whose format differs from RGBA_8888 (e.g.
+         * RGBX_8888, where the 4th byte is undefined/0x00). Force opaque alpha only when the reported format has no
+         * alpha channel; never mask RGBA_8888 transparency blindly.
+         */
+        internal fun shouldForceOpaque(imgFormat: Int, hwFormat: Int): Boolean {
+            if (imgFormat == PixelFormat.RGBX_8888) return true
+            if (android.os.Build.VERSION.SDK_INT >= 28 && hwFormat == android.hardware.HardwareBuffer.RGBX_8888) return true
+            return false
+        }
+
+        internal fun formatName(fmt: Int): String = when (fmt) {
+            -1 -> "none"
+            PixelFormat.RGBA_8888 -> "RGBA_8888"
+            PixelFormat.RGBX_8888 -> "RGBX_8888"
+            PixelFormat.RGB_888 -> "RGB_888"
+            PixelFormat.RGB_565 -> "RGB_565"
+            0x2B -> "RGBA_1010102"
+            else -> "0x${fmt.toString(16)}"
+        }
+
+        /** Ensure an ARGB_8888 Bitmap backed by an RGBX_8888 plane has alpha 0xFF so white-canvas draws stay visible. */
+        internal fun forceBitmapOpaque(bmp: Bitmap): Bitmap {
+            val out = if (bmp.isMutable) bmp else bmp.copy(Bitmap.Config.ARGB_8888, true)
+            val w = out.width; val h = out.height
+            if (w <= 0 || h <= 0) return out
+            val row = IntArray(w)
+            for (y in 0 until h) {
+                out.getPixels(row, 0, w, 0, y, w, 1)
+                for (x in 0 until w) row[x] = row[x] or (0xFF shl 24)
+                out.setPixels(row, 0, w, 0, y, w, 1)
+            }
+            out.setHasAlpha(false)
+            return out
+        }
+
+        /**
+         * Pure read-only 5x5 probe directly on [buf] (without mutating buffer position/limit).
+         * Reports exact raw RGBA bytes (R,G,B,A) at center plus min/max alpha and luminance across the frame.
+         */
+        internal fun sampleRawPlane(
+            buf: java.nio.ByteBuffer,
+            width: Int,
+            height: Int,
+            rowStride: Int,
+            pixelStride: Int,
+        ): RawPlaneSample? {
+            if (width < 4 || height < 4 || pixelStride < 3 || rowStride < width * pixelStride) return null
+            val lim = buf.limit()
+            fun readRgba(px: Int, py: Int): IntArray? {
+                val off = py * rowStride + px * pixelStride
+                if (off < 0 || off + 2 >= lim) return null
+                val r = buf.get(off).toInt() and 0xFF
+                val g = buf.get(off + 1).toInt() and 0xFF
+                val b = buf.get(off + 2).toInt() and 0xFF
+                val a = if (pixelStride >= 4 && off + 3 < lim) (buf.get(off + 3).toInt() and 0xFF) else 0xFF
+                return intArrayOf(r, g, b, a)
+            }
+            val mid = readRgba(width / 2, height / 2) ?: return null
+            val midHex = String.format(java.util.Locale.ROOT, "rgba(%02X,%02X,%02X,%02X)", mid[0], mid[1], mid[2], mid[3])
+            var minA = 255; var maxA = 0
+            var minL = 255; var maxL = 0
+            var count = 0
+            for (j in 0 until 5) {
+                val py = (height - 1) * j / 4
+                for (i in 0 until 5) {
+                    val px = (width - 1) * i / 4
+                    val c = readRgba(px, py) ?: continue
+                    val l = (c[0] * 3 + c[1] * 6 + c[2]) / 10
+                    if (c[3] < minA) minA = c[3]
+                    if (c[3] > maxA) maxA = c[3]
+                    if (l < minL) minL = l
+                    if (l > maxL) maxL = l
+                    count++
+                }
+            }
+            if (count == 0) return null
+            return RawPlaneSample(midHex, minA, maxA, minL, maxL, (maxL - minL) <= 12 && (maxA - minA) <= 12)
+        }
+
+        /**
+         * Stride-aware exact check for a completely zeroed RGBA buffer (every active pixel's R, G, B, and A == 0,
+         * ignoring row-stride padding beyond [width] * [pixelStride]). Fast-fails on the first non-zero sample among
+         * center + 5x5 grid (<5 us on any normal opaque frame, including solid opaque black alpha=255), and performs
+         * an exact full active-pixel scan only when all 26 sample points are (0,0,0,0). Does not mutate [buf].
+         */
+        internal fun isAllZeroRgba(
+            buf: java.nio.ByteBuffer,
+            width: Int,
+            height: Int,
+            rowStride: Int,
+            pixelStride: Int,
+        ): Boolean {
+            if (width <= 0 || height <= 0 || pixelStride < 4 || rowStride < width * pixelStride) return false
+            val lim = buf.limit()
+            val lastNeeded = (height - 1) * rowStride + (width - 1) * pixelStride + 3
+            if (lastNeeded >= lim) return false
+            fun pixelNonZero(px: Int, py: Int): Boolean {
+                val off = py * rowStride + px * pixelStride
+                return (buf.get(off).toInt() or buf.get(off + 1).toInt() or buf.get(off + 2).toInt() or buf.get(off + 3).toInt()) != 0
+            }
+            if (pixelNonZero(width / 2, height / 2)) return false
+            for (j in 0 until 5) {
+                val py = if (height == 1) 0 else (height - 1) * j / 4
+                for (i in 0 until 5) {
+                    val px = if (width == 1) 0 else (width - 1) * i / 4
+                    if (pixelNonZero(px, py)) return false
+                }
+            }
+            // Fast 26-point probe was all zero: verify every active pixel (excluding row padding).
+            val rowBytes = width * pixelStride
+            if (pixelStride == 4) {
+                val rowBuf = ByteArray(rowBytes)
+                val dup = buf.duplicate()
+                for (y in 0 until height) {
+                    dup.position(y * rowStride)
+                    dup.get(rowBuf, 0, rowBytes)
+                    var i = 0
+                    while (i < rowBytes) {
+                        if (rowBuf[i].toInt() != 0) return false
+                        i++
+                    }
+                }
+                return true
+            }
+            for (y in 0 until height) {
+                val rowBase = y * rowStride
+                for (x in 0 until width) {
+                    val off = rowBase + x * pixelStride
+                    if ((buf.get(off).toInt() or buf.get(off + 1).toInt() or buf.get(off + 2).toInt() or buf.get(off + 3).toInt()) != 0) {
+                        return false
+                    }
+                }
+            }
+            return true
+        }
+
         /** Pure check for whether a preview + full-frame conversion is due during [colorFastMode]. */
         internal fun colorFastFrameDue(
             nowMs: Long,
@@ -1061,7 +1501,7 @@ class VScreenDisplay private constructor(
                 AppLogger.info(TAG, "created shell display ${d.displayId} ${width}x$height@$dpi flags=${r.flags} trusted=${r.trusted} gen=$gen")
                 return Result.success(d)
             }
-            lastRemoteError = remote.exceptionOrNull()?.message ?: "unknown"
+            lastRemoteError = remote.exceptionOrNull()?.techMessage() ?: "unknown"
             AppLogger.warning(TAG, "shell display unavailable ($lastRemoteError); falling back to an app-owned display")
             fun attempt(flags: Int): VirtualDisplay? = runCatching {
                 dm.createVirtualDisplay(name, width, height, dpi, reader.surface, flags, null, Handler(thread.looper))

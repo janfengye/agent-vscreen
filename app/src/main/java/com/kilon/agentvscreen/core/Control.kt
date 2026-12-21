@@ -91,7 +91,7 @@ object Control {
             // A control change can be enqueued late. It must never re-enable a stopped screen.
             if (epoch != e) { complete?.invoke(false); return@inOrder }
             val result = runCatching { VScreenRemoteDisplay.fence(displayId, e, agentAllowed).getOrThrow() }
-            result.onFailure { com.kilon.agentvscreen.host.AppLogger.warning("Control", "fence $displayId failed: ${it.message}") }
+            result.onFailure { com.kilon.agentvscreen.host.AppLogger.warning("Control", "fence $displayId failed: ${it.techMessage()}") }
             complete?.invoke(result.isSuccess && epoch == e)
         }
     }

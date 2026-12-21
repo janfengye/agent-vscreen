@@ -44,15 +44,20 @@ object ThreadGuard {
 
     /**
      * Install in this process (idempotent). [log] writes one line (app log, or stderr in the shell process);
-     * [note] gets every survived exception (for per-kind counting).
+     * [note] gets every survived exception (for per-kind counting); [onFatal] persists fatal crash info synchronously.
      */
-    @Synchronized fun install(log: (String) -> Unit, note: (String, Throwable) -> Unit = { _, _ -> }) {
+    @Synchronized fun install(
+        log: (String) -> Unit,
+        onFatal: (Thread, Throwable) -> Unit = { _, _ -> },
+        note: (String, Throwable) -> Unit = { _, _ -> },
+    ) {
         if (installed) return
         installed = true
         val prev = Thread.getDefaultUncaughtExceptionHandler()
         Thread.setDefaultUncaughtExceptionHandler { t, e ->
             val main = runCatching { t === Looper.getMainLooper()?.thread }.getOrDefault(false)
             if (fatal(main, e)) {
+                runCatching { onFatal(t, e) }
                 runCatching { log("uncaught in ${t.name} (fatal): ${e.stackTraceToString().take(4000)}") }
                 prev?.uncaughtException(t, e)
                 return@setDefaultUncaughtExceptionHandler

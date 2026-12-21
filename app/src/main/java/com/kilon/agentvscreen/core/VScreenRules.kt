@@ -223,6 +223,8 @@ internal object VScreenRules {
                     val spec = Spec(name, k.optString("sid"), k.optString("cond"), k.optString("app").takeIf { it.isNotEmpty() && it != "null" }, k.optLong("every", 1_000L), left, k.optBoolean("wake"), k.optBoolean("notify"), agentId)
                     val host = factory(spec.cond)
                     restored.add(register(spec) to host)
+                    // Paused by heat and now back: no longer listed as ended.
+                    ended.removeAll { it.spec.key == key }
                 }
             }
             // The old complete file stays intact until every surviving watch is registered.
@@ -247,11 +249,22 @@ internal object VScreenRules {
         (before - ended.size).also { if (it != 0) publishCards() }
     }
 
-    internal fun discardForHeat(reason: String) { stopAll(reason); persist() }
+    /**
+     * 2.1.0-beta2: the heat stop pauses the watches instead of discarding them. They stop now (no thread, no screen
+     * hold), but the saved list keeps them, so [restore] starts the ones with time left once the lock clears
+     * (ThermalGuard's recovery, automatic or from the power sheet).
+     */
+    internal fun pauseForHeat(reason: String) {
+        val all = running()
+        all.forEach { stopInner(it, tr(S.vscreen_rules_paused_for_heat, reason), save = false) }
+        if (all.isNotEmpty()) synchronized(live) { publishCards() }
+    }
 
     fun stopAll(reason: String = tr(S.vscreen_rules_stopped_as_asked)): Int {
         val all = running()
         all.forEach { stopInner(it, reason) }
+        // Watches paused by heat are in the saved list only: stopping all ends them too.
+        persist()
         return all.size
     }
 

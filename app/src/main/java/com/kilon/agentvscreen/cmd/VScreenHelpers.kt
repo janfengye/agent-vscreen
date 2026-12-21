@@ -31,7 +31,12 @@ internal fun VScreenOffloadHandler.freshFrameOf(d: VScreenDisplay): Bitmap {
     val t0 = SystemClock.elapsedRealtime()
     d.requestFreshFrame()
     d.awaitFrameAfter(t0, 600)
-    return d.latestFrame() ?: throw ActionError("NO_FRAME", tr(S.vscreen_ask_the_screen_has_no_picture))
+    if (d.needsUsableRecovery()) {
+        return d.awaitUsableFrame(700L)
+            ?: throw ActionError("NO_FRAME", tr(S.vscreen_ask_the_screen_has_no_picture))
+    }
+    return d.latestUsableWithVersion()?.first
+        ?: throw ActionError("NO_FRAME", tr(S.vscreen_ask_the_screen_has_no_picture))
 }
 
 internal data class SpotFilterResult(val kept: List<VScreenSpots.Spot>, val skippedText: Int)
@@ -262,8 +267,25 @@ internal fun fixedBoxes(before: List<El>, after: List<El>): List<Rect> {
     val fresh = worded.count { a -> before.none { it.text == a.text } }
     val scrolled = shifts.any { it >= SCROLL_SEEN_PX } || (worded.isNotEmpty() && fresh * 2 >= worded.size)
     if (!scrolled) return emptyList()
-    return after.filter { a -> before.any { b -> b.kind == a.kind && Math.abs(b.box.centerX() - a.box.centerX()) <= 12 && Math.abs(b.box.centerY() - a.box.centerY()) <= 12 &&
-        Math.abs(b.box.height() - a.box.height()) <= 16 } }.map { Rect(it.box) }
+    return after.filter { a ->
+        before.any { b ->
+            if (b.kind != a.kind) return@any false
+            val samePlace = Math.abs(b.box.centerX() - a.box.centerX()) <= 12 &&
+                Math.abs(b.box.centerY() - a.box.centerY()) <= 12 &&
+                Math.abs(b.box.height() - a.box.height()) <= 16
+            if (!samePlace) return@any false
+            val na = VScreenOcr.norm(a.text); val nb = VScreenOcr.norm(b.text)
+            // Same text staying put anywhere is a fixed bar; different text at the same slot only counts
+            // for an exact-bounds search/top chrome bar (e.g. rotating search hint), never uniform list rows.
+            if (na.isNotEmpty() && nb.isNotEmpty() && !sameEntry(na, nb)) {
+                val exactBounds = Math.abs(b.box.left - a.box.left) <= 8 &&
+                    Math.abs(b.box.right - a.box.right) <= 8 &&
+                    Math.abs(b.box.top - a.box.top) <= 8 &&
+                    Math.abs(b.box.bottom - a.box.bottom) <= 8
+                exactBounds && (a.search || b.search || a.box.top <= 160)
+            } else true
+        }
+    }.map { Rect(it.box) }
 }
 
 /** A word that moved this far between two looks shows the page scrolled. */

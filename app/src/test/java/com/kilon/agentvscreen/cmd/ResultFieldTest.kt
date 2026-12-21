@@ -6,6 +6,7 @@ import com.kilon.agentvscreen.api.ApiConfig
 import com.kilon.agentvscreen.api.ApiServer
 import com.kilon.agentvscreen.api.Mcp
 import com.kilon.agentvscreen.api.Tokens
+import com.kilon.agentvscreen.core.A11yTree
 import com.kilon.agentvscreen.core.BackgroundOperation.ActionError
 import com.kilon.agentvscreen.core.Clock
 import com.kilon.agentvscreen.core.VScreenOcr
@@ -38,6 +39,60 @@ class ResultFieldTest {
     private fun refuses(code: String, block: () -> Any?) {
         val e = assertThrows(ActionError::class.java) { block() }
         assertEquals(code, e.code)
+    }
+
+    @Suppress("DEPRECATION")
+    @Test fun missingVirtualChildAndLargeSearchWrapperKeepKnownSiblingsAndLocalMasks() {
+        fun info(box: Rect) = android.view.accessibility.AccessibilityNodeInfo.obtain().apply {
+            isVisibleToUser = true
+            setBoundsInScreen(box)
+        }
+        val root = info(Rect(0, 0, 500, 800)).apply {
+            className = "SearchLayout"
+            isClickable = true
+            addChild(android.view.View(RuntimeEnvironment.getApplication()))
+        }
+        val children = listOf(page, label, value).map { el ->
+            A11yTree.Node(info(el.box).apply { text = el.text }, 1, emptyList())
+        } + A11yTree.Node(info(Rect(0, 90, 450, 130)).apply { isEditable = true }, 1, emptyList())
+        assertNotEquals(root.childCount, children.size)
+        val snap = A11yTree.Snapshot(listOf(A11yTree.Node(root, 0, children)))
+        val raw = a11yRaw(snap, 500, 800, true) { Rect(it) }
+        assertFalse(raw.any { it.password })
+        assertEquals(1, raw.count { it.editable && it.fieldExcluded })
+        val cells = fieldElements(800, raw, drawn(page, label, value, cell("secret", 10, 90)))
+        assertFalse(cells.any { it.text == "secret" })
+        assertEquals(value.text, FieldPage(activity, cells, 1, 0).resolve(selected.rule).value.text)
+    }
+
+    @Test fun verticalSlotsRejectInsertedValuesEdgeContactAndOversizedDistantNumbers() {
+        val caption = cell("当前电量", 30, 300)
+        for (direction in listOf(-1, 1)) {
+            val number = cell("72%", 30, 300 + direction * 120)
+            val chosen = FieldPage(activity, listOf(page, caption, number), 1, 0).select(number, caption, page)
+            fun read(vararg values: El) = FieldPage(activity, listOf(page, caption) + values, 2, 1).resolve(chosen.rule)
+            refuses("AMBIGUOUS") { read(number, cell("80%", 30, 300 + direction * 60)) }
+            refuses("NOT_FOUND") { read(cell("80%", 109, number.box.top)) }
+            assertEquals("71%", read(cell("71%", 86, number.box.top)).value.text)
+        }
+        val big = cell("72%", 30, 510).copy(box = Rect(30, 510, 240, 760))
+        refuses("NOT_FOUND") { FieldPage(activity, listOf(page, caption, big), 2, 1)
+            .resolve(FieldRule(activity, page.text, caption.text, true, "%", layout = FieldLayout.BELOW)) }
+        // Vertical text subtitle in a packed list (e.g. Android Settings) does not collide with the next row,
+        // while a tightly stacked second line inside the same item still refuses as AMBIGUOUS.
+        val rowTitle = El(0, "Network & internet", Rect(30, 200, 360, 240), true)
+        val rowSub = El(0, "Mobile, Wi-Fi", Rect(30, 244, 300, 276), true)
+        val nextRow = El(0, "Connected devices", Rect(30, 308, 360, 348), true)
+        val textRule = FieldPage(activity, listOf(page, rowTitle, rowSub, nextRow), 3, 2).select(rowSub, rowTitle, page).rule
+        assertEquals("Mobile, Wi-Fi", FieldPage(activity, listOf(page, rowTitle, rowSub, nextRow), 4, 3).resolve(textRule).value.text)
+        val extraLine = El(0, "Hotspot on", Rect(30, 282, 260, 310), true)
+        refuses("AMBIGUOUS") { FieldPage(activity, listOf(page, rowTitle, rowSub, extraLine), 5, 4).resolve(textRule) }
+    }
+
+    @Test fun resolverToleratesDecorativeLabelChangesButNotDigits() {
+        val decorated = label.copy(text = "WINDOW:")
+        assertEquals(value, FieldPage(activity, listOf(page, decorated, value), 1, 1).resolve(selected.rule).value)
+        refuses("NOT_FOUND") { original.resolve(selected.rule.copy(page = "East 3f")) }
     }
 
     @Test fun movesWithRowAndReturnsZeroWithoutLeakingOtherRowsOrPage() {
@@ -427,5 +482,244 @@ class ResultFieldTest {
             UserAsk.markUsed(ask) // republish the now empty queue and disarm its test wake
             assertNull(UserAsk.nextExpiryAt)
         }
+    }
+
+    @Test fun verticalCardLayoutsPrefixCurrencyAndTolerantLabelsWorkWithoutWeakeningNumericChecks() {
+        // Vertical BELOW (Settings / KPI card: label on top, value directly underneath)
+        val header = cell("电池", 40, 40)
+        val lbl = cell("电池容量", 40, 200)
+        val num = cell("4850mAh", 40, 260)
+        val pBelow = FieldPage(activity, listOf(header, lbl, num), 20, 1000)
+        val mBelow = pBelow.select(num, lbl, header)
+        assertEquals(FieldLayout.BELOW, mBelow.rule.layout)
+        val updatedBelow = FieldPage(activity, listOf(header, lbl, cell("4900mAh", 40, 260)), 21, 2000).resolve(mBelow.rule)
+        assertEquals("4900mAh", updatedBelow.value.text)
+
+        // Vertical ABOVE (AccuBattery ring: big 72% above caption "电池剩余")
+        val bigPct = cell("72%", 200, 180)
+        val caption = cell("电池剩余", 200, 250)
+        val pAbove = FieldPage(activity, listOf(header, bigPct, caption), 22, 3000)
+        val mAbove = pAbove.select(bigPct, caption, header)
+        assertEquals(FieldLayout.ABOVE, mAbove.rule.layout)
+        val updatedAbove = FieldPage(activity, listOf(header, cell("71%", 200, 180), caption), 23, 4000).resolve(mAbove.rule)
+        assertEquals("71%", updatedAbove.value.text)
+
+        // Prefix currency and compound units parse cleanly while locale-ambiguous strings stay text.
+        assertEquals(12.5, FieldValue.parse("¥12.50").number!!, 0.0)
+        assertEquals("¥", FieldValue.parse("¥12.50").unit)
+        assertEquals(9.99, FieldValue.parse("$9.99").number!!, 0.0)
+        assertEquals("°C", FieldValue.parse("36.5°C").unit)
+        assertEquals("%/h", FieldValue.parse("12%/h").unit)
+
+        // Pure text labels tolerate edge punctuation ("存储 >" vs "存储"), but numeric disagreements still fail.
+        assertTrue(fieldWordsAgree("存储", "存储 >"))
+        assertTrue(fieldWordsAgree("Battery", "battery:"))
+        assertFalse(fieldWordsAgree("18%", "8%"))
+        assertFalse(fieldWordsAgree("18°C", "18%"))
+    }
+
+    @Test fun secureWindowInIgnoresTrailingHidingSystemAlertWindowsSectionFromOtherDisplays() {
+        // Reproduces the Android 14/17 Q1 blocker: FullscreenActivity on display 0 has BOTH FLAG_SECURE and
+        // HIDE_NON_SYSTEM_OVERLAY_WINDOWS, while Settings on virtual display 3 has HIDE_NON_SYSTEM_OVERLAY_WINDOWS.
+        // Android prints both under "Hiding System Alert Windows:" as "#0 / #1" without "Window #" headers.
+        val dump = """
+          Window #14 Window{aaa u0 com.kilon.agentvscreen/com.kilon.agentvscreen.ui.FullscreenActivity}:
+            mDisplayId=0 rootTaskId=10
+            fl=LAYOUT_IN_SCREEN SECURE HARDWARE_ACCELERATED
+            mViewVisibility=0x0
+          Window #15 Window{bbb u0 com.android.settings/com.android.settings.Settings}:
+            mDisplayId=3 rootTaskId=24
+            fl=LAYOUT_IN_SCREEN SPLIT_TOUCH HARDWARE_ACCELERATED
+            mViewVisibility=0x0
+
+          Hiding System Alert Windows:
+          #0 Window{aaa u0 com.kilon.agentvscreen/com.kilon.agentvscreen.ui.FullscreenActivity}:
+            mDisplayId=0 rootTaskId=10
+            fl=LAYOUT_IN_SCREEN SECURE HARDWARE_ACCELERATED
+            mViewVisibility=0x0
+          #1 Window{bbb u0 com.android.settings/com.android.settings.Settings}:
+            mDisplayId=3 rootTaskId=24
+            fl=LAYOUT_IN_SCREEN SPLIT_TOUCH HARDWARE_ACCELERATED
+            mViewVisibility=0x0
+          mGlobalConfiguration={}
+        """.trimIndent()
+        assertFalse("Display 3 Settings must NOT inherit SECURE from Display 0 FullscreenActivity",
+            com.kilon.agentvscreen.core.PictureFeed.secureWindowIn(dump, 3))
+        assertTrue("Display 0 FullscreenActivity itself IS secure",
+            com.kilon.agentvscreen.core.PictureFeed.secureWindowIn(dump, 0))
+    }
+
+    @Test fun mergedSingleOcrLineProvesAdjacentNodesAndDisputeMasksOnlyItsOwnBox() {
+        val rowLabel = El(0, "靠窗区", Rect(30, 240, 140, 280), true)
+        val rowVal = El(0, "8个", Rect(160, 240, 230, 280), true)
+        val mergedLine = VScreenOcr.Item("靠窗区 8个", Rect(28, 238, 235, 282), emptyList())
+        val pageWord = VScreenOcr.Item(page.text, Rect(page.box), emptyList())
+        val els = fieldElements(800, listOf(page, rowLabel, rowVal), listOf(pageWord, mergedLine))
+        val fp = FieldPage(activity, els, 1, 100)
+        val m = fp.select(fp.pick(rowVal.box), fp.pick(rowLabel.box), fp.pick(page.box))
+        assertEquals("8个", m.value.text)
+
+        // A moving video area outside anchors is skipped by Change.identicalIn while anchors stay pixel-exact.
+        val a = android.graphics.Bitmap.createBitmap(120, 80, android.graphics.Bitmap.Config.ARGB_8888)
+        val b = android.graphics.Bitmap.createBitmap(120, 80, android.graphics.Bitmap.Config.ARGB_8888)
+        for (x in 60 until 110) for (y in 40 until 75) b.setPixel(x, y, android.graphics.Color.RED)
+        val anchor = Rect(10, 10, 40, 30)
+        val animated = Rect(55, 35, 115, 78)
+        assertTrue(com.kilon.agentvscreen.core.Change.identicalIn(a, b, listOf(anchor), com.kilon.agentvscreen.core.Change.PAGE_OVER_MOTION, listOf(animated)))
+        b.setPixel(15, 15, android.graphics.Color.WHITE)
+        assertFalse(com.kilon.agentvscreen.core.Change.identicalIn(a, b, listOf(anchor), com.kilon.agentvscreen.core.Change.PAGE_OVER_MOTION, listOf(animated)))
+        a.recycle(); b.recycle()
+    }
+
+    @Test fun dragBoxOverLeftAlignedTextInsideFullWidthHeaderMatchesVisualBoundsButBlankPaddingDoesNot() {
+        val wideTitle = El(0, "设置", Rect(0, 180, 1264, 340), true)
+        val ocrTitle = VScreenOcr.Item("设置", Rect(60, 210, 260, 320), emptyList())
+        val label = El(0, "WLAN", Rect(60, 420, 300, 470), true)
+        val value = El(0, "已关闭", Rect(60, 480, 260, 530), true)
+        val els = fieldElements(
+            1800,
+            listOf(wideTitle, label, value),
+            listOf(
+                ocrTitle,
+                VScreenOcr.Item("WLAN", Rect(60, 420, 240, 470), emptyList()),
+                VScreenOcr.Item("已关闭", Rect(60, 480, 240, 530), emptyList()),
+            ),
+        )
+        val fp = FieldPage(activity, els, 1, 100)
+
+        // Dragging around the visible "设置" text on the left succeeds via proven OCR visualBox.
+        val pickedTitle = fp.pick(Rect(54, 200, 293, 335))
+        assertEquals("设置", pickedTitle.text)
+        // Original layout box is preserved untouched for resolver & anchors.
+        assertEquals(wideTitle.box, pickedTitle.box)
+
+        // Dragging on blank right-side padding of the full-width node must still throw NOT_FOUND.
+        try {
+            fp.pick(Rect(850, 200, 1100, 335))
+            fail("Blank padding inside full-width title node must not match")
+        } catch (e: ActionError) {
+            assertEquals("NOT_FOUND", e.code)
+        }
+
+        // Selecting and resolving still works cleanly without changing resolver geometry.
+        val m = fp.select(fp.pick(value.box), fp.pick(label.box), pickedTitle)
+        assertEquals("已关闭", m.value.text)
+        assertEquals("设置", m.page.text)
+        assertTrue(wideTitle.box in m.anchors)
+    }
+
+    @Test fun evenlySpacedSettingsListFontPaddingOverlapAndHeroRowsResolveWithoutFalseAmbiguity() {
+        // Real Honor Settings geometry: spaced vertical rows (h=70, row gap=110) must not collide with the next row.
+        val title = El(0, "设置", Rect(80, 310, 300, 420), true)
+        val account = El(0, "荣耀账号", Rect(280, 840, 620, 900), true)
+        val wlan = El(0, "WLAN", Rect(280, 1100, 450, 1170), true)
+        val wlanVal = El(0, "已关闭", Rect(960, 1100, 1110, 1170), true)
+        val bt = El(0, "蓝牙", Rect(280, 1280, 410, 1350), true)
+        val btVal = El(0, "已开启", Rect(960, 1280, 1110, 1350), true)
+        val mobile = El(0, "移动网络", Rect(280, 1460, 480, 1530), true)
+        val fp = FieldPage(activity, listOf(title, account, wlan, wlanVal, bt, btVal, mobile), 1, 100)
+
+        // Normal horizontal row (value=已关闭, label=WLAN, page=设置)
+        val beside = fp.validateAndSelect(wlanVal, wlan, title)
+        assertEquals("已关闭", beside.value.text)
+        assertEquals(FieldLayout.BESIDE, beside.rule.layout)
+
+        // Spaced vertical BELOW (value=蓝牙, label=WLAN, page=设置) no longer collides with 移动网络
+        val below = fp.validateAndSelect(bt, wlan, title)
+        assertEquals("蓝牙", below.value.text)
+        assertEquals(FieldLayout.BELOW, below.rule.layout)
+
+        // Spaced vertical ABOVE (value=WLAN, label=蓝牙, page=设置) no longer collides with 荣耀账号
+        val above = fp.validateAndSelect(wlan, bt, title)
+        assertEquals("WLAN", above.value.text)
+        assertEquals(FieldLayout.ABOVE, above.rule.layout)
+
+        // Small font-padding overlap (-3px vertical) + unequal-height hero number row both work cleanly.
+        val heroLbl = El(0, "总余额", Rect(40, 600, 200, 640), true)
+        val heroVal = El(0, "¥128.50", Rect(240, 595, 520, 710), true)
+        val stackedTitle = El(0, "账号", Rect(40, 760, 200, 810), true)
+        val stackedSub = El(0, "已登录", Rect(40, 807, 220, 850), true) // -3px font padding overlap
+        val fp2 = FieldPage(activity, listOf(title, heroLbl, heroVal, stackedTitle, stackedSub), 2, 200)
+        assertEquals("¥128.50", fp2.validateAndSelect(heroVal, heroLbl, title).value.text)
+        assertEquals("已登录", fp2.validateAndSelect(stackedSub, stackedTitle, title).value.text)
+    }
+
+    @Test fun unownedSignGlyphOutsideTreeBoxCannotSilentlyApprovePositiveNumber() {
+        val hdr = El(0, "账单", Rect(40, 40, 160, 90), true)
+        val lbl = El(0, "净收益", Rect(40, 240, 180, 290), true)
+        // Tree node box only encloses "100", while OCR draws "-100" with '-' 10px to the left.
+        val valNode = El(0, "100", Rect(320, 240, 410, 290), true)
+        val ocrMinus100 = VScreenOcr.Item(
+            text = "-100",
+            box = Rect(300, 240, 410, 290),
+            glyphs = listOf(
+                VScreenOcr.Glyph("-", Rect(300, 240, 315, 290)),
+                VScreenOcr.Glyph("1", Rect(325, 240, 350, 290)),
+                VScreenOcr.Glyph("0", Rect(355, 240, 380, 290)),
+                VScreenOcr.Glyph("0", Rect(385, 240, 408, 290)),
+            ),
+        )
+        val els = fieldElements(
+            800,
+            listOf(hdr, lbl, valNode),
+            listOf(
+                VScreenOcr.Item("账单", Rect(hdr.box), emptyList()),
+                VScreenOcr.Item("净收益", Rect(lbl.box), emptyList()),
+                ocrMinus100,
+            ),
+        )
+        assertFalse("truncated +100 must be disputed when '-' glyph falls outside tree bounds",
+            els.any { it.text == "100" && !it.fieldExcluded })
+    }
+
+    @Test fun smartSelectWorksAcrossHorizontalRowsVerticalCardsAndFallbackCases() {
+        val hdr = El(0, "设置", Rect(80, 100, 280, 180), true, toolbarTitle = true)
+        val kilon = El(0, "kilon", Rect(240, 340, 420, 390), true)
+        val acct = El(0, "荣耀账号", Rect(240, 405, 620, 445), true)
+        val wlan = El(0, "WLAN", Rect(240, 560, 400, 610), true)
+        val wlanVal = El(0, "已关闭", Rect(860, 560, 1000, 610), true)
+        val mobile = El(0, "移动网络", Rect(240, 740, 420, 790), true)
+        val fp = FieldPage(activity, listOf(hdr, kilon, acct, wlan, wlanVal, mobile), 1, 100)
+
+        // Tapping value OR label on a horizontal row both auto-match WLAN -> 已关闭 (设置).
+        val byVal = fp.smartSelect(wlanVal) as FieldPage.SmartPick.Matched
+        assertEquals("已关闭", byVal.match.value.text)
+        assertEquals("WLAN", byVal.match.label.text)
+        assertEquals("设置", byVal.match.page.text)
+        val byLbl = fp.smartSelect(wlan) as FieldPage.SmartPick.Matched
+        assertEquals("已关闭", byLbl.match.value.text)
+        assertEquals("WLAN", byLbl.match.label.text)
+
+        // Tightly stacked vertical card (kilon + 荣耀账号) matches from either tap.
+        val bySub = fp.smartSelect(acct) as FieldPage.SmartPick.Matched
+        assertEquals("荣耀账号", bySub.match.value.text)
+        assertEquals("kilon", bySub.match.label.text)
+        val byCard = fp.smartSelect(kilon) as FieldPage.SmartPick.Matched
+        assertEquals("荣耀账号", byCard.match.value.text)
+        assertEquals("kilon", byCard.match.label.text)
+
+        // Standalone row matches cleanly via REGION without grabbing another row.
+        val byRegion = fp.smartSelect(mobile) as FieldPage.SmartPick.Matched
+        assertEquals("移动网络", byRegion.match.value.text)
+        assertEquals(FieldLayout.REGION, byRegion.match.rule.layout)
+
+        // Vertical numeric KPI card under page header matches from either value or label.
+        val batHdr = El(0, "电池", Rect(60, 60, 180, 110), true, heading = true)
+        val batLbl = El(0, "当前电量", Rect(60, 220, 240, 260), true)
+        val batNum = El(0, "72%", Rect(60, 280, 220, 350), true)
+        val batPage = FieldPage(activity, listOf(batHdr, batLbl, batNum), 2, 200)
+        val byNum = batPage.smartSelect(batNum) as FieldPage.SmartPick.Matched
+        assertEquals("72%", byNum.match.value.text)
+        assertEquals("当前电量", byNum.match.label.text)
+        assertEquals("电池", byNum.match.page.text)
+        val byCap = batPage.smartSelect(batLbl) as FieldPage.SmartPick.Matched
+        assertEquals("72%", byCap.match.value.text)
+
+        // Valid pair on a screen with no header matches cleanly with PagePlacement.NONE.
+        val noHeader = FieldPage(activity, listOf(wlan, wlanVal), 3, 300)
+        val noHdrMatch = noHeader.smartSelect(wlanVal) as FieldPage.SmartPick.Matched
+        assertEquals("已关闭", noHdrMatch.match.value.text)
+        assertEquals("WLAN", noHdrMatch.match.label.text)
+        assertEquals(PagePlacement.NONE, noHdrMatch.match.rule.pagePlacement)
     }
 }

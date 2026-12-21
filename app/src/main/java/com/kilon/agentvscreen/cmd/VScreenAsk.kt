@@ -127,8 +127,25 @@ internal fun VScreenOffloadHandler.collectedAsk(ask: UserAsk.Ask, args: OffloadA
             val r = Rect(reply.optInt("x1"), reply.optInt("y1"), reply.optInt("x2"), reply.optInt("y2"))
             val inside = elementsIn(els, r)
             data.put("elements", JSONArray(inside.map { el(it) }))
+            val cropRef = runCatching {
+                val src = d?.latestFrame()?.takeIf { !it.isRecycled }
+                    ?: ask.picture?.takeIf { it.isFile }?.let { android.graphics.BitmapFactory.decodeFile(it.path) }
+                if (src != null) {
+                    val left = r.left.coerceIn(0, (src.width - 1).coerceAtLeast(0))
+                    val top = r.top.coerceIn(0, (src.height - 1).coerceAtLeast(0))
+                    val cw = (r.right.coerceAtMost(src.width) - left).coerceAtLeast(1)
+                    val ch = (r.bottom.coerceAtMost(src.height) - top).coerceAtLeast(1)
+                    val crop = Bitmap.createBitmap(src, left, top, cw, ch)
+                    try { ShotStore.save(context, crop, "area") } finally { crop.recycle() }
+                } else null
+            }.getOrNull()
+            cropRef?.let { data.put("crop", it) }
+            val cropNote = cropRef?.let {
+                tr(S.vscreen_ask_area_crop_saved, it, r.left, r.top, r.right, r.bottom)
+            } ?: ""
             tr(S.vscreen_ask_the_user_boxed, r.left, r.top, r.right, r.bottom) +
-                if (inside.isNotEmpty()) tr(S.vscreen_ask_holding) + inside.take(12).joinToString(" ") { "#${it.n}「${it.text.take(20)}」" } else ""
+                (if (inside.isNotEmpty()) tr(S.vscreen_ask_holding) + inside.take(12).joinToString(" ") { "#${it.n}「${it.text.take(20)}」" } else "") +
+                cropNote
         }
         UserAsk.Kind.CHOOSE -> tr(S.vscreen_ask_the_user_chose, reply.optInt("index"), reply.optString("choice"))
         else -> tr(S.vscreen_ask_the_user_answered, reply.optString("text"))

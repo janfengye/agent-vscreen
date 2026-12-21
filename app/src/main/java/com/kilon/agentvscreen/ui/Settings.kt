@@ -8,7 +8,43 @@ import top.yukonga.miuix.kmp.basic.Icon
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.foundation.background
+import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.outlined.AdminPanelSettings
+import androidx.compose.material.icons.outlined.Apps
+import androidx.compose.material.icons.outlined.AutoFixHigh
+import androidx.compose.material.icons.outlined.BatterySaver
+import androidx.compose.material.icons.outlined.Bedtime
+import androidx.compose.material.icons.outlined.Block
+import androidx.compose.material.icons.outlined.BugReport
+import androidx.compose.material.icons.outlined.Campaign
+import androidx.compose.material.icons.outlined.CheckCircle
+import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.Description
+import androidx.compose.material.icons.outlined.DeviceThermostat
+import androidx.compose.material.icons.outlined.DocumentScanner
+import androidx.compose.material.icons.outlined.HelpOutline
+import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.outlined.Inventory2
+import androidx.compose.material.icons.outlined.Key
+import androidx.compose.material.icons.outlined.Language
+import androidx.compose.material.icons.outlined.NewReleases
+import androidx.compose.material.icons.outlined.NotificationsActive
+import androidx.compose.material.icons.outlined.PictureInPictureAlt
+import androidx.compose.material.icons.outlined.PlayCircle
+import androidx.compose.material.icons.outlined.PowerSettingsNew
+import androidx.compose.material.icons.outlined.ScreenLockPortrait
+import androidx.compose.material.icons.outlined.SystemUpdate
+import androidx.compose.material.icons.outlined.Timer
+import androidx.compose.material.icons.outlined.Translate
+import androidx.compose.material.icons.outlined.Tune
+import androidx.compose.material.icons.outlined.Videocam
+import androidx.compose.material.icons.outlined.ViewCarousel
+import androidx.compose.material.icons.outlined.VisibilityOff
+import androidx.compose.material.icons.outlined.VolumeUp
+import androidx.compose.ui.graphics.vector.ImageVector
+import top.yukonga.miuix.kmp.overlay.OverlayBottomSheet
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -54,6 +90,7 @@ import com.kilon.agentvscreen.api.ApiConfig
 import com.kilon.agentvscreen.api.Tokens
 import com.kilon.agentvscreen.core.BackgroundOperation
 import com.kilon.agentvscreen.host.Audit
+import com.kilon.agentvscreen.host.CloseBehavior
 import com.kilon.agentvscreen.host.HostService
 import com.kilon.agentvscreen.host.ServiceControl
 import com.kilon.agentvscreen.host.Updates
@@ -81,6 +118,23 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
  * rare (recognition, language, updates, the raw log, diagnostics) is gathered at the bottom under 关于与诊断.
  */
 
+/**
+ * Uniform soft-lavender rounded square badge with a crisp outlined vector icon used at the start of settings rows so
+ * users locate sections visually in one glance without reading walls of text.
+ */
+@Composable
+internal fun SettingsIconBadge(icon: ImageVector) {
+    val c = MiuixTheme.colorScheme
+    Box(Modifier.padding(end = 12.dp)) {
+        Box(
+            Modifier.size(28.dp).clip(RoundedCornerShape(8.dp)).background(c.secondaryContainer),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(icon, null, tint = c.primary, modifier = Modifier.size(16.dp))
+        }
+    }
+}
+
 @Composable
 fun SettingsTab(bottom: Dp) {
     val ctx = LocalContext.current
@@ -90,39 +144,50 @@ fun SettingsTab(bottom: Dp) {
     val scope = rememberCoroutineScope()
     val s by BackgroundOperation.state.collectAsState()
     val rules by com.kilon.agentvscreen.core.VScreenStore.rules.collectAsState()
+    val closeSnap by CloseBehavior.snapshot.collectAsState()
+    androidx.compose.runtime.LaunchedEffect(ctx) { CloseBehavior.load(ctx) }
     var eventDialog by remember { mutableStateOf(false) }
     var update by remember { mutableStateOf<Updates.Outcome?>(null) }
 
     MiuixPage(tr(S.app_settings), back = false, bottom = bottom) {
-        // 2.0.1-beta2 (rainbow): every way in (this phone, Tailscale, cloud, tokens) lives on the 接入 tab only.
-
-        // 2.0.0-beta8 (feedback 2): how much an agent may do is set per agent (接入 › the agent); here only what is about
-        // apps, and the table of levels to read.
         SmallTitle(tr(S.settings_permissions))
         Card(Modifier.padding(horizontal = 12.dp).fillMaxWidth(), insideMargin = PaddingValues(0.dp)) {
-            ArrowPreference(title = tr(S.settings_permission_levels), summary = tr(S.settings_default_handling_of_each_action),
-                onClick = { nav.go(Route.Security) })
-            ArrowPreference(title = tr(S.settings_app_rules), summary = tr(S.settings_per_app_blocked_read_only),
-                endActions = { Value(if (rules.isEmpty()) tr(S.settings_none) else tr(S.settings_rule_count, rules.size)) }, onClick = { nav.go(Route.Rules) })
+            ArrowPreference(
+                title = tr(S.settings_permission_levels),
+                startAction = { SettingsIconBadge(Icons.Outlined.AdminPanelSettings) },
+                onClick = { nav.go(Route.Security) },
+            )
+            ArrowPreference(
+                title = tr(S.settings_app_rules),
+                startAction = { SettingsIconBadge(Icons.Outlined.Apps) },
+                endActions = { Value(if (rules.isEmpty()) tr(S.settings_none) else tr(S.settings_rule_count, rules.size)) },
+                onClick = { nav.go(Route.Rules) },
+            )
         }
 
         Group(tr(S.settings_background_screen)) {
             ArrowPreference(
                 title = tr(S.settings_floating_window),
-                summary = if (s.showPreview) tr(S.settings_on_mini_window_behavior_buttons) else tr(S.automation_off),
+                startAction = { SettingsIconBadge(Icons.Outlined.PictureInPictureAlt) },
+                endActions = { Value(if (s.showPreview) tr(S.connect_on) else tr(S.automation_off)) },
                 onClick = { nav.go(Route.FloatingWindow) },
             )
-            // 1.4.0-beta13 (rainbow): sound has its own page: the screen's muting, what is silent now, muting by hand.
-            ArrowPreference(title = tr(S.settings_app_sound), summary = if (com.kilon.agentvscreen.core.VScreenMute.enabled) tr(S.settings_background_screen_muting_on_manage)
-                else tr(S.settings_background_screen_muting_off_manage), onClick = { nav.go(Route.Sound) })
+            ArrowPreference(
+                title = tr(S.settings_app_sound),
+                startAction = { SettingsIconBadge(Icons.Outlined.VolumeUp) },
+                endActions = { Value(if (com.kilon.agentvscreen.core.VScreenMute.enabled) tr(S.connect_on) else tr(S.automation_off)) },
+                onClick = { nav.go(Route.Sound) },
+            )
             val idleSave by com.kilon.agentvscreen.core.VScreenStore.idlePowerSave.collectAsState()
-            SwitchPreference(checked = idleSave, onCheckedChange = { BackgroundOperation.setIdlePowerSave(it) },
-                title = tr(S.settings_idle_power_saving), summary = tr(S.settings_pause_background_screen_rendering_after))
-            // Issue #48 & #60: 3-mode phone screen behavior during tasks (allow sleep / keep on / wake when needed).
+            SwitchPreference(
+                checked = idleSave,
+                onCheckedChange = { BackgroundOperation.setIdlePowerSave(it) },
+                title = tr(S.settings_idle_power_saving),
+                startAction = { SettingsIconBadge(Icons.Outlined.BatterySaver) },
+            )
             val screenMode by com.kilon.agentvscreen.core.VScreenStore.phoneScreenMode.collectAsState()
             val sleepsWithPhone = BackgroundOperation.currentDisplay()?.let { !com.kilon.agentvscreen.core.VScreenAwake.canWakeAlone(it) } == true
             val inputBlocked = com.kilon.agentvscreen.core.InputReach.lastBlocked()
-            // 2.0.4: on Samsung "Keep on during tasks" can leave the background screen black while the main screen is lit.
             val keepOnMayBlank = remember { com.kilon.agentvscreen.core.Vendor.keepOnMayBlankHere() }
             val modeItems = listOf(
                 tr(S.settings_allow_sleep),
@@ -143,6 +208,7 @@ fun SettingsTab(bottom: Dp) {
                 selectedIndex = screenMode.ordinal,
                 title = tr(S.settings_when_screen_is_off),
                 summary = modeSummary,
+                startAction = { SettingsIconBadge(Icons.Outlined.ScreenLockPortrait) },
                 onSelectedIndexChange = { i ->
                     com.kilon.agentvscreen.core.VScreenStore.setPhoneScreenMode(com.kilon.agentvscreen.core.VScreenStore.PhoneScreenMode.entries[i])
                     com.kilon.agentvscreen.core.VScreenAwake.syncScreenLock()
@@ -151,6 +217,7 @@ fun SettingsTab(bottom: Dp) {
             val heatMode by com.kilon.agentvscreen.host.ThermalGuard.mode.collectAsState()
             ArrowPreference(
                 title = tr(S.settings_thermal_protection),
+                startAction = { SettingsIconBadge(Icons.Outlined.DeviceThermostat) },
                 endActions = {
                     Value(
                         com.kilon.agentvscreen.host.ThermalGuard.modeName(heatMode),
@@ -161,17 +228,25 @@ fun SettingsTab(bottom: Dp) {
             )
             val opts = listOf(1, 3, 5, 10, 30)
             var quiet by remember { mutableIntStateOf(ApiConfig.quietMinutes) }
-            OverlayDropdownPreference(items = opts.map { tr(S.settings_min, it) }, selectedIndex = opts.indexOf(quiet).coerceAtLeast(0),
-                title = tr(S.settings_turn_idle_timeout), summary = tr(S.settings_a_turn_ends_after_this),
-                onSelectedIndexChange = { i -> ApiConfig.quietMinutes = opts[i]; quiet = opts[i] })
+            OverlayDropdownPreference(
+                items = opts.map { tr(S.settings_min, it) },
+                selectedIndex = opts.indexOf(quiet).coerceAtLeast(0),
+                title = tr(S.settings_turn_idle_timeout),
+                startAction = { SettingsIconBadge(Icons.Outlined.Timer) },
+                onSelectedIndexChange = { i -> ApiConfig.quietMinutes = opts[i]; quiet = opts[i] },
+            )
         }
 
         Group(tr(S.settings_general)) {
-            ArrowPreference(title = tr(S.settings_setup), endActions = {
-                Value(if (app.items.isEmpty()) "…" else if (app.allOk) tr(S.settings_ready) else tr(S.settings_left, app.left),
-                    if (app.items.isNotEmpty() && !app.allOk) Palette.stopped else MiuixTheme.colorScheme.onSurfaceVariantActions)
-            }, onClick = { nav.go(Route.Setup) })
-            // 1.4.2-beta3: where the shell-level permission comes from (what each means: the "?" on the setup step).
+            ArrowPreference(
+                title = tr(S.settings_setup),
+                startAction = { SettingsIconBadge(Icons.Outlined.CheckCircle) },
+                endActions = {
+                    Value(if (app.items.isEmpty()) "…" else if (app.allOk) tr(S.settings_ready) else tr(S.settings_left, app.left),
+                        if (app.items.isNotEmpty() && !app.allOk) Palette.stopped else MiuixTheme.colorScheme.onSurfaceVariantActions)
+                },
+                onClick = { nav.go(Route.Setup) },
+            )
             val pv by com.kilon.agentvscreen.host.Privileged.snapshot.collectAsState()
             val detected = com.kilon.agentvscreen.host.ShizukuManager.providerLabel()
             val pvSummary = when {
@@ -183,13 +258,21 @@ fun SettingsTab(bottom: Dp) {
                     tr(S.settings_on_android_17_use_a)
                 else -> com.kilon.agentvscreen.host.Privileged.notReadyHint().take(60)
             }
-            OverlayDropdownPreference(items = listOf(tr(S.settings_shizuku_forks), "Root"), selectedIndex = pv.via.ordinal,
+            OverlayDropdownPreference(
+                items = listOf(tr(S.settings_shizuku_forks), "Root"),
+                selectedIndex = pv.via.ordinal,
                 title = tr(S.settings_permission_source),
                 summary = pvSummary,
+                startAction = { SettingsIconBadge(Icons.Outlined.Key) },
                 onSelectedIndexChange = { i -> val v = com.kilon.agentvscreen.host.Privileged.Via.entries[i]
-                    if (v != pv.via) scope.launch(Dispatchers.IO) { com.kilon.agentvscreen.host.Privileged.choose(ctx, v) } })
+                    if (v != pv.via) scope.launch(Dispatchers.IO) { com.kilon.agentvscreen.host.Privileged.choose(ctx, v) } },
+            )
             val names = listOf(tr(S.settings_system), "中文", "English", "日本語", "Español")
-            OverlayDropdownPreference(items = names, selectedIndex = I18n.Lang.entries.indexOf(I18n.choice), title = "语言 / Language",
+            OverlayDropdownPreference(
+                items = names,
+                selectedIndex = I18n.Lang.entries.indexOf(I18n.choice),
+                title = "语言 / Language",
+                startAction = { SettingsIconBadge(Icons.Outlined.Language) },
                 onSelectedIndexChange = { i ->
                     if (I18n.Lang.entries[i] != I18n.choice) {
                         I18n.choice = I18n.Lang.entries[i]
@@ -197,52 +280,103 @@ fun SettingsTab(bottom: Dp) {
                         if (HostService.isAlive) HostService.start(ctx)
                         host.recreateForLanguage()
                     }
-                })
-            // 2.0.0-beta11: what agents read is separate from the UI language (screen text is never translated).
-            OverlayDropdownPreference(items = listOf(tr(S.settings_english_recommended), tr(S.settings_same_as_the_app)),
+                },
+            )
+            OverlayDropdownPreference(
+                items = listOf(tr(S.settings_english_recommended), tr(S.settings_same_as_the_app)),
                 selectedIndex = if (I18n.agentLang == I18n.AGENT_AUTO) 1 else 0,
                 title = tr(S.settings_language_of_replies_to_agents),
-                onSelectedIndexChange = { i -> I18n.agentLang = if (i == 1) I18n.AGENT_AUTO else I18n.AGENT_EN })
+                startAction = { SettingsIconBadge(Icons.Outlined.Translate) },
+                onSelectedIndexChange = { i -> I18n.agentLang = if (i == 1) I18n.AGENT_AUTO else I18n.AGENT_EN },
+            )
+            ArrowPreference(
+                title = tr(S.settings_lifecycle_and_close),
+                startAction = { SettingsIconBadge(Icons.Outlined.PowerSettingsNew) },
+                endActions = {
+                    if (closeSnap.excludeFromRecents) Value(tr(S.close_behavior_preview_hidden))
+                },
+                onClick = { nav.go(Route.Lifecycle) },
+            )
         }
 
         Group(tr(S.settings_recognition_and_recording)) {
-            SwitchPreference(checked = s.accurateOcr, onCheckedChange = { BackgroundOperation.setAccurateOcr(it) },
-                title = tr(S.settings_accurate_text_recognition), summary = tr(S.settings_pp_ocrv6_offline_on_this))
+            SwitchPreference(
+                checked = s.accurateOcr,
+                onCheckedChange = { BackgroundOperation.setAccurateOcr(it) },
+                title = tr(S.settings_accurate_text_recognition),
+                startAction = { SettingsIconBadge(Icons.Outlined.DocumentScanner) },
+            )
             DetectorPreference()
-            SwitchPreference(checked = s.recording, onCheckedChange = { BackgroundOperation.setRecording(it) },
-                title = tr(S.settings_background_recording), summary = tr(S.settings_keeps_background_screen_video_for))
+            SwitchPreference(
+                checked = s.recording,
+                onCheckedChange = { BackgroundOperation.setRecording(it) },
+                title = tr(S.settings_background_recording),
+                startAction = { SettingsIconBadge(Icons.Outlined.Videocam) },
+            )
         }
 
         Group(tr(S.settings_updates)) {
             val newer by Updates.newer.collectAsState()
             val checking by Updates.checking.collectAsState()
-            ArrowPreference(title = tr(S.settings_check_for_updates), endActions = {
-                Value(when { checking -> tr(S.settings_checking); newer != null -> tr(S.settings_new, newer!!.version); else -> BuildConfig.VERSION_NAME },
-                    if (newer != null) MiuixTheme.colorScheme.primary else MiuixTheme.colorScheme.onSurfaceVariantActions)
-            }, onClick = { if (!checking) scope.launch { update = withContext(Dispatchers.IO) { Updates.check(ctx) } } })
+            ArrowPreference(
+                title = tr(S.settings_check_for_updates),
+                startAction = { SettingsIconBadge(Icons.Outlined.SystemUpdate) },
+                endActions = {
+                    Value(when { checking -> tr(S.settings_checking); newer != null -> tr(S.settings_new, newer!!.version); else -> BuildConfig.VERSION_NAME },
+                        if (newer != null) MiuixTheme.colorScheme.primary else MiuixTheme.colorScheme.onSurfaceVariantActions)
+                },
+                onClick = { if (!checking) scope.launch { update = withContext(Dispatchers.IO) { Updates.check(ctx) } } },
+            )
             ArrowPreference(
                 title = tr(S.settings_what_s_new),
+                startAction = { SettingsIconBadge(Icons.Outlined.NewReleases) },
                 endActions = { Value(BuildConfig.VERSION_NAME) },
                 onClick = { ChangesSheetHost.show(com.kilon.agentvscreen.Changes.allUserReleases()) },
             )
-            // 1.4.2 (rainbow): which releases the check looks at.
             var channel by remember { mutableStateOf(Updates.channel(ctx)) }
-            OverlayDropdownPreference(items = listOf(tr(S.settings_releases), tr(S.settings_betas_and_releases)), selectedIndex = channel.ordinal,
+            OverlayDropdownPreference(
+                items = listOf(tr(S.settings_releases), tr(S.settings_betas_and_releases)),
+                selectedIndex = channel.ordinal,
                 title = tr(S.settings_update_channel),
+                startAction = { SettingsIconBadge(Icons.Outlined.Tune) },
                 onSelectedIndexChange = { i -> val c = Updates.Channel.entries[i]; if (c != channel) { channel = c; Updates.setChannel(ctx, c)
-                    scope.launch { update = withContext(Dispatchers.IO) { Updates.check(ctx) } } } })
+                    scope.launch { update = withContext(Dispatchers.IO) { Updates.check(ctx) } } } },
+            )
         }
 
         Group(tr(S.settings_records_and_diagnostics)) {
-            ArrowPreference(title = tr(S.settings_event_broadcast), endActions = { Value(ApiConfig.eventTarget ?: tr(S.settings_off)) }, onClick = { eventDialog = true })
-            ArrowPreference(title = tr(S.kept_share_settings_title), summary = tr(S.kept_share_entry_summary), onClick = { nav.go(Route.KeptShare) })
-            ArrowPreference(title = tr(S.records_activity_log), summary = tr(S.settings_every_command_agents_sent_with), onClick = { nav.go(Route.Log) })
-            ArrowPreference(title = tr(S.records_diagnostics_and_feedback), onClick = { nav.go(Route.Diag) })
-            ArrowPreference(title = tr(S.settings_help), summary = tr(S.settings_what_each_setting_does), onClick = { nav.go(Route.Help) })
-            // 2.0.1 (rainbow): the project page.
-            ArrowPreference(title = tr(S.settings_about), summary = "GitHub · kilolonion/agent-vscreen",
+            ArrowPreference(
+                title = tr(S.settings_event_broadcast),
+                startAction = { SettingsIconBadge(Icons.Outlined.Campaign) },
+                endActions = { Value(ApiConfig.eventTarget ?: tr(S.settings_off)) },
+                onClick = { eventDialog = true },
+            )
+            ArrowPreference(
+                title = tr(S.kept_share_settings_title),
+                startAction = { SettingsIconBadge(Icons.Outlined.Inventory2) },
+                onClick = { nav.go(Route.KeptShare) },
+            )
+            ArrowPreference(
+                title = tr(S.records_activity_log),
+                startAction = { SettingsIconBadge(Icons.Outlined.Description) },
+                onClick = { nav.go(Route.Log) },
+            )
+            ArrowPreference(
+                title = tr(S.records_diagnostics_and_feedback),
+                startAction = { SettingsIconBadge(Icons.Outlined.BugReport) },
+                onClick = { nav.go(Route.Diag) },
+            )
+            ArrowPreference(
+                title = tr(S.settings_help),
+                startAction = { SettingsIconBadge(Icons.Outlined.HelpOutline) },
+                onClick = { nav.go(Route.Help) },
+            )
+            ArrowPreference(
+                title = tr(S.settings_about),
+                startAction = { SettingsIconBadge(Icons.Outlined.Info) },
                 endActions = { Value(BuildConfig.VERSION_NAME) },
-                onClick = { runCatching { ctx.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(com.kilon.agentvscreen.host.Feedback.REPO)).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) } })
+                onClick = { runCatching { ctx.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(com.kilon.agentvscreen.host.Feedback.REPO)).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) } },
+            )
         }
         Text("Agent-VScreen ${BuildConfig.VERSION_NAME}", fontSize = 12.sp, color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
             textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(top = 16.dp))
@@ -503,7 +637,9 @@ fun SecurityPage() {
 /** 2.0.0-beta8 (K.5): Settings › Floating window — main toggle + mini-window behavior switches with "?" help. */
 @Composable
 fun FloatingWindowPage() {
+    val nav = LocalNav.current
     val s by BackgroundOperation.state.collectAsState()
+    val closeSnap by com.kilon.agentvscreen.host.CloseBehavior.snapshot.collectAsState()
     var help by remember { mutableStateOf(false) }
 
     MiuixPage(
@@ -528,6 +664,12 @@ fun FloatingWindowPage() {
                 onCheckedChange = { BackgroundOperation.setMiniTapToExpand(it) },
                 title = tr(S.settings_tap_mini_window_to_expand),
             )
+            ArrowPreference(
+                title = tr(S.close_behavior_window_title),
+                startAction = { SettingsIconBadge(Icons.Outlined.Close) },
+                endActions = { Value(CloseBehavior.windowShortLabel(closeSnap.window)) },
+                onClick = { nav.go(Route.Lifecycle) },
+            )
         }
     }
 
@@ -545,6 +687,231 @@ fun FloatingWindowPage() {
             confirmButton = { LinkButton(onClick = { help = false }) { Text(tr(S.connect_done)) } },
         )
     }
+}
+
+private data class CloseOption(
+    val icon: ImageVector,
+    val title: String,
+    val sub: String,
+    val selected: Boolean,
+    val danger: Boolean = false,
+    val onSelect: () -> Unit,
+)
+
+@Composable
+private fun CloseChoiceSheet(
+    show: Boolean,
+    title: String,
+    options: List<CloseOption>,
+    onDismiss: () -> Unit,
+) {
+    OverlayBottomSheet(show = show, title = title, onDismissRequest = onDismiss) {
+        val c = MiuixTheme.colorScheme
+        Column(Modifier.padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            options.forEach { opt ->
+                val tint = if (opt.danger) Palette.stopped else c.primary
+                Row(
+                    Modifier
+                        .padding(horizontal = 12.dp)
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(if (opt.selected) tint.copy(alpha = 0.12f) else c.surfaceContainer)
+                        .border(1.5.dp, if (opt.selected) tint else Color.Transparent, RoundedCornerShape(16.dp))
+                        .clickable { opt.onSelect(); onDismiss() }
+                        .padding(14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Box(
+                        Modifier.size(36.dp).clip(CircleShape).background(tint.copy(alpha = 0.14f)),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(opt.icon, null, tint = tint, modifier = Modifier.size(18.dp))
+                    }
+                    Spacer(Modifier.width(12.dp))
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(opt.title, fontSize = 15.5.sp, fontWeight = FontWeight.SemiBold, color = if (opt.selected) tint else c.onSurface)
+                        Text(opt.sub, fontSize = 12.5.sp, lineHeight = 17.sp, color = c.onSurfaceVariantSummary)
+                    }
+                    if (opt.selected) {
+                        Spacer(Modifier.width(8.dp))
+                        Icon(Icons.Filled.Check, null, tint = tint, modifier = Modifier.size(20.dp))
+                    }
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Settings › Lifecycle & close behavior:
+ * Clean spatial-icon rows + progressive-disclosure Miuix bottom sheets (zero text walls, zero wrapping dropdowns).
+ */
+@Composable
+fun LifecyclePage() {
+    val ctx = LocalContext.current
+    val snap by CloseBehavior.snapshot.collectAsState()
+    val svcMode by ServiceControl.state.collectAsState()
+    androidx.compose.runtime.LaunchedEffect(ctx) {
+        CloseBehavior.load(ctx)
+        ServiceControl.now(ctx)
+    }
+
+    var sheet by remember { mutableStateOf<String?>(null) }
+
+    MiuixPage(title = tr(S.settings_lifecycle_and_close)) {
+        Group(tr(S.close_behavior_section_recents)) {
+            SwitchPreference(
+                checked = snap.excludeFromRecents,
+                onCheckedChange = { CloseBehavior.setExcludeFromRecents(ctx, it) },
+                title = tr(S.close_behavior_exclude_recents_title),
+                summary = tr(S.close_behavior_exclude_recents_short_summary),
+                startAction = { SettingsIconBadge(Icons.Outlined.VisibilityOff) },
+            )
+            ArrowPreference(
+                title = tr(S.close_behavior_recents_title),
+                startAction = { SettingsIconBadge(Icons.Outlined.ViewCarousel) },
+                endActions = {
+                    Value(
+                        if (snap.excludeFromRecents) tr(S.close_behavior_preview_hidden)
+                        else CloseBehavior.recentsShortLabel(snap.recents),
+                    )
+                },
+                onClick = { sheet = "recents" },
+            )
+        }
+
+        Group(tr(S.close_behavior_section_actions)) {
+            ArrowPreference(
+                title = tr(S.close_behavior_note_title),
+                startAction = { SettingsIconBadge(Icons.Outlined.NotificationsActive) },
+                endActions = { Value(CloseBehavior.notificationShortLabel(snap.notification)) },
+                onClick = { sheet = "notification" },
+            )
+            ArrowPreference(
+                title = tr(S.close_behavior_window_title),
+                startAction = { SettingsIconBadge(Icons.Outlined.PictureInPictureAlt) },
+                endActions = { Value(CloseBehavior.windowShortLabel(snap.window)) },
+                onClick = { sheet = "window" },
+            )
+        }
+
+        Group(tr(S.close_behavior_section_preview, ServiceControl.title(ctx))) {
+            BasicComponent(
+                title = tr(S.close_behavior_recents_title),
+                endActions = {
+                    Value(
+                        if (snap.excludeFromRecents) tr(S.close_behavior_preview_hidden)
+                        else CloseBehavior.verbShortLabel(CloseBehavior.resolveRecents(svcMode, snap.recents)),
+                    )
+                },
+            )
+            BasicComponent(
+                title = tr(S.close_behavior_note_title),
+                endActions = { Value(CloseBehavior.verbShortLabel(CloseBehavior.resolveNotification(svcMode, snap.notification))) },
+            )
+            BasicComponent(
+                title = tr(S.close_behavior_window_title),
+                endActions = { Value(CloseBehavior.verbShortLabel(CloseBehavior.resolveWindow(snap.window))) },
+            )
+        }
+        Note(
+            tr(S.close_behavior_wake_guarantee),
+            modifier = Modifier.padding(horizontal = Edge.text, vertical = 6.dp),
+        )
+    }
+
+    CloseChoiceSheet(
+        show = sheet == "recents",
+        title = tr(S.close_behavior_recents_title),
+        options = listOf(
+            CloseOption(
+                Icons.Outlined.AutoFixHigh,
+                tr(S.close_behavior_recents_auto),
+                tr(S.close_behavior_recents_opt_auto_sub),
+                snap.recents == CloseBehavior.RecentsClose.AUTO,
+            ) { CloseBehavior.setRecentsClose(ctx, CloseBehavior.RecentsClose.AUTO) },
+            CloseOption(
+                Icons.Outlined.PlayCircle,
+                tr(S.close_behavior_short_keep),
+                tr(S.close_behavior_recents_opt_keep_sub),
+                snap.recents == CloseBehavior.RecentsClose.KEEP_RUNNING,
+            ) { CloseBehavior.setRecentsClose(ctx, CloseBehavior.RecentsClose.KEEP_RUNNING) },
+            CloseOption(
+                Icons.Outlined.Bedtime,
+                tr(S.close_behavior_short_end_run),
+                tr(S.close_behavior_opt_end_run_sub),
+                snap.recents == CloseBehavior.RecentsClose.END_RUN,
+            ) { CloseBehavior.setRecentsClose(ctx, CloseBehavior.RecentsClose.END_RUN) },
+            CloseOption(
+                Icons.Outlined.Block,
+                tr(S.close_behavior_short_shutdown),
+                tr(S.close_behavior_opt_shutdown_sub),
+                snap.recents == CloseBehavior.RecentsClose.SHUTDOWN,
+                danger = true,
+            ) { CloseBehavior.setRecentsClose(ctx, CloseBehavior.RecentsClose.SHUTDOWN) },
+        ),
+        onDismiss = { sheet = null },
+    )
+
+    CloseChoiceSheet(
+        show = sheet == "notification",
+        title = tr(S.close_behavior_note_title),
+        options = listOf(
+            CloseOption(
+                Icons.Outlined.AutoFixHigh,
+                tr(S.close_behavior_note_auto),
+                tr(S.close_behavior_note_opt_auto_sub),
+                snap.notification == CloseBehavior.NotificationClose.AUTO,
+            ) { CloseBehavior.setNotificationClose(ctx, CloseBehavior.NotificationClose.AUTO) },
+            CloseOption(
+                Icons.Outlined.Close,
+                tr(S.close_behavior_short_end_run),
+                tr(S.close_behavior_opt_end_run_sub),
+                snap.notification == CloseBehavior.NotificationClose.END_RUN,
+            ) { CloseBehavior.setNotificationClose(ctx, CloseBehavior.NotificationClose.END_RUN) },
+            CloseOption(
+                Icons.Outlined.Bedtime,
+                tr(S.close_behavior_short_sleep),
+                tr(S.close_behavior_opt_sleep_sub),
+                snap.notification == CloseBehavior.NotificationClose.SLEEP_ON_DEMAND,
+            ) { CloseBehavior.setNotificationClose(ctx, CloseBehavior.NotificationClose.SLEEP_ON_DEMAND) },
+            CloseOption(
+                Icons.Outlined.Block,
+                tr(S.close_behavior_short_shutdown),
+                tr(S.close_behavior_opt_shutdown_sub),
+                snap.notification == CloseBehavior.NotificationClose.SHUTDOWN,
+                danger = true,
+            ) { CloseBehavior.setNotificationClose(ctx, CloseBehavior.NotificationClose.SHUTDOWN) },
+        ),
+        onDismiss = { sheet = null },
+    )
+
+    CloseChoiceSheet(
+        show = sheet == "window",
+        title = tr(S.close_behavior_window_title),
+        options = listOf(
+            CloseOption(
+                Icons.Outlined.Bedtime,
+                tr(S.close_behavior_window_opt_end_run),
+                tr(S.close_behavior_window_opt_end_run_sub),
+                snap.window == CloseBehavior.WindowClose.END_RUN,
+            ) { CloseBehavior.setWindowClose(ctx, CloseBehavior.WindowClose.END_RUN) },
+            CloseOption(
+                Icons.Outlined.VisibilityOff,
+                tr(S.close_behavior_short_hide),
+                tr(S.close_behavior_window_opt_hide_sub),
+                snap.window == CloseBehavior.WindowClose.HIDE_WINDOW,
+            ) { CloseBehavior.setWindowClose(ctx, CloseBehavior.WindowClose.HIDE_WINDOW) },
+            CloseOption(
+                Icons.Outlined.Block,
+                tr(S.close_behavior_short_shutdown),
+                tr(S.close_behavior_opt_shutdown_sub),
+                snap.window == CloseBehavior.WindowClose.SHUTDOWN,
+                danger = true,
+            ) { CloseBehavior.setWindowClose(ctx, CloseBehavior.WindowClose.SHUTDOWN) },
+        ),
+        onDismiss = { sheet = null },
+    )
 }
 
 /** Settings › Thermal protection — live readings/phase and the protection level (Off asks for confirmation). */

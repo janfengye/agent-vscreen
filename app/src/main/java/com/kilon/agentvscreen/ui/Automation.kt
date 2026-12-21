@@ -33,26 +33,29 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Checklist
 import androidx.compose.foundation.layout.height
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.Remove
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -67,6 +70,8 @@ import com.kilon.agentvscreen.core.VScreenMap
 import com.kilon.agentvscreen.host.Wake
 import com.kilon.agentvscreen.steps
 import com.kilon.agentvscreen.tr
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.time.LocalDate
@@ -309,137 +314,843 @@ private fun RoundIcon(icon: androidx.compose.ui.graphics.vector.ImageVector, lab
     }
 }
 
-/** The lessons saved on this phone, by app; each opens to its steps. 1.3.0-beta18: search, and select several to delete at once. */
+@Composable
+private fun catalogIcon(pkg: String): ImageBitmap? = produceState<ImageBitmap?>(null, pkg) {
+    value = withContext(Dispatchers.IO) {
+        com.kilon.agentvscreen.core.AppCatalog.icon(pkg)?.asImageBitmap()
+    }
+}.value
+
+private data class HabitItem(val pkg: String, val key: String, val title: String, val fullText: String)
+
+private fun visibleHabitItems(pkg: String, habits: Map<String, String>): List<HabitItem> = listOfNotNull(
+    habits["before"]?.takeIf { it.isNotBlank() }?.let { HabitItem(pkg, "before", tr(S.automation_before_every_act, it), tr(S.automation_before_every_act, it)) },
+    habits["after"]?.takeIf { it.isNotBlank() }?.let { HabitItem(pkg, "after", tr(S.automation_after_every_act, it), tr(S.automation_after_every_act, it)) },
+    habits["human"]?.takeIf { it == "true" }?.let { HabitItem(pkg, "human", tr(S.automation_human_pacing), tr(S.automation_human_pacing)) },
+)
+
+private fun segKeyOf(pkg: String, seg: VScreenMap.Segment): String = "$pkg/${seg.name}"
+
+/**
+ * Saved routines, app notes/habits, and on-device queries grouped by app into compact Miuix summary cards.
+ * Tapping an app pushes [Route.AppRoutines] so long agent notes never flatten the main list into walls of text;
+ * tapping any routine/note/query opens its full detail in a Miuix [top.yukonga.miuix.kmp.overlay.OverlayBottomSheet].
+ * Top-level selection mode preserves cross-app batch share/delete over a compact flat list of routines.
+ */
 @Composable
 internal fun LessonsList(tick: Int) {
     val ctx = LocalContext.current
-    var again by remember { mutableIntStateOf(0) }
-    var all by remember { mutableStateOf<List<Pair<String, VScreenMap.Segment>>>(emptyList()) }
-    var kept by remember { mutableStateOf<List<VScreenMap.Kept>>(emptyList()) }
-    LaunchedEffect(tick, again) { withContext(Dispatchers.IO) { kept = VScreenMap.allKept(); all = kept.flatMap { k -> k.segments.map { k.pkg to it } }.sortedByDescending { it.second.at } } }
-    var open by remember { mutableStateOf<String?>(null) }
-    var askDelete by remember { mutableStateOf<List<Pair<String, VScreenMap.Segment>>?>(null) }
-    var query by remember { mutableStateOf("") }
-    var picking by remember { mutableStateOf(false) }
-    var picked by remember { mutableStateOf(setOf<String>()) }
-    // 2.0.2-beta2: import, export and share, reachable even when nothing is kept yet (to import).
     val nav = LocalNav.current
-    top.yukonga.miuix.kmp.basic.Card(Modifier.fillMaxWidth()) {
-        top.yukonga.miuix.kmp.preference.ArrowPreference(title = tr(S.kept_share_title), summary = tr(S.kept_share_entry_summary), onClick = { nav.go(Route.KeptShare) })
-    }
-    if (kept.isEmpty()) { EmptyState(androidx.compose.material.icons.Icons.Outlined.School, tr(S.automation_no_routines_yet),
-        tr(S.automation_routines_you_recorded_and_routines)); return }
-    val labels = remember(kept) { kept.map { it.pkg }.distinct().associateWith { pkg -> runCatching { ctx.packageManager.getApplicationLabel(ctx.packageManager.getApplicationInfo(pkg, 0)).toString() }.getOrDefault(pkg) } }
-    val q = query.trim()
-    val shown = if (q.isEmpty()) all else all.filter { (p, s) -> lessonMatches(q, s.name, labels[p] ?: p, p, s.steps) }
-    fun keyOf(p: String, s: VScreenMap.Segment) = "$p/${s.name}"
-    // 1.4.0-beta8 (rainbow: the search box looked off): a slim pill with a search glyph, in the page's own surface
-    // tone (not a tinted block); selecting is an icon at its end.
-    Row(Modifier.padding(top = 2.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Row(Modifier.weight(1f).height(42.dp).clip(RoundedCornerShape(50)).background(MiuixTheme.colorScheme.surfaceContainer).padding(horizontal = 14.dp),
-            verticalAlignment = Alignment.CenterVertically) {
-            Icon(Icons.Filled.Search, null, Modifier.size(18.dp), tint = MiuixTheme.colorScheme.onSurfaceVariantSummary)
-            Box(Modifier.weight(1f).padding(start = 8.dp), contentAlignment = Alignment.CenterStart) {
-                if (query.isEmpty()) Text(tr(S.automation_search_name_app_or_steps), fontSize = 14.sp, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
-                androidx.compose.foundation.text.BasicTextField(value = query, onValueChange = { query = it.take(40) }, singleLine = true,
-                    textStyle = androidx.compose.ui.text.TextStyle(fontSize = 14.sp, color = MiuixTheme.colorScheme.onSurface),
-                    cursorBrush = androidx.compose.ui.graphics.SolidColor(MiuixTheme.colorScheme.primary), modifier = Modifier.fillMaxWidth())
+    val app = LocalApp.current
+    val scope = rememberCoroutineScope()
+    var loaded by remember { mutableStateOf(false) }
+    var kept by remember { mutableStateOf<List<VScreenMap.Kept>>(emptyList()) }
+    var query by rememberSaveable { mutableStateOf("") }
+    var picking by rememberSaveable { mutableStateOf(false) }
+    var picked by remember { mutableStateOf(setOf<String>()) }
+    var askDeleteBatch by remember { mutableStateOf<List<Pair<String, VScreenMap.Segment>>?>(null) }
+    var noteDetail by remember { mutableStateOf<Pair<String, VScreenMap.Note>?>(null) }
+    var segDetail by remember { mutableStateOf<Pair<String, VScreenMap.Segment>?>(null) }
+
+    LaunchedEffect(tick) {
+        com.kilon.agentvscreen.core.VScreenMap.revision.collect {
+            withContext(Dispatchers.IO) {
+                kept = VScreenMap.allKept()
+                loaded = true
             }
-            if (query.isNotEmpty()) Icon(Icons.Filled.Close, tr(S.automation_clear), Modifier.size(18.dp).clip(CircleShape).clickable { query = "" }, tint = MiuixTheme.colorScheme.onSurfaceVariantSummary)
-        }
-        Box(Modifier.size(42.dp).clip(CircleShape).background(if (picking) MiuixTheme.colorScheme.primary.copy(alpha = 0.16f) else MiuixTheme.colorScheme.surfaceContainer)
-            .clickable { picking = !picking; picked = emptySet() }, contentAlignment = Alignment.Center) {
-            Icon(if (picking) Icons.Filled.Close else Icons.Filled.Checklist, if (picking) tr(S.automation_cancel) else tr(S.automation_select), Modifier.size(20.dp),
-                tint = if (picking) MiuixTheme.colorScheme.primary else MiuixTheme.colorScheme.onSurfaceVariantSummary)
         }
     }
+
+    if (!loaded) return
+    if (kept.isEmpty()) {
+        EmptyState(
+            androidx.compose.material.icons.Icons.Outlined.School,
+            tr(S.automation_no_routines_yet),
+            tr(S.automation_routines_you_recorded_and_routines),
+        )
+        return
+    }
+
+    val allSegs = remember(kept) {
+        kept.flatMap { k -> k.segments.map { k.pkg to it } }.sortedByDescending { it.second.at }
+    }
+    val keptOf = remember(kept) { kept.associateBy { it.pkg } }
+    val allPkgs = remember(kept) {
+        kept.map { it.pkg }.distinct().sortedWith(
+            compareByDescending<String> { pkg ->
+                val k = keptOf[pkg]
+                maxOf(k?.segments?.maxOfOrNull { it.at } ?: 0L, k?.notes?.maxOfOrNull { it.at } ?: 0L)
+            },
+        )
+    }
+    val labels by produceState<Map<String, String>>(emptyMap(), allPkgs) {
+        value = withContext(Dispatchers.IO) {
+            allPkgs.associateWith { pkg ->
+                runCatching { ctx.packageManager.getApplicationLabel(ctx.packageManager.getApplicationInfo(pkg, 0)).toString() }.getOrDefault(pkg)
+            }
+        }
+    }
+
+    val q = query.trim()
+    RoutineSearchBar(
+        query = query,
+        onQueryChange = { query = it },
+        showPick = allSegs.isNotEmpty(),
+        picking = picking,
+        onTogglePick = { picking = !picking; picked = emptySet() },
+    )
+
     if (picking) {
-        val keys = shown.map { keyOf(it.first, it.second) }.toSet()
-        val allOn = keys.isNotEmpty() && picked.containsAll(keys)
+        val shownSegs = if (q.isEmpty()) allSegs else allSegs.filter { (p, s) -> lessonMatches(q, s.name, labels[p] ?: p, p, s.steps) }
+        val visibleKeys = shownSegs.map { segKeyOf(it.first, it.second) }.toSet()
+        val allOn = visibleKeys.isNotEmpty() && picked.containsAll(visibleKeys)
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(tr(S.automation_selected, picked.size), fontSize = 13.sp, color = MiuixTheme.colorScheme.onSurfaceVariantSummary, modifier = Modifier.weight(1f))
-            LinkButton(onClick = { picked = if (allOn) picked - keys else picked + keys }) { Text(if (allOn) tr(S.automation_select_none) else tr(S.automation_select_all)) }
-            LinkButton(enabled = picked.isNotEmpty(), onClick = { shareSegments(ctx, all.filter { keyOf(it.first, it.second) in picked }) }) {
+            LinkButton(compact = true, onClick = { picked = if (allOn) picked - visibleKeys else picked + visibleKeys }) {
+                Text(if (allOn) tr(S.automation_select_none) else tr(S.automation_select_all))
+            }
+            LinkButton(compact = true, enabled = picked.isNotEmpty(), onClick = {
+                val chosen = allSegs.filter { segKeyOf(it.first, it.second) in picked }
+                scope.launch { withContext(Dispatchers.IO) { shareSegments(ctx, chosen) } }
+            }) {
                 Text(tr(S.kept_share_share), color = if (picked.isNotEmpty()) MiuixTheme.colorScheme.primary else MiuixTheme.colorScheme.onSurfaceVariantSummary)
             }
-            LinkButton(enabled = picked.isNotEmpty(), onClick = { askDelete = all.filter { keyOf(it.first, it.second) in picked } }) {
+            LinkButton(compact = true, enabled = picked.isNotEmpty(), onClick = {
+                askDeleteBatch = allSegs.filter { segKeyOf(it.first, it.second) in picked }
+            }) {
                 Text(tr(S.automation_delete), color = if (picked.isNotEmpty()) Palette.stopped else MiuixTheme.colorScheme.onSurfaceVariantSummary)
             }
         }
-    }
-    // 1.4.0-beta11 (rainbow: one kind of experience): under each app, its segments (taught by the user or saved by an
-    // agent, said which), then what agents noted about it and its habits; all can be seen and removed here.
-    val keptOf = remember(kept) { kept.associateBy { it.pkg } }
-    fun noteHits(k: VScreenMap.Kept?) = k?.notes.orEmpty().filter { q.isEmpty() || lessonMatches(q, it.text, labels[k!!.pkg] ?: k.pkg) }
-    val pkgs = (shown.map { it.first } + kept.map { it.pkg }.filter { p -> noteHits(keptOf[p]).isNotEmpty() || (q.isEmpty() && keptOf[p]?.habits?.isNotEmpty() == true) }).distinct()
-    if (pkgs.isEmpty()) Note(tr(S.automation_no_routines_match, q))
-    pkgs.forEach { pkg ->
-        val list = shown.filter { it.first == pkg }
-        Text(labels[pkg] ?: pkg, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
-        if (!picking) KeptExtras(pkg, noteHits(keptOf[pkg]), if (q.isEmpty()) keptOf[pkg]?.habits.orEmpty() else emptyMap()) { again++ }
-        list.forEach { (p, s) ->
-            val key = keyOf(p, s)
-            // 1.3.0-beta18: try / if / repeat show as blocks, their steps indented.
-            val steps = remember(s.steps) { com.kilon.agentvscreen.cmd.Steps.outline(s.steps) }
-            val count = remember(steps) { steps.count { (_, t) -> t != "}" && !t.startsWith("} ") } }
-            val isOpen = open == key && !picking
-            val on = key in picked
-            val turn by androidx.compose.animation.core.animateFloatAsState(if (isOpen) 180f else 0f, label = "lesson")
-            Column(
-                Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(if (on) MiuixTheme.colorScheme.primary.copy(alpha = 0.14f) else MiuixTheme.colorScheme.secondaryContainer.copy(alpha = 0.6f))
-                    .clickable { if (picking) picked = if (on) picked - key else picked + key else open = if (isOpen) null else key }
-                    .padding(horizontal = 14.dp, vertical = 12.dp).animateContentSize(),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    if (picking) {
-                        top.yukonga.miuix.kmp.basic.Checkbox(state = androidx.compose.ui.state.ToggleableState(on), onClick = { picked = if (on) picked - key else picked + key })
-                        Spacer(Modifier.width(4.dp))
+        if (shownSegs.isEmpty()) {
+            Note(tr(S.automation_no_routines_match, q))
+        } else {
+            val byPkg = remember(shownSegs) { shownSegs.groupBy { it.first } }
+            byPkg.forEach { (pkg, items) ->
+                SectionLabel(labels[pkg] ?: pkg)
+                top.yukonga.miuix.kmp.basic.Card(Modifier.fillMaxWidth(), insideMargin = androidx.compose.foundation.layout.PaddingValues(0.dp)) {
+                    items.forEach { (p, seg) ->
+                        val k = segKeyOf(p, seg)
+                        val on = k in picked
+                        CompactRoutineRow(
+                            pkg = p,
+                            seg = seg,
+                            picking = true,
+                            checked = on,
+                            onClick = { picked = if (on) picked - k else picked + k },
+                        )
                     }
-                    Column(Modifier.weight(1f)) {
-                        Text(s.name, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text(steps(count) + (if (s.uses > 0) tr(S.automation_used, s.uses) else "") +
-                            " · " + java.text.SimpleDateFormat("MM-dd HH:mm", java.util.Locale.ROOT).format(java.util.Date(s.at)) + " · " + segmentSource(p, s),
-                            fontSize = 12.sp, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
-                    }
-                    if (!picking) Icon(Icons.Filled.KeyboardArrowDown, null, tint = MiuixTheme.colorScheme.onSurfaceVariantSummary, modifier = Modifier.rotate(turn))
                 }
-                if (isOpen) {
-                    var no = 0
-                    steps.forEach { (depth, st) ->
-                        val closing = st == "}" || st.startsWith("} ")
-                        Row(Modifier.padding(start = (depth * 18).dp), verticalAlignment = Alignment.Top) {
-                            if (!closing) {
-                                no++
-                                Box(Modifier.size(22.dp).clip(CircleShape).background(MiuixTheme.colorScheme.primary.copy(alpha = if (depth == 0) 1f else 0.55f)), contentAlignment = Alignment.Center) {
-                                    Text("$no", fontSize = 11.sp, color = Color.White, fontWeight = FontWeight.Bold)
-                                }
-                                Spacer(Modifier.width(10.dp))
-                            } else Spacer(Modifier.width(32.dp))
-                            Text(st, fontSize = 13.sp, lineHeight = 19.sp, modifier = Modifier.weight(1f), color = if (closing) MiuixTheme.colorScheme.onSurfaceVariantSummary else Color.Unspecified)
+            }
+        }
+    } else if (q.isEmpty()) {
+        // Browsing mode: compact per-app directory card (tap app -> Route.AppRoutines).
+        if (allPkgs.isNotEmpty()) {
+            top.yukonga.miuix.kmp.basic.Card(Modifier.fillMaxWidth(), insideMargin = androidx.compose.foundation.layout.PaddingValues(0.dp)) {
+                FoldedRows(allPkgs, keep = 8) { pkg ->
+                    androidx.compose.runtime.key(pkg) {
+                        val k = keptOf[pkg]
+                        val label = labels[pkg] ?: pkg
+                        val icon = catalogIcon(pkg)
+                        val summary = appKeptSummary(
+                            routines = k?.segments?.size ?: 0,
+                            notes = k?.notes?.size ?: 0,
+                            habits = visibleHabitItems(pkg, k?.habits.orEmpty()).size,
+                            icons = k?.icons?.size ?: 0,
+                        )
+                        Row(
+                            Modifier.fillMaxWidth().clickable { nav.go(Route.AppRoutines(pkg)) }
+                                .padding(horizontal = 16.dp, vertical = 13.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            AppBadge(icon, 36.dp)
+                            Spacer(Modifier.width(12.dp))
+                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Text(label, fontSize = 15.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text(summary, fontSize = 12.5.sp, color = MiuixTheme.colorScheme.onSurfaceVariantSummary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
+                            Spacer(Modifier.width(8.dp))
+                            Icon(
+                                Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                                null,
+                                tint = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                                modifier = Modifier.size(20.dp),
+                            )
                         }
                     }
-                    Row {
-                        Text(tr(S.automation_agents_run_it_with_act, s.name), fontSize = 12.sp, color = MiuixTheme.colorScheme.onSurfaceVariantSummary, modifier = Modifier.weight(1f).align(Alignment.CenterVertically))
-                        LinkButton(onClick = { askDelete = listOf(p to s) }) { Text(tr(S.automation_delete), color = Palette.stopped) }
+                }
+            }
+        }
+    } else {
+        // Search mode: compact single-card hits across routines and notes; tapping opens a bottom sheet.
+        val hitSegs = kept.flatMap { k ->
+            k.segments.filter { s -> lessonMatches(q, s.name, labels[k.pkg] ?: k.pkg, k.pkg, s.steps) }.map { k.pkg to it }
+        }.sortedByDescending { it.second.at }
+        val hitNotes = kept.flatMap { k ->
+            k.notes.filter { n -> lessonMatches(q, n.text, labels[k.pkg] ?: k.pkg, k.pkg) }.map { k.pkg to it }
+        }.sortedByDescending { it.second.at }
+
+        if (hitSegs.isEmpty() && hitNotes.isEmpty()) {
+            Note(tr(S.automation_no_routines_match, q))
+        } else {
+            if (hitSegs.isNotEmpty()) {
+                SectionLabel(tr(S.automation_app_routines))
+                top.yukonga.miuix.kmp.basic.Card(Modifier.fillMaxWidth(), insideMargin = androidx.compose.foundation.layout.PaddingValues(0.dp)) {
+                    FoldedRows(hitSegs, keep = 8) { (pkg, seg) ->
+                        CompactRoutineRow(pkg, seg, showApp = labels[pkg] ?: pkg) { segDetail = pkg to seg }
+                    }
+                }
+            }
+            if (hitNotes.isNotEmpty()) {
+                SectionLabel(tr(S.automation_app_notes))
+                top.yukonga.miuix.kmp.basic.Card(Modifier.fillMaxWidth(), insideMargin = androidx.compose.foundation.layout.PaddingValues(0.dp)) {
+                    FoldedRows(hitNotes, keep = 8) { (pkg, note) ->
+                        CompactNoteRow(note, showApp = labels[pkg] ?: pkg) { noteDetail = pkg to note }
                     }
                 }
             }
         }
     }
-    askDelete?.let { list ->
+
+    RoutineDetailSheet(segDetail, onDismiss = { segDetail = null }, onChanged = { app.bump() })
+    NoteDetailSheet(noteDetail, onDismiss = { noteDetail = null }, onChanged = { app.bump() })
+
+    askDeleteBatch?.let { list ->
         val one = list.singleOrNull()?.second
         GlassDialog(
-            onDismissRequest = { askDelete = null },
+            onDismissRequest = { askDeleteBatch = null },
             title = { Text(if (one != null) tr(S.automation_delete_routine, one.name) else tr(S.automation_delete_these_routines, list.size)) },
-            text = { Text(if (one != null) tr(S.automation_agents_can_no_longer_replay, one.name)
-                else list.joinToString(tr(S.automation_list_sep)) { it.second.name }.take(200) + tr(S.automation_agents_can_no_longer_replay_2)) },
-            confirmButton = { LinkButton(onClick = {
-                list.forEach { (p, s) -> VScreenMap.deleteSegment(p, s.name) }
-                picked = picked - list.map { keyOf(it.first, it.second) }.toSet(); if (picked.isEmpty()) picking = false
-                askDelete = null; again++
-            }) { Text(tr(S.automation_delete), color = Palette.stopped) } },
-            dismissButton = { LinkButton(onClick = { askDelete = null }) { Text(tr(S.app_picker_cancel)) } },
+            text = {
+                Text(
+                    if (one != null) tr(S.automation_agents_can_no_longer_replay, one.name)
+                    else list.joinToString(tr(S.automation_list_sep)) { it.second.name }.take(200) + tr(S.automation_agents_can_no_longer_replay_2),
+                )
+            },
+            confirmButton = {
+                LinkButton(onClick = {
+                    val del = list.map { it.first to it.second.name }
+                    val keysToRemove = list.map { segKeyOf(it.first, it.second) }.toSet()
+                    askDeleteBatch = null
+                    scope.launch {
+                        withContext(Dispatchers.IO) { VScreenMap.deleteSegments(del) }
+                        picked = picked - keysToRemove
+                        if (picked.isEmpty()) picking = false
+                        app.bump()
+                    }
+                }) { Text(tr(S.automation_delete), color = Palette.stopped) }
+            },
+            dismissButton = { LinkButton(onClick = { askDeleteBatch = null }) { Text(tr(S.app_picker_cancel)) } },
+        )
+    }
+}
+
+/**
+ * Second-level page for one app's saved queries, routines, habits and notes.
+ * Long text (notes, routine steps, query revisions, app habits) never expands inline into walls of text; every item
+ * stays a scannable compact row and opens its full view + actions in a Miuix bottom sheet.
+ */
+@Composable
+fun AppRoutinesPage(pkg: String) {
+    val ctx = LocalContext.current
+    val app = LocalApp.current
+    val scope = rememberCoroutineScope()
+    var loaded by remember(pkg) { mutableStateOf(false) }
+    var kept by remember(pkg) { mutableStateOf<VScreenMap.Kept?>(null) }
+    var query by rememberSaveable(pkg) { mutableStateOf("") }
+    var picking by rememberSaveable(pkg) { mutableStateOf(false) }
+    var picked by remember(pkg) { mutableStateOf(setOf<String>()) }
+    var askDeleteBatch by remember { mutableStateOf<List<Pair<String, VScreenMap.Segment>>?>(null) }
+    var segDetail by remember { mutableStateOf<Pair<String, VScreenMap.Segment>?>(null) }
+    var noteDetail by remember { mutableStateOf<Pair<String, VScreenMap.Note>?>(null) }
+    var habitDetail by remember { mutableStateOf<HabitItem?>(null) }
+    var deleteIconTarget by remember { mutableStateOf<VScreenMap.IconMark?>(null) }
+
+    val appLabel by produceState(pkg, pkg) {
+        value = withContext(Dispatchers.IO) {
+            runCatching { ctx.packageManager.getApplicationLabel(ctx.packageManager.getApplicationInfo(pkg, 0)).toString() }.getOrDefault(pkg)
+        }
+    }
+
+    LaunchedEffect(pkg, app.tick) {
+        com.kilon.agentvscreen.core.VScreenMap.revision.collect {
+            withContext(Dispatchers.IO) {
+                kept = VScreenMap.keptOf(pkg)
+                loaded = true
+            }
+        }
+    }
+
+    val segments = kept?.segments.orEmpty()
+    val notes = kept?.notes.orEmpty()
+    val icons = kept?.icons.orEmpty()
+    val habitItems = visibleHabitItems(pkg, kept?.habits.orEmpty())
+    val summary = if (loaded) appKeptSummary(segments.size, notes.size, habitItems.size, icons.size) else ""
+
+    val q = query.trim()
+    val shownSegs = if (q.isEmpty()) segments else segments.filter { s -> lessonMatches(q, s.name, appLabel, pkg, s.steps) }
+    val shownNotes = if (q.isEmpty()) notes else notes.filter { n -> lessonMatches(q, n.text, appLabel, pkg) }
+    val shownIcons = if (q.isEmpty()) icons else icons.filter { ic -> lessonMatches(q, ic.name, ic.note, appLabel, pkg) }
+    val shownHabits = if (q.isEmpty()) habitItems else habitItems.filter { h -> lessonMatches(q, h.fullText, appLabel, pkg) }
+
+    MiuixPage(title = appLabel, subtitle = summary, marqueeTitle = true) {
+        Column(Modifier.padding(horizontal = 12.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            if (!loaded) return@Column
+            if (segments.isEmpty() && notes.isEmpty() && icons.isEmpty() && habitItems.isEmpty()) {
+                EmptyState(
+                    androidx.compose.material.icons.Icons.Outlined.School,
+                    tr(S.automation_no_routines_yet),
+                    tr(S.automation_no_routines_for_app),
+                )
+                return@Column
+            }
+
+            RoutineSearchBar(
+                query = query,
+                onQueryChange = { query = it },
+                showPick = segments.isNotEmpty(),
+                picking = picking,
+                onTogglePick = { picking = !picking; picked = emptySet() },
+            )
+
+            if (picking) {
+                val keys = shownSegs.map { it.name }.toSet()
+                val allOn = keys.isNotEmpty() && picked.containsAll(keys)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(tr(S.automation_selected, picked.size), fontSize = 13.sp, color = MiuixTheme.colorScheme.onSurfaceVariantSummary, modifier = Modifier.weight(1f))
+                    LinkButton(compact = true, onClick = { picked = if (allOn) picked - keys else picked + keys }) {
+                        Text(if (allOn) tr(S.automation_select_none) else tr(S.automation_select_all))
+                    }
+                    LinkButton(compact = true, enabled = picked.isNotEmpty(), onClick = {
+                        val chosen = segments.filter { it.name in picked }.map { pkg to it }
+                        scope.launch { withContext(Dispatchers.IO) { shareSegments(ctx, chosen) } }
+                    }) {
+                        Text(tr(S.kept_share_share), color = if (picked.isNotEmpty()) MiuixTheme.colorScheme.primary else MiuixTheme.colorScheme.onSurfaceVariantSummary)
+                    }
+                    LinkButton(compact = true, enabled = picked.isNotEmpty(), onClick = {
+                        askDeleteBatch = segments.filter { it.name in picked }.map { pkg to it }
+                    }) {
+                        Text(tr(S.automation_delete), color = if (picked.isNotEmpty()) Palette.stopped else MiuixTheme.colorScheme.onSurfaceVariantSummary)
+                    }
+                }
+            }
+
+            val noVisible = if (picking) shownSegs.isEmpty()
+            else shownSegs.isEmpty() && shownNotes.isEmpty() && shownIcons.isEmpty() && shownHabits.isEmpty()
+            if (noVisible) {
+                Note(tr(S.automation_no_routines_match, q))
+            }
+
+            if (shownSegs.isNotEmpty()) {
+                SectionLabel(tr(S.automation_app_routines))
+                top.yukonga.miuix.kmp.basic.Card(Modifier.fillMaxWidth(), insideMargin = androidx.compose.foundation.layout.PaddingValues(0.dp)) {
+                    shownSegs.forEach { seg ->
+                        val on = seg.name in picked
+                        CompactRoutineRow(
+                            pkg = pkg,
+                            seg = seg,
+                            picking = picking,
+                            checked = on,
+                            onClick = {
+                                if (picking) picked = if (on) picked - seg.name else picked + seg.name
+                                else segDetail = pkg to seg
+                            },
+                        )
+                    }
+                }
+            }
+
+            if (!picking && shownNotes.isNotEmpty()) {
+                SectionLabel(tr(S.automation_app_notes))
+                top.yukonga.miuix.kmp.basic.Card(Modifier.fillMaxWidth(), insideMargin = androidx.compose.foundation.layout.PaddingValues(0.dp)) {
+                    FoldedRows(shownNotes, keep = 5) { n ->
+                        CompactNoteRow(n) { noteDetail = pkg to n }
+                    }
+                }
+            }
+
+            if (!picking && shownIcons.isNotEmpty()) {
+                SectionLabel(tr(S.automation_app_icons))
+                top.yukonga.miuix.kmp.basic.Card(Modifier.fillMaxWidth(), insideMargin = androidx.compose.foundation.layout.PaddingValues(0.dp)) {
+                    shownIcons.forEach { ic ->
+                        val thumb by produceState<ImageBitmap?>(null, pkg, ic.name, ic.at) {
+                            value = withContext(Dispatchers.IO) { VScreenMap.iconBitmap(pkg, ic.name)?.asImageBitmap() }
+                        }
+                        Row(
+                            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Box(
+                                Modifier.size(36.dp).clip(RoundedCornerShape(10.dp)).background(MiuixTheme.colorScheme.secondaryContainer),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                val bmp = thumb
+                                if (bmp != null) androidx.compose.foundation.Image(bmp, ic.name, Modifier.size(32.dp).clip(RoundedCornerShape(8.dp)))
+                            }
+                            Spacer(Modifier.width(12.dp))
+                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Text("icon:${ic.name}", fontSize = 14.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                if (ic.note.isNotBlank()) {
+                                    Text(ic.note, fontSize = 12.sp, color = MiuixTheme.colorScheme.onSurfaceVariantSummary, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                }
+                            }
+                            LinkButton(compact = true, onClick = { deleteIconTarget = ic }) {
+                                Text(tr(S.automation_delete), fontSize = 12.5.sp, color = Palette.stopped)
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (!picking && shownHabits.isNotEmpty()) {
+                SectionLabel(tr(S.automation_app_habits))
+                top.yukonga.miuix.kmp.basic.Card(Modifier.fillMaxWidth(), insideMargin = androidx.compose.foundation.layout.PaddingValues(0.dp)) {
+                    shownHabits.forEach { h ->
+                        Row(
+                            Modifier.fillMaxWidth().clickable { habitDetail = h }.padding(horizontal = 16.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Text(h.title, fontSize = 14.5.sp, lineHeight = 20.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                Text(tr(S.automation_a_habit_of_this_app), fontSize = 12.sp, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
+                            }
+                            Spacer(Modifier.width(8.dp))
+                            Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = MiuixTheme.colorScheme.onSurfaceVariantSummary, modifier = Modifier.size(18.dp))
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    RoutineDetailSheet(segDetail, onDismiss = { segDetail = null }, onChanged = { app.bump() })
+    NoteDetailSheet(noteDetail, onDismiss = { noteDetail = null }, onChanged = { app.bump() })
+    HabitDetailSheet(habitDetail, onDismiss = { habitDetail = null }, onChanged = { app.bump() })
+
+    deleteIconTarget?.let { ic ->
+        GlassDialog(
+            onDismissRequest = { deleteIconTarget = null },
+            title = { DialogTitle(tr(S.automation_delete_icon, ic.name)) },
+            text = { Text(ic.note.ifBlank { "icon:${ic.name}" }, fontSize = 13.5.sp) },
+            confirmButton = {
+                LinkButton(onClick = {
+                    deleteIconTarget = null
+                    scope.launch {
+                        withContext(Dispatchers.IO) { VScreenMap.deleteIcon(pkg, ic.name) }
+                        app.bump()
+                    }
+                }) { Text(tr(S.automation_delete), color = Palette.stopped) }
+            },
+            dismissButton = { LinkButton(onClick = { deleteIconTarget = null }) { Text(tr(S.app_picker_cancel)) } },
+        )
+    }
+
+    askDeleteBatch?.let { list ->
+        val one = list.singleOrNull()?.second
+        GlassDialog(
+            onDismissRequest = { askDeleteBatch = null },
+            title = { Text(if (one != null) tr(S.automation_delete_routine, one.name) else tr(S.automation_delete_these_routines, list.size)) },
+            text = {
+                Text(
+                    if (one != null) tr(S.automation_agents_can_no_longer_replay, one.name)
+                    else list.joinToString(tr(S.automation_list_sep)) { it.second.name }.take(200) + tr(S.automation_agents_can_no_longer_replay_2),
+                )
+            },
+            confirmButton = {
+                LinkButton(onClick = {
+                    val del = list.map { it.first to it.second.name }
+                    val namesToRemove = list.map { it.second.name }.toSet()
+                    askDeleteBatch = null
+                    scope.launch {
+                        withContext(Dispatchers.IO) { VScreenMap.deleteSegments(del) }
+                        picked = picked - namesToRemove
+                        if (picked.isEmpty()) picking = false
+                        app.bump()
+                    }
+                }) { Text(tr(S.automation_delete), color = Palette.stopped) }
+            },
+            dismissButton = { LinkButton(onClick = { askDeleteBatch = null }) { Text(tr(S.app_picker_cancel)) } },
+        )
+    }
+}
+
+private fun appKeptSummary(routines: Int, notes: Int, habits: Int, icons: Int = 0): String = listOfNotNull(
+    routines.takeIf { it > 0 }?.let { tr(S.automation_count_routines, it) },
+    icons.takeIf { it > 0 }?.let { tr(S.automation_count_icons, it) },
+    notes.takeIf { it > 0 }?.let { tr(S.automation_count_notes, it) },
+    habits.takeIf { it > 0 }?.let { tr(S.automation_count_habits, it) },
+).joinToString(" · ")
+
+@Composable
+private fun SectionLabel(text: String) {
+    Text(
+        text,
+        fontSize = 12.sp,
+        fontWeight = FontWeight.SemiBold,
+        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+        modifier = Modifier.padding(start = 6.dp, top = 4.dp),
+    )
+}
+
+@Composable
+private fun RoutineSearchBar(
+    query: String,
+    onQueryChange: (String) -> Unit,
+    showPick: Boolean = false,
+    picking: Boolean = false,
+    onTogglePick: () -> Unit = {},
+) {
+    Row(Modifier.padding(top = 2.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(
+            Modifier.weight(1f).height(42.dp).clip(RoundedCornerShape(50))
+                .background(MiuixTheme.colorScheme.surfaceContainer).padding(horizontal = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(Icons.Filled.Search, null, Modifier.size(18.dp), tint = MiuixTheme.colorScheme.onSurfaceVariantSummary)
+            Box(Modifier.weight(1f).padding(start = 8.dp), contentAlignment = Alignment.CenterStart) {
+                if (query.isEmpty()) Text(tr(S.automation_search_name_app_or_steps), fontSize = 14.sp, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
+                androidx.compose.foundation.text.BasicTextField(
+                    value = query,
+                    onValueChange = { onQueryChange(it.take(40)) },
+                    singleLine = true,
+                    textStyle = androidx.compose.ui.text.TextStyle(fontSize = 14.sp, color = MiuixTheme.colorScheme.onSurface),
+                    cursorBrush = androidx.compose.ui.graphics.SolidColor(MiuixTheme.colorScheme.primary),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+            if (query.isNotEmpty()) Icon(
+                Icons.Filled.Close,
+                tr(S.automation_clear),
+                Modifier.size(18.dp).clip(CircleShape).clickable { onQueryChange("") },
+                tint = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+            )
+        }
+        if (showPick) {
+            Box(
+                Modifier.size(42.dp).clip(CircleShape)
+                    .background(if (picking) MiuixTheme.colorScheme.primary.copy(alpha = 0.16f) else MiuixTheme.colorScheme.surfaceContainer)
+                    .clickable(onClick = onTogglePick),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    if (picking) Icons.Filled.Close else Icons.Filled.Checklist,
+                    if (picking) tr(S.automation_cancel) else tr(S.automation_select),
+                    Modifier.size(20.dp),
+                    tint = if (picking) MiuixTheme.colorScheme.primary else MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                )
+            }
+        }
+    }
+}
+
+internal fun noteHeadline(text: String): Pair<String, String?> {
+    val clean = text.trim()
+    val nl = clean.indexOf('\n')
+    if (nl in 1..48) {
+        return clean.substring(0, nl).trim() to clean.substring(nl + 1).trim().takeIf { it.isNotEmpty() }
+    }
+    val colon = clean.indexOfAny(charArrayOf('：', ':'))
+    if (colon in 1..28) {
+        val head = clean.substring(0, colon).trim()
+        val body = clean.substring(colon + 1).trim()
+        if (head.isNotEmpty() && body.isNotEmpty()) return head to body
+    }
+    return clean to null
+}
+
+private fun noteMeta(n: VScreenMap.Note): String =
+    (n.by?.let { tr(S.automation_noted_by, com.kilon.agentvscreen.api.Agents.name(it)) } ?: tr(S.automation_noted_by_an_agent)) +
+        " · " + java.text.SimpleDateFormat("MM-dd HH:mm", java.util.Locale.ROOT).format(java.util.Date(n.at))
+
+@Composable
+private fun CompactNoteRow(note: VScreenMap.Note, showApp: String? = null, onClick: () -> Unit) {
+    val (title, preview) = remember(note.text) { noteHeadline(note.text) }
+    val meta = remember(note.id, note.at, note.by, showApp) {
+        listOfNotNull(showApp, noteMeta(note)).joinToString(" · ")
+    }
+    Row(
+        Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            Text(
+                title,
+                fontSize = 15.sp,
+                fontWeight = FontWeight.Medium,
+                maxLines = if (preview == null) 2 else 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (preview != null) {
+                Text(
+                    preview,
+                    fontSize = 13.sp,
+                    lineHeight = 18.sp,
+                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            Text(meta, fontSize = 11.5.sp, color = MiuixTheme.colorScheme.onSurfaceVariantSummary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        Spacer(Modifier.width(8.dp))
+        Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = MiuixTheme.colorScheme.onSurfaceVariantSummary, modifier = Modifier.size(18.dp))
+    }
+}
+
+@Composable
+private fun CompactRoutineRow(
+    pkg: String,
+    seg: VScreenMap.Segment,
+    showApp: String? = null,
+    picking: Boolean = false,
+    checked: Boolean = false,
+    onClick: () -> Unit,
+) {
+    val stepsList = remember(seg.steps) { com.kilon.agentvscreen.cmd.Steps.outline(seg.steps) }
+    val count = remember(stepsList) { stepsList.count { (_, t) -> t != "}" && !t.startsWith("} ") } }
+    val meta = remember(pkg, seg.name, seg.at, seg.uses, count, showApp) {
+        listOfNotNull(
+            showApp,
+            steps(count) + (if (seg.uses > 0) tr(S.automation_used, seg.uses) else ""),
+            java.text.SimpleDateFormat("MM-dd HH:mm", java.util.Locale.ROOT).format(java.util.Date(seg.at)),
+            segmentSource(pkg, seg),
+        ).joinToString(" · ")
+    }
+    Row(
+        Modifier.fillMaxWidth()
+            .background(if (picking && checked) MiuixTheme.colorScheme.primary.copy(alpha = 0.12f) else Color.Transparent)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (picking) {
+            top.yukonga.miuix.kmp.basic.Checkbox(
+                state = androidx.compose.ui.state.ToggleableState(checked),
+                onClick = onClick,
+            )
+            Spacer(Modifier.width(6.dp))
+        }
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(seg.name, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(meta, fontSize = 12.sp, color = MiuixTheme.colorScheme.onSurfaceVariantSummary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        if (!picking) {
+            Spacer(Modifier.width(8.dp))
+            Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = MiuixTheme.colorScheme.onSurfaceVariantSummary, modifier = Modifier.size(18.dp))
+        }
+    }
+}
+
+@Composable
+private fun HabitDetailSheet(
+    target: HabitItem?,
+    onDismiss: () -> Unit,
+    onChanged: () -> Unit,
+) {
+    val host = LocalHost.current
+    val scope = rememberCoroutineScope()
+    var askDelete by remember(target) { mutableStateOf(false) }
+    top.yukonga.miuix.kmp.overlay.OverlayBottomSheet(
+        show = target != null,
+        title = tr(S.automation_app_habits),
+        onDismissRequest = onDismiss,
+    ) {
+        val h = target ?: return@OverlayBottomSheet
+        Column(Modifier.fillMaxWidth().padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text(tr(S.automation_a_habit_of_this_app), fontSize = 12.5.sp, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
+            Column(
+                Modifier.fillMaxWidth().weight(1f, fill = false).heightIn(max = 360.dp)
+                    .clip(RoundedCornerShape(16.dp)).background(MiuixTheme.colorScheme.surfaceContainerHigh)
+                    .verticalScroll(rememberScrollState()).padding(14.dp),
+            ) {
+                androidx.compose.foundation.text.selection.SelectionContainer {
+                    Text(h.fullText, fontSize = 14.sp, lineHeight = 21.sp)
+                }
+            }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                SoftButton(compact = true, onClick = { host.copy(tr(S.automation_app_habits), h.fullText) }) {
+                    Text(tr(S.connect_copy), fontSize = 13.sp)
+                }
+                Spacer(Modifier.weight(1f))
+                LinkButton(compact = true, onClick = { askDelete = true }) {
+                    Text(tr(S.automation_delete), fontSize = 13.sp, color = Palette.stopped)
+                }
+            }
+        }
+    }
+    if (askDelete && target != null) {
+        val h = target
+        GlassDialog(
+            onDismissRequest = { askDelete = false },
+            title = { DialogTitle(tr(S.automation_delete_habit)) },
+            text = { Text(h.fullText.take(160), fontSize = 13.5.sp, lineHeight = 19.sp) },
+            confirmButton = {
+                LinkButton(onClick = {
+                    askDelete = false
+                    scope.launch {
+                        withContext(Dispatchers.IO) { VScreenMap.setProfile(h.pkg, mapOf(h.key to "")) }
+                        onDismiss()
+                        onChanged()
+                    }
+                }) { Text(tr(S.automation_delete), color = Palette.stopped) }
+            },
+            dismissButton = { LinkButton(onClick = { askDelete = false }) { Text(tr(S.app_picker_cancel)) } },
+        )
+    }
+}
+
+@Composable
+private fun NoteDetailSheet(
+    target: Pair<String, VScreenMap.Note>?,
+    onDismiss: () -> Unit,
+    onChanged: () -> Unit,
+) {
+    val host = LocalHost.current
+    val scope = rememberCoroutineScope()
+    var askDelete by remember(target) { mutableStateOf(false) }
+    val head = target?.let { noteHeadline(it.second.text).first } ?: ""
+    top.yukonga.miuix.kmp.overlay.OverlayBottomSheet(
+        show = target != null,
+        title = head.take(24).ifEmpty { tr(S.automation_app_notes) },
+        onDismissRequest = onDismiss,
+    ) {
+        val pair = target ?: return@OverlayBottomSheet
+        val (pkg, note) = pair
+        Column(Modifier.fillMaxWidth().padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text(
+                noteMeta(note) + (note.appVersion?.let { " · v$it" } ?: ""),
+                fontSize = 12.5.sp,
+                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+            )
+            Column(
+                Modifier.fillMaxWidth().weight(1f, fill = false).heightIn(max = 420.dp)
+                    .clip(RoundedCornerShape(16.dp)).background(MiuixTheme.colorScheme.surfaceContainerHigh)
+                    .verticalScroll(rememberScrollState()).padding(14.dp),
+            ) {
+                androidx.compose.foundation.text.selection.SelectionContainer {
+                    Text(note.text, fontSize = 14.sp, lineHeight = 21.sp)
+                }
+            }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                SoftButton(compact = true, onClick = { host.copy(tr(S.automation_app_notes), note.text) }) {
+                    Text(tr(S.connect_copy), fontSize = 13.sp)
+                }
+                Spacer(Modifier.weight(1f))
+                LinkButton(compact = true, onClick = { askDelete = true }) {
+                    Text(tr(S.automation_delete), fontSize = 13.sp, color = Palette.stopped)
+                }
+            }
+        }
+    }
+    if (askDelete && target != null) {
+        val (pkg, note) = target
+        GlassDialog(
+            onDismissRequest = { askDelete = false },
+            title = { DialogTitle(tr(S.automation_delete_note)) },
+            text = { Text(note.text.take(120), fontSize = 13.5.sp, lineHeight = 19.sp) },
+            confirmButton = {
+                LinkButton(onClick = {
+                    askDelete = false
+                    scope.launch {
+                        withContext(Dispatchers.IO) { VScreenMap.deleteNote(pkg, note.id) }
+                        onDismiss()
+                        onChanged()
+                    }
+                }) { Text(tr(S.automation_delete), color = Palette.stopped) }
+            },
+            dismissButton = { LinkButton(onClick = { askDelete = false }) { Text(tr(S.app_picker_cancel)) } },
+        )
+    }
+}
+
+@Composable
+private fun RoutineDetailSheet(
+    target: Pair<String, VScreenMap.Segment>?,
+    onDismiss: () -> Unit,
+    onChanged: () -> Unit,
+) {
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var askDelete by remember(target) { mutableStateOf(false) }
+    top.yukonga.miuix.kmp.overlay.OverlayBottomSheet(
+        show = target != null,
+        title = target?.second?.name ?: "",
+        onDismissRequest = onDismiss,
+    ) {
+        val pair = target ?: return@OverlayBottomSheet
+        val (pkg, seg) = pair
+        val stepsList = remember(seg.steps) { com.kilon.agentvscreen.cmd.Steps.outline(seg.steps) }
+        val count = remember(stepsList) { stepsList.count { (_, t) -> t != "}" && !t.startsWith("} ") } }
+        Column(Modifier.fillMaxWidth().padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text(
+                steps(count) + (if (seg.uses > 0) tr(S.automation_used, seg.uses) else "") +
+                    " · " + java.text.SimpleDateFormat("MM-dd HH:mm", java.util.Locale.ROOT).format(java.util.Date(seg.at)) +
+                    " · " + segmentSource(pkg, seg),
+                fontSize = 12.5.sp,
+                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+            )
+            Column(
+                Modifier.fillMaxWidth().weight(1f, fill = false).heightIn(max = 380.dp)
+                    .clip(RoundedCornerShape(16.dp)).background(MiuixTheme.colorScheme.surfaceContainerHigh)
+                    .verticalScroll(rememberScrollState()).padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                var no = 0
+                stepsList.forEach { (depth, st) ->
+                    val closing = st == "}" || st.startsWith("} ")
+                    Row(Modifier.padding(start = (depth * 18).dp), verticalAlignment = Alignment.Top) {
+                        if (!closing) {
+                            no++
+                            Box(
+                                Modifier.size(22.dp).clip(CircleShape)
+                                    .background(MiuixTheme.colorScheme.primary.copy(alpha = if (depth == 0) 1f else 0.55f)),
+                                contentAlignment = Alignment.Center,
+                            ) { Text("$no", fontSize = 11.sp, color = Color.White, fontWeight = FontWeight.Bold) }
+                            Spacer(Modifier.width(10.dp))
+                        } else Spacer(Modifier.width(32.dp))
+                        Text(
+                            st,
+                            fontSize = 13.sp,
+                            lineHeight = 19.sp,
+                            modifier = Modifier.weight(1f),
+                            color = if (closing) MiuixTheme.colorScheme.onSurfaceVariantSummary else Color.Unspecified,
+                        )
+                    }
+                }
+            }
+            Text(
+                tr(S.automation_agents_run_it_with_act, seg.name),
+                fontSize = 12.sp,
+                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+            )
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                SoftButton(compact = true, onClick = {
+                    scope.launch { withContext(Dispatchers.IO) { shareSegments(ctx, listOf(pkg to seg)) } }
+                }) {
+                    Text(tr(S.kept_share_share), fontSize = 13.sp)
+                }
+                Spacer(Modifier.weight(1f))
+                LinkButton(compact = true, onClick = { askDelete = true }) {
+                    Text(tr(S.automation_delete), fontSize = 13.sp, color = Palette.stopped)
+                }
+            }
+        }
+    }
+    if (askDelete && target != null) {
+        val (pkg, seg) = target
+        GlassDialog(
+            onDismissRequest = { askDelete = false },
+            title = { DialogTitle(tr(S.automation_delete_routine, seg.name)) },
+            text = { Text(tr(S.automation_agents_can_no_longer_replay, seg.name)) },
+            confirmButton = {
+                LinkButton(onClick = {
+                    askDelete = false
+                    scope.launch {
+                        withContext(Dispatchers.IO) { VScreenMap.deleteSegment(pkg, seg.name) }
+                        onDismiss()
+                        onChanged()
+                    }
+                }) { Text(tr(S.automation_delete), color = Palette.stopped) }
+            },
+            dismissButton = { LinkButton(onClick = { askDelete = false }) { Text(tr(S.app_picker_cancel)) } },
         )
     }
 }
@@ -450,30 +1161,6 @@ internal fun segmentSource(pkg: String, s: VScreenMap.Segment): String {
     val who = s.by?.let { com.kilon.agentvscreen.api.Agents.name(it) }
     return if (VScreenMap.isTaught(pkg, s)) tr(S.automation_taught_by_you) + (who?.let { tr(S.automation_for, it) } ?: "")
     else (who?.let { tr(S.automation_saved_by, it) } ?: tr(S.automation_saved_by_an_agent))
-}
-
-/** An app's notes (what agents learned about it) and habits (steps before / after every act, human pacing). */
-@Composable
-private fun KeptExtras(pkg: String, notes: List<VScreenMap.Note>, habits: Map<String, String>, changed: () -> Unit) {
-    if (notes.isEmpty() && habits.isEmpty()) return
-    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(MiuixTheme.colorScheme.surfaceContainer).padding(horizontal = 14.dp, vertical = 8.dp)) {
-        fun line(title: String, sub: String, remove: () -> Unit) = @Composable {
-            Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text(title, fontSize = 14.sp, lineHeight = 20.sp)
-                    Text(sub, fontSize = 12.sp, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
-                }
-                LinkButton(onClick = remove) { Text(tr(S.automation_delete), color = Palette.stopped) }
-            }
-        }
-        habits["before"]?.let { line(tr(S.automation_before_every_act, it), tr(S.automation_a_habit_of_this_app)) { VScreenMap.setProfile(pkg, mapOf("before" to "")); changed() }() }
-        habits["after"]?.let { line(tr(S.automation_after_every_act, it), tr(S.automation_a_habit_of_this_app)) { VScreenMap.setProfile(pkg, mapOf("after" to "")); changed() }() }
-        habits["human"]?.takeIf { it == "true" }?.let { line(tr(S.automation_human_pacing), tr(S.automation_a_habit_of_this_app)) { VScreenMap.setProfile(pkg, mapOf("human" to "")); changed() }() }
-        notes.forEach { n ->
-            line(n.text, (n.by?.let { tr(S.automation_noted_by, com.kilon.agentvscreen.api.Agents.name(it)) } ?: tr(S.automation_noted_by_an_agent)) +
-                " · " + java.text.SimpleDateFormat("MM-dd HH:mm", java.util.Locale.ROOT).format(java.util.Date(n.at))) { VScreenMap.deleteNote(pkg, n.id); changed() }()
-        }
-    }
 }
 
 /** A lesson matches when every word of [q] is in its name, app, package or steps (case ignored). */

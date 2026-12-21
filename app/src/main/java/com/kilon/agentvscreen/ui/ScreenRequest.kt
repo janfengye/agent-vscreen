@@ -2,6 +2,9 @@ package com.kilon.agentvscreen.ui
 
 import com.kilon.agentvscreen.S
 import android.content.Context
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -50,6 +53,7 @@ import com.kilon.agentvscreen.core.BackgroundOperation
 import com.kilon.agentvscreen.host.UserAsk
 import com.kilon.agentvscreen.tr
 import org.json.JSONObject
+import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 /*
  * 1.4.0-beta4 (rainbow: "回复问题和直接全屏虚拟屏有的类似功能却有两套ui"). There is one screen page. Whatever an agent
@@ -85,15 +89,17 @@ internal fun feedback(ctx: Context, a: UserAsk.Ask, text: String) =
 internal fun RequestCard(a: UserAsk.Ask?, session: String, recording: Boolean, prep: Boolean, steps: Int, paused: Boolean, takenOver: Boolean,
                          mark: MarkState, send: (() -> JSONObject?), modifier: Modifier = Modifier,
                          /** 1.4.0-beta7: fold into a ball the user can drag aside / move the card to the other edge (lost when the pages merged). */
-                         onFold: (() -> Unit)? = null, onMove: (() -> Unit)? = null, atBottom: Boolean = false, startSaying: Boolean = false) {
+                         onFold: (() -> Unit)? = null, onMove: (() -> Unit)? = null, atBottom: Boolean = false, startSaying: Boolean = false,
+                         fieldMark: FieldMarkState? = null, fieldRevealProtected: Boolean = true) {
     val ctx = LocalContext.current
+    val cs = MiuixTheme.colorScheme
     var open by remember { mutableStateOf(true) }
     var saying by remember(a?.id, startSaying) { mutableStateOf(startSaying) }
     var said by remember(a?.id) { mutableStateOf("") }
     val shape = RoundedCornerShape(if (open) 22.dp else 50.dp)
     Column(
         modifier.fillMaxWidth().animateContentSize().eatTouches()
-            .glassDark(shape).border(1.2.dp, Brush.linearGradient(listOf(Color(0xFF8B7CFF), Palette.asking)), shape)
+            .glassSheet(shape).border(1.2.dp, cs.primary.copy(alpha = 0.35f), shape)
             .padding(horizontal = 14.dp, vertical = if (open) 12.dp else 8.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
@@ -108,26 +114,26 @@ internal fun RequestCard(a: UserAsk.Ask?, session: String, recording: Boolean, p
         Row(Modifier.clickable { open = !open }, verticalAlignment = Alignment.CenterVertically) {
             AskMark(18f)
             Spacer(Modifier.width(8.dp))
-            Text(if (open) head else (a?.title ?: head), color = if (open) Color(0xCCFFFFFF) else Color.White, fontSize = if (open) 12.sp else 13.sp,
+            Text(if (open) head else (a?.title ?: head), color = if (open) cs.primary else cs.onSurface, fontSize = if (open) 12.sp else 13.sp,
                 fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-            Icon(if (open) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore, null, tint = Color(0x99FFFFFF), modifier = Modifier.size(18.dp))
+            Icon(if (open) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore, null, tint = cs.onSurfaceVariantSummary, modifier = Modifier.size(18.dp))
             onMove?.let { mv ->
                 Spacer(Modifier.width(6.dp))
                 Icon(if (atBottom) Icons.Filled.VerticalAlignTop else Icons.Filled.VerticalAlignBottom, if (atBottom) tr(S.screen_request_move_up) else tr(S.screen_request_move_down),
-                    tint = Color(0xCCFFFFFF), modifier = Modifier.size(28.dp).clip(CircleShape).clickable(onClick = mv).padding(5.dp))
+                    tint = cs.onSurfaceVariantSummary, modifier = Modifier.size(28.dp).clip(CircleShape).clickable(onClick = mv).padding(5.dp))
             }
             onFold?.let { f ->
-                Icon(Icons.Filled.Minimize, tr(S.screen_request_fold_into_a_button), tint = Color(0xCCFFFFFF), modifier = Modifier.size(28.dp).clip(CircleShape).clickable(onClick = f).padding(5.dp))
+                Icon(Icons.Filled.Minimize, tr(S.screen_request_fold_into_a_button), tint = cs.onSurfaceVariantSummary, modifier = Modifier.size(28.dp).clip(CircleShape).clickable(onClick = f).padding(5.dp))
             }
         }
         if (!open) return@Column
-        a?.let { Text(it.title, color = Color.White, fontSize = 16.sp, lineHeight = 22.sp, fontWeight = FontWeight.SemiBold, maxLines = 5, overflow = TextOverflow.Ellipsis) }
+        a?.let { Text(it.title, color = cs.onSurface, fontSize = 16.sp, lineHeight = 22.sp, fontWeight = FontWeight.SemiBold, maxLines = 5, overflow = TextOverflow.Ellipsis) }
 
         if (saying && a != null) {
             // "说一句": the user's words go back instead of the answer that was asked for.
-            Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Color(0x22FFFFFF)).padding(horizontal = 12.dp, vertical = 10.dp)) {
-                if (said.isEmpty()) Text(tr(S.screen_request_e_g_that_s_the), color = Color(0x88FFFFFF), fontSize = 14.sp)
-                BasicTextField(said, { said = it.take(300) }, Modifier.fillMaxWidth(), textStyle = TextStyle(color = Color.White, fontSize = 14.sp), cursorBrush = SolidColor(Palette.standby))
+            Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(cs.surfaceContainerHigh).border(1.dp, cs.dividerLine, RoundedCornerShape(14.dp)).padding(horizontal = 12.dp, vertical = 10.dp)) {
+                if (said.isEmpty()) Text(tr(S.screen_request_e_g_that_s_the), color = cs.onSurfaceVariantSummary, fontSize = 14.sp)
+                BasicTextField(said, { said = it.take(300) }, Modifier.fillMaxWidth(), textStyle = TextStyle(color = cs.onSurface, fontSize = 14.sp), cursorBrush = SolidColor(cs.primary))
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 GlassPill(tr(S.screen_request_send_to_the_agent), true, 1f, Modifier.weight(1f)) {
@@ -142,7 +148,10 @@ internal fun RequestCard(a: UserAsk.Ask?, session: String, recording: Boolean, p
                     if (takenOver && kind == UserAsk.Kind.TEACH) BackgroundOperation.userResume()
                     feedback(ctx, a, said)
                 }
-                GlassPill(tr(S.app_picker_cancel), false, 1f) { saying = false }
+                GlassPill(tr(S.app_picker_cancel), false, 1f) {
+                    saying = false
+                    if (kind == UserAsk.Kind.FIELD && fieldMark?.capture == null) fieldMark?.requestRead()
+                }
             }
             return@Column
         }
@@ -155,7 +164,7 @@ internal fun RequestCard(a: UserAsk.Ask?, session: String, recording: Boolean, p
             a == null -> {}
             kind == UserAsk.Kind.TEACH -> {
                 Text(tr(S.screen_request_take_over_the_background_screen),
-                    color = Color(0x99FFFFFF), fontSize = 12.sp)
+                    color = cs.onSurfaceVariantSummary, fontSize = 12.sp)
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     // DESIGN §4.6: one lesson at a time; another agent's request waits until this one is saved or dropped.
                     val busy = Teach.lesson.collectAsState().value !is com.kilon.agentvscreen.cmd.Lesson.None
@@ -171,7 +180,7 @@ internal fun RequestCard(a: UserAsk.Ask?, session: String, recording: Boolean, p
                     mark.finding -> tr(S.screen_request_bring_the_target_into_view)
                     kind == UserAsk.Kind.POINT -> tr(S.screen_request_tap_the_target_on_the)
                     else -> tr(S.screen_request_drag_a_box_on_the)
-                }, color = Color(0x99FFFFFF), fontSize = 12.sp)
+                }, color = cs.onSurfaceVariantSummary, fontSize = 12.sp)
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     if (mark.finding) GlassPill(tr(S.screen_request_return_to_mark), true, 1f, Modifier.weight(1f)) {
                         mark.finding = false; mark.moved = true; mark.a = null; mark.b = null
@@ -192,15 +201,94 @@ internal fun RequestCard(a: UserAsk.Ask?, session: String, recording: Boolean, p
                     Skip { UserAsk.answer(ctx, a.id, false) }
                 }
             }
+            kind == UserAsk.Kind.FIELD && fieldMark != null -> {
+                fun leaveSelection() {
+                    if (fieldMark.finding) {
+                        fieldMark.find(false)
+                        if (BackgroundOperation.state.value.takeoverSessionId == session) BackgroundOperation.userResume()
+                    } else fieldMark.clearPicks()
+                }
+                if (!fieldMark.finding && (!fieldRevealProtected || fieldMark.loading)) {
+                    // Neutral capture / flag-commit handshake: never show extracted field text or Send while unprotected.
+                    Text(tr(S.live_frame_loading), color = cs.onSurfaceVariantSummary, fontSize = 12.5.sp, lineHeight = 18.sp)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Spacer(Modifier.weight(1f))
+                        Skip { leaveSelection(); UserAsk.answer(ctx, a.id, false) }
+                    }
+                } else {
+                val result = fieldMark.match
+                val stepHint = fieldMark.hint()
+                if (result != null && !fieldMark.finding) {
+                    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(cs.primaryContainer.copy(alpha = 0.55f))
+                        .border(1.dp, cs.primary.copy(alpha = 0.35f), RoundedCornerShape(14.dp))
+                        .padding(horizontal = 12.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Column(Modifier.heightIn(max = 104.dp).verticalScroll(rememberScrollState())) {
+                            Text(result.value.text, color = cs.primary, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                            Text(stepHint, color = cs.onSurface, fontSize = 12.5.sp)
+                        }
+                        Text(tr(S.field_consent), color = cs.onSurfaceVariantSummary, fontSize = 11.5.sp, lineHeight = 16.sp)
+                    }
+                } else {
+                    Text(stepHint, color = if (fieldMark.finding) cs.onSurfaceVariantSummary else cs.primary,
+                        fontSize = 12.5.sp, lineHeight = 18.sp)
+                }
+                fieldMark.problem?.let { err ->
+                    Text(err, color = Palette.stopped, fontSize = 12.sp, lineHeight = 17.sp)
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    if (fieldMark.finding) {
+                        GlassPill(tr(S.screen_request_return_to_mark), true, 1f, Modifier.weight(1f)) {
+                            leaveSelection()
+                            fieldMark.requestRead(sendAfter = false)
+                        }
+                    } else if (result != null) {
+                        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            GlassPill(tr(S.ask_activity_send), true, 1f, Modifier.fillMaxWidth()) {
+                                fieldMark.requestRead(sendAfter = true)
+                            }
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                GlassPill(tr(S.field_read), false, 1f, Modifier.weight(1f)) { fieldMark.requestRead(sendAfter = false) }
+                                if (!fieldMark.manualMode) {
+                                    GlassPill(tr(S.field_manual_adjust), false, 1f, Modifier.weight(1f)) { fieldMark.enterManualMode() }
+                                } else {
+                                    GlassPill(tr(S.field_undo_pick), false, 1f, Modifier.weight(1f)) { fieldMark.undoPick() }
+                                }
+                            }
+                        }
+                    } else {
+                        GlassPill(tr(S.field_read), fieldMark.capture == null, 1f, Modifier.weight(1f)) {
+                            fieldMark.requestRead(sendAfter = false)
+                        }
+                        if (fieldMark.picked.isNotEmpty()) {
+                            GlassPill(tr(S.field_undo_pick), false, 1f) { fieldMark.undoPick() }
+                        } else {
+                            GlassPill(tr(S.screen_request_move_there_first), false, 1f) {
+                                fieldMark.find(true)
+                                BackgroundOperation.beginTakeover(session)
+                            }
+                        }
+                    }
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Say(Modifier.weight(1f)) { leaveSelection(); saying = true }
+                    if (!fieldMark.finding && (fieldMark.picked.size > 1 || fieldMark.manualMode)) {
+                        Text(tr(S.field_reset), color = cs.onSurfaceVariantSummary, fontSize = 12.sp,
+                            modifier = Modifier.clip(RoundedCornerShape(50)).clickable { fieldMark.exitManualMode() }
+                                .padding(horizontal = 8.dp, vertical = 4.dp))
+                    }
+                    Skip { leaveSelection(); UserAsk.answer(ctx, a.id, false) }
+                }
+                }
+            }
             kind == UserAsk.Kind.CHOOSE -> {
                 a.options.forEachIndexed { i, o ->
-                    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Glass.darkChip).border(1.dp, Color(0x1FFFFFFF), RoundedCornerShape(12.dp))
+                    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(cs.surfaceContainerHigh).border(1.dp, cs.dividerLine, RoundedCornerShape(12.dp))
                         .clickable { AskWords.choose(ctx, a, i) }.padding(horizontal = 10.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
                         Box(Modifier.size(22.dp).clip(CircleShape).background(Glass.accent), contentAlignment = Alignment.Center) {
                             Text(AskWords.letter(i), color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                         }
                         Spacer(Modifier.width(10.dp))
-                        Text(o, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Medium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        Text(o, color = cs.onSurface, fontSize = 14.sp, fontWeight = FontWeight.Medium, maxLines = 2, overflow = TextOverflow.Ellipsis)
                     }
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -209,7 +297,7 @@ internal fun RequestCard(a: UserAsk.Ask?, session: String, recording: Boolean, p
                 }
             }
             kind == UserAsk.Kind.CONFIRM -> {
-                if (a.detail.isNotBlank()) Text(a.detail, color = Color(0xB3FFFFFF), fontSize = 12.sp)
+                if (a.detail.isNotBlank()) Text(a.detail, color = cs.onSurfaceVariantSummary, fontSize = 12.sp)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     GlassPill(tr(S.ask_activity_allow), true, 1f, Modifier.weight(1f)) { UserAsk.answer(ctx, a.id, true) }
                     GlassPill(tr(S.ask_activity_deny), false, 1f, Modifier.weight(1f)) { UserAsk.answer(ctx, a.id, false) }
@@ -219,9 +307,9 @@ internal fun RequestCard(a: UserAsk.Ask?, session: String, recording: Boolean, p
             else -> {
                 // A line of text: the answer itself is free words, so it needs no separate "说一句".
                 var text by remember(a.id) { mutableStateOf("") }
-                Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Color(0x22FFFFFF)).padding(horizontal = 12.dp, vertical = 10.dp)) {
-                    if (text.isEmpty()) Text(tr(S.screen_request_write_an_answer), color = Color(0x88FFFFFF), fontSize = 14.sp)
-                    BasicTextField(text, { text = it.take(500) }, Modifier.fillMaxWidth(), textStyle = TextStyle(color = Color.White, fontSize = 14.sp), cursorBrush = SolidColor(Palette.standby))
+                Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(cs.surfaceContainerHigh).border(1.dp, cs.dividerLine, RoundedCornerShape(14.dp)).padding(horizontal = 12.dp, vertical = 10.dp)) {
+                    if (text.isEmpty()) Text(tr(S.screen_request_write_an_answer), color = cs.onSurfaceVariantSummary, fontSize = 14.sp)
+                    BasicTextField(text, { text = it.take(500) }, Modifier.fillMaxWidth(), textStyle = TextStyle(color = cs.onSurface, fontSize = 14.sp), cursorBrush = SolidColor(cs.primary))
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                     GlassPill(tr(S.ask_activity_send), text.isNotBlank(), 1f, Modifier.weight(1f)) {
@@ -236,13 +324,15 @@ internal fun RequestCard(a: UserAsk.Ask?, session: String, recording: Boolean, p
 
 @Composable
 private fun Say(modifier: Modifier = Modifier, onClick: () -> Unit) = Box(modifier) {
-    Text(tr(S.screen_request_message_the_agent), color = Color(0xCCD9C8FF), fontSize = 12.5.sp,
+    Text(tr(S.screen_request_message_the_agent), color = MiuixTheme.colorScheme.primary, fontSize = 12.5.sp, fontWeight = FontWeight.Medium,
+        maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis,
         modifier = Modifier.clip(RoundedCornerShape(50)).clickable(onClick = onClick).padding(horizontal = 6.dp, vertical = 4.dp))
 }
 
 @Composable
 private fun Skip(onClick: () -> Unit) =
-    Text(tr(S.ask_activity_decline), color = Color(0x99FFFFFF), fontSize = 12.sp,
+    Text(tr(S.ask_activity_decline), color = MiuixTheme.colorScheme.onSurfaceVariantSummary, fontSize = 12.sp,
+        maxLines = 1, softWrap = false,
         modifier = Modifier.clip(RoundedCornerShape(50)).clickable(onClick = onClick).padding(horizontal = 6.dp, vertical = 4.dp))
 
 /**
@@ -253,15 +343,16 @@ private fun Skip(onClick: () -> Unit) =
 @Composable
 internal fun LessonStrip(session: String, k: Float, withHead: Boolean = false, onSay: (() -> Unit)? = null) {
     val ctx = LocalContext.current
+    val cs = MiuixTheme.colorScheme
     val lesson by Teach.lesson.collectAsState()
     Column(verticalArrangement = Arrangement.spacedBy((6 * k).dp)) {
         when (val l = lesson) {
             is com.kilon.agentvscreen.cmd.Lesson.Ready -> {
                 val a = UserAsk.byId(l.askId)
                 if (withHead) Text(tr(S.screen_request_teach, a?.tokenName ?: "agent", a?.title.orEmpty()),
-                    color = Color.White, fontSize = (12.5f * k).sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    color = cs.onSurface, fontSize = (12.5f * k).sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 Text(tr(S.screen_request_first_go_to_the_starting),
-                    color = Color(0x99FFFFFF), fontSize = (11.5f * k).sp)
+                    color = cs.onSurfaceVariantSummary, fontSize = (11.5f * k).sp)
                 Row(horizontalArrangement = Arrangement.spacedBy((6 * k).dp)) {
                     GlassPill(tr(S.screen_request_start_recording), true, k, Modifier.weight(2f)) { Teach.startPrepared(session) }
                     GlassPill(tr(S.screen_request_skip), false, k, Modifier.weight(1f)) { UserAsk.answer(ctx, l.askId, false); Teach.cancelPrep(); BackgroundOperation.userResume() }
@@ -269,11 +360,11 @@ internal fun LessonStrip(session: String, k: Float, withHead: Boolean = false, o
             }
             is com.kilon.agentvscreen.cmd.Lesson.Recording -> {
                 if (withHead) Text(if (l.paused) tr(S.screen_request_paused_nothing_is_written_down) else tr(S.screen_request_recording, l.steps, com.kilon.agentvscreen.steps(l.steps)),
-                    color = Color.White, fontSize = (12.5f * k).sp, fontWeight = FontWeight.SemiBold)
+                    color = cs.onSurface, fontSize = (12.5f * k).sp, fontWeight = FontWeight.SemiBold)
                 Text(l.askEnded?.let { tr(S.screen_request_the_request_ended_the_recording, it) }
                     ?: if (l.paused) tr(S.screen_request_paused_nothing_is_written_down_2)
                     else tr(S.screen_request_operate_as_usual_every_step),
-                    color = if (l.askEnded != null) Palette.asking else Color(0x99FFFFFF), fontSize = (11.5f * k).sp)
+                    color = if (l.askEnded != null) cs.primary else cs.onSurfaceVariantSummary, fontSize = (11.5f * k).sp)
                 // Small controls share one row; 完成 has a row of its own, so it is whole however narrow the window is.
                 Row(horizontalArrangement = Arrangement.spacedBy((6 * k).dp), verticalAlignment = Alignment.CenterVertically) {
                     if (!l.paused) GlassPill(tr(S.screen_request_undo), false, k, Modifier.weight(1f)) { Teach.undo() }

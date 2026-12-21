@@ -186,7 +186,13 @@ internal object ThermalGuard {
         if (ready) {
             quiet("heat-rearm") { Wake.arm(app) }
             quiet("heat-service") { ServiceControl.now(app) }
+            resumeWatches()
         }
+    }
+
+    /** 2.1.0-beta2: watches paused by a heat stop come back automatically once cool (off the caller's thread). */
+    private fun resumeWatches() {
+        Thread({ quiet("heat-watches") { VScreenRules.restore() } }, "vscreen-heat-watches").apply { isDaemon = true; start() }
     }
 
     @Synchronized fun setMode(next: HeatPolicy.Mode) {
@@ -211,6 +217,7 @@ internal object ThermalGuard {
                 app.getSystemService(NotificationManager::class.java)?.cancel(NOTE_ID_LOCK)
                 quiet("heat-unlock-rearm") { Wake.arm(app) }
                 ServiceControl.now(app)
+                if (ready) resumeWatches()
             } else if (res.tripped && ready) {
                 stopWork()
             }
@@ -361,7 +368,7 @@ internal object ThermalGuard {
             try {
                 quiet("heat-cancel") { com.kilon.agentvscreen.cmd.Tasks.cancelForHeat() }
                 quiet("heat-awake") { VScreenAwake.suspendForHeat() }
-                quiet("heat-rules") { VScreenRules.discardForHeat(why) }
+                quiet("heat-rules") { VScreenRules.pauseForHeat(why) }
                 quiet("heat-screen") { BackgroundOperation.stopAndRelease(why) }
                 quiet("heat-server") { HostService.dropServer() }
                 quiet("heat-host") { HostService.stop(app) }
@@ -390,6 +397,7 @@ internal object ThermalGuard {
         persisted = false
         app.getSystemService(NotificationManager::class.java)?.cancel(NOTE_ID_LOCK)
         quiet("heat-rearm") { Wake.arm(app) }
+        resumeWatches()
         return true
     }
 }

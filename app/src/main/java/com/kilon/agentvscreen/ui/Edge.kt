@@ -75,22 +75,31 @@ fun AvsField(
     modifier: Modifier = Modifier.fillMaxWidth(),
     title: String? = null,
     singleLine: Boolean = true,
+    minLines: Int = 1,
     keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
 ) {
     val c = MiuixTheme.colorScheme
+    val multiline = !singleLine || minLines > 1
     Column(modifier) {
         if (title != null) Text(title, fontSize = 13.sp, color = c.onSurfaceVariantSummary, modifier = Modifier.padding(start = 4.dp, bottom = 6.dp))
         BasicTextField(
-            value = value, onValueChange = onValueChange, singleLine = singleLine, keyboardOptions = keyboardOptions,
-            textStyle = TextStyle(fontSize = 15.sp, color = c.onSurface),
+            value = value, onValueChange = onValueChange, singleLine = singleLine && minLines <= 1, minLines = minLines,
+            keyboardOptions = keyboardOptions,
+            textStyle = TextStyle(fontSize = 15.sp, lineHeight = 22.sp, color = c.onSurface),
             cursorBrush = SolidColor(c.primary),
             modifier = Modifier.fillMaxWidth(),
             decorationBox = { inner ->
                 Box(
                     Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(c.secondaryContainer).padding(horizontal = 14.dp, vertical = 12.dp),
-                    contentAlignment = Alignment.CenterStart,
+                    contentAlignment = if (multiline) Alignment.TopStart else Alignment.CenterStart,
                 ) {
-                    if (value.isEmpty()) Text(placeholder, fontSize = 15.sp, color = c.onSurfaceVariantSummary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    if (value.isEmpty()) Text(
+                        placeholder,
+                        fontSize = 15.sp,
+                        color = c.onSurfaceVariantSummary,
+                        maxLines = if (multiline) 3 else 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
                     inner()
                 }
             },

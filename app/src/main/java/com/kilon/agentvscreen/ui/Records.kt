@@ -39,8 +39,29 @@ import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.Icon
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.BatteryAlert
+import androidx.compose.material.icons.outlined.BugReport
+import androidx.compose.material.icons.outlined.ContentCopy
+import androidx.compose.material.icons.outlined.DocumentScanner
+import androidx.compose.material.icons.outlined.Email
+import androidx.compose.material.icons.outlined.HealthAndSafety
+import androidx.compose.material.icons.outlined.HelpOutline
+import androidx.compose.material.icons.outlined.LinkOff
+import androidx.compose.material.icons.outlined.ReportProblem
+import androidx.compose.material.icons.outlined.Share
+import androidx.compose.material.icons.outlined.Terminal
+import androidx.compose.material.icons.outlined.TouchApp
+import androidx.compose.material.icons.outlined.Visibility
+import androidx.compose.ui.graphics.vector.ImageVector
+import com.kilon.agentvscreen.host.DiagTriage
+import com.kilon.agentvscreen.host.Feedback
+import com.kilon.agentvscreen.host.FeedbackTopic
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -70,10 +91,12 @@ import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import top.yukonga.miuix.kmp.basic.BasicComponent
+import top.yukonga.miuix.kmp.basic.FloatingActionButton
 import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.extended.Copy
 import top.yukonga.miuix.kmp.icon.extended.Delete
+import top.yukonga.miuix.kmp.icon.extended.Import
 import top.yukonga.miuix.kmp.icon.extended.Refresh
 import top.yukonga.miuix.kmp.preference.ArrowPreference
 import top.yukonga.miuix.kmp.preference.SwitchPreference
@@ -88,7 +111,7 @@ import java.util.Locale
  * log moved to Settings › 关于与诊断.
  */
 
-private enum class Filter { ALL, TASKS, ASKS, PLANS, LESSONS }
+private enum class Filter { ALL, TASKS, ASKS, LESSONS, PLANS }
 
 private sealed class Line(val at: Long) {
     data class T(val t: TaskLog.Card) : Line(t.start)
@@ -162,19 +185,32 @@ fun RecordsTab(bottom: Dp) {
         past.forEach { l -> val header = dayOf(l.at); if (header != label) { label = header; rows += header }; rows += l }
         rows
     }
-    MiuixLazyPage(tr(S.app_records), back = false, bottom = bottom, titleEnd = if (whoList.size < 2) null else { {
-        Row(Modifier.clip(RoundedCornerShape(50)).background(if (who != null) MiuixTheme.colorScheme.primary.copy(alpha = 0.14f) else MiuixTheme.colorScheme.surfaceContainer)
-            .clickable { picking = true }.padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(who?.let { com.kilon.agentvscreen.api.Agents.name(it) } ?: tr(S.records_every_agent), fontSize = 13.sp,
-                color = if (who != null) MiuixTheme.colorScheme.primary else MiuixTheme.colorScheme.onSurface, maxLines = 1, softWrap = false,
-                modifier = Modifier.widthIn(max = 200.dp).scrollIfLong())
-            Text(" ▾", fontSize = 12.sp, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
-        }
-    } }) {
+    MiuixLazyPage(
+        tr(S.app_records),
+        back = false,
+        bottom = bottom,
+        titleEnd = if (whoList.size < 2 || filter == Filter.LESSONS || filter == Filter.PLANS) null else { {
+            Row(Modifier.clip(RoundedCornerShape(50)).background(if (who != null) MiuixTheme.colorScheme.primary.copy(alpha = 0.14f) else MiuixTheme.colorScheme.surfaceContainer)
+                .clickable { picking = true }.padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(who?.let { com.kilon.agentvscreen.api.Agents.name(it) } ?: tr(S.records_every_agent), fontSize = 13.sp,
+                    color = if (who != null) MiuixTheme.colorScheme.primary else MiuixTheme.colorScheme.onSurface, maxLines = 1, softWrap = false,
+                    modifier = Modifier.widthIn(max = 200.dp).scrollIfLong())
+                Text(" ▾", fontSize = 12.sp, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
+            }
+        } },
+        floatingActionButton = {
+            if (filter == Filter.LESSONS) {
+                KeptImportFab(
+                    modifier = Modifier.padding(end = 6.dp, bottom = bottom),
+                    onClick = { nav.go(Route.KeptShare) },
+                )
+            }
+        },
+    ) {
         item(key = "chips") {
             Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = Edge.text, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 listOf(Filter.ALL to tr(S.records_all), Filter.TASKS to tr(S.records_tasks), Filter.ASKS to tr(S.records_questions),
-                    Filter.PLANS to tr(S.records_schedules_and_watches), Filter.LESSONS to tr(S.records_routines)).forEach { (f, label) ->
+                    Filter.LESSONS to tr(S.records_routines), Filter.PLANS to tr(S.records_schedules_and_watches)).forEach { (f, label) ->
                     FilterChip(label, filter == f) { filter = f }
                 }
             }
@@ -268,7 +304,7 @@ internal fun EmptyState(icon: androidx.compose.ui.graphics.vector.ImageVector, t
 private fun Plans() {
     val app = LocalApp.current
     val tokens by com.kilon.agentvscreen.api.Tokens.list.collectAsState()
-    val watches by VScreenRules.cards.collectWhileVisible(VScreenRules.cards.value)
+    val watches by VScreenRules.cards.collectWhileVisible()
     SchedulesCards(app.tick, showEmpty = watches.isEmpty())
     if (watches.isNotEmpty()) Card(Modifier.fillMaxWidth(), insideMargin = PaddingValues(0.dp)) {
         watches.forEach { l ->
@@ -332,8 +368,30 @@ fun SchedulesPage() {
 @Composable
 fun LessonsPage() {
     val app = LocalApp.current
-    MiuixPage(tr(S.records_routines)) {
+    val nav = LocalNav.current
+    MiuixPage(
+        tr(S.records_routines),
+        floatingActionButton = { KeptImportFab(onClick = { nav.go(Route.KeptShare) }) },
+    ) {
         Column(Modifier.padding(horizontal = 12.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) { LessonsList(app.tick) }
+    }
+}
+
+/** Floating circular Miuix button for importing/exporting routines and notes (sits cleanly above the floating nav bar). */
+@Composable
+private fun KeptImportFab(modifier: Modifier = Modifier, onClick: () -> Unit) {
+    FloatingActionButton(
+        onClick = onClick,
+        modifier = modifier,
+        containerColor = MiuixTheme.colorScheme.primary,
+        shadowElevation = 6.dp,
+    ) {
+        Icon(
+            MiuixIcons.Import,
+            contentDescription = tr(S.kept_share_title),
+            tint = MiuixTheme.colorScheme.onPrimary,
+            modifier = Modifier.size(24.dp),
+        )
     }
 }
 
@@ -371,16 +429,16 @@ fun LogPage() {
     )
 }
 
-/** For the developer: copy or share the diagnostics, the recent app log. */
+/** Diagnostics & feedback hub: guided issue reporting with local auto-triage, plus developer diagnostic tools. */
 @Composable
 fun DiagPage() {
     val host = LocalHost.current
+    val nav = LocalNav.current
     val app = LocalApp.current
     val ctx = LocalContext.current
     var open by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     var collecting by remember { mutableStateOf(false) }
-    var asking by remember { mutableStateOf(false) }
     var log by remember { mutableStateOf("") }
     var ocrResult by remember { mutableStateOf<String?>(null) }
     var testingOcr by remember { mutableStateOf(false) }
@@ -429,53 +487,75 @@ fun DiagPage() {
     }
 
     fun collectDiagnostics(deliver: (String) -> Unit) = collectReport { deliver(it.full) }
-    fun redacted(report: String) = com.kilon.agentvscreen.host.Feedback.redact(report, com.kilon.agentvscreen.host.Feedback.userHosts())
+    fun redacted(report: String) = Feedback.redact(report, Feedback.userHosts())
+
     MiuixPage(tr(S.records_diagnostics_and_feedback)) {
-        Group {
-            ArrowPreference(title = tr(S.records_copy_diagnostics), summary = tr(S.records_version_setup_state_and_recent),
-                onClick = { collectDiagnostics { host.copy(tr(S.records_diagnostics), redacted(it)) } })
-            ArrowPreference(title = tr(S.records_share_diagnostics), onClick = { collectDiagnostics { report ->
-                runCatching {
-                    ctx.startActivity(android.content.Intent.createChooser(android.content.Intent(android.content.Intent.ACTION_SEND).setType("text/plain")
-                        .putExtra(android.content.Intent.EXTRA_SUBJECT, tr(S.records_agent_vscreen_diagnostics))
-                        .putExtra(android.content.Intent.EXTRA_TEXT, com.kilon.agentvscreen.host.Feedback.redact(report, com.kilon.agentvscreen.host.Feedback.userHosts())), tr(S.records_send_diagnostics)))
-                }
-            } })
-            ArrowPreference(title = tr(S.records_run_ocr_test),
-                summary = tr(if (testingOcr) S.records_ocr_test_running else S.records_ocr_test_explicit),
-                onClick = { runOcrTest() })
-            ocrResult?.let { report -> SelectionContainer { Text(report, modifier = Modifier.padding(12.dp)) } }
-            SwitchPreference(checked = open, onCheckedChange = { open = it }, title = tr(S.records_show_the_recent_log))
-        }
-        // 2.0.1 (rainbow): feedback in one tap, with the report redacted once more (a GitHub issue is public).
         Group(tr(S.records_report_a_problem)) {
-            ArrowPreference(title = tr(S.records_report_on_github),
+            ArrowPreference(
+                title = tr(S.records_report_on_github),
                 summary = tr(S.records_opens_a_new_issue_with),
-                onClick = { asking = true })
-            com.kilon.agentvscreen.host.Feedback.EMAIL?.let { mail ->
-                ArrowPreference(title = tr(S.records_report_by_email), summary = tr(S.records_the_body_is_the_full),
-                    onClick = { collectDiagnostics { report ->
-                        runCatching {
-                            ctx.startActivity(android.content.Intent(android.content.Intent.ACTION_SENDTO, android.net.Uri.parse("mailto:"))
-                                .putExtra(android.content.Intent.EXTRA_EMAIL, arrayOf(mail))
-                                .putExtra(android.content.Intent.EXTRA_SUBJECT, "Agent-VScreen ${com.kilon.agentvscreen.BuildConfig.VERSION_NAME} " + tr(S.records_feedback))
-                                .putExtra(android.content.Intent.EXTRA_TEXT, redacted(report))
-                                .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
+                startAction = { SettingsIconBadge(Icons.Outlined.BugReport) },
+                onClick = { nav.go(Route.Feedback) },
+            )
+            Feedback.EMAIL?.let { mail ->
+                ArrowPreference(
+                    title = tr(S.records_report_by_email),
+                    summary = tr(S.records_the_body_is_the_full),
+                    startAction = { SettingsIconBadge(Icons.Outlined.Email) },
+                    onClick = {
+                        collectDiagnostics { report ->
+                            runCatching {
+                                ctx.startActivity(
+                                    android.content.Intent(android.content.Intent.ACTION_SENDTO, android.net.Uri.parse("mailto:"))
+                                        .putExtra(android.content.Intent.EXTRA_EMAIL, arrayOf(mail))
+                                        .putExtra(android.content.Intent.EXTRA_SUBJECT, "Agent-VScreen ${com.kilon.agentvscreen.BuildConfig.VERSION_NAME} " + tr(S.records_feedback))
+                                        .putExtra(android.content.Intent.EXTRA_TEXT, redacted(report))
+                                        .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK),
+                                )
+                            }
                         }
-                    } })
+                    },
+                )
             }
         }
-        if (asking) FeedbackDialog(onDismiss = { asking = false }) { topic, topicLabel, oneLine ->
-            asking = false
-            collectReport(DiagRequest(topic = topic)) { report ->
-                // The full topical report goes to the clipboard; the link carries only a redacted summary.
-                host.copy(tr(S.records_diagnostics), redacted(report.full))
-                val url = com.kilon.agentvscreen.host.Feedback.issueUrl(
-                    title = com.kilon.agentvscreen.host.Feedback.issueTitle(com.kilon.agentvscreen.BuildConfig.VERSION_NAME, topicLabel, oneLine),
-                    intro = tr(S.records_feedback_issue_body, oneLine.trim(), topicLabel),
-                    summary = redacted(report.summary(topic)))
-                runCatching { ctx.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(url)).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) }
-            }
+        Group(tr(S.feedback_diag_tools_section)) {
+            ArrowPreference(
+                title = tr(S.records_copy_diagnostics),
+                summary = tr(S.records_version_setup_state_and_recent),
+                startAction = { SettingsIconBadge(Icons.Outlined.ContentCopy) },
+                onClick = { collectDiagnostics { host.copy(tr(S.records_diagnostics), redacted(it)) } },
+            )
+            ArrowPreference(
+                title = tr(S.records_share_diagnostics),
+                startAction = { SettingsIconBadge(Icons.Outlined.Share) },
+                onClick = {
+                    collectDiagnostics { report ->
+                        runCatching {
+                            ctx.startActivity(
+                                android.content.Intent.createChooser(
+                                    android.content.Intent(android.content.Intent.ACTION_SEND).setType("text/plain")
+                                        .putExtra(android.content.Intent.EXTRA_SUBJECT, tr(S.records_agent_vscreen_diagnostics))
+                                        .putExtra(android.content.Intent.EXTRA_TEXT, redacted(report)),
+                                    tr(S.records_send_diagnostics),
+                                ),
+                            )
+                        }
+                    }
+                },
+            )
+            ArrowPreference(
+                title = tr(S.records_run_ocr_test),
+                summary = tr(if (testingOcr) S.records_ocr_test_running else S.records_ocr_test_explicit),
+                startAction = { SettingsIconBadge(Icons.Outlined.DocumentScanner) },
+                onClick = { runOcrTest() },
+            )
+            ocrResult?.let { report -> SelectionContainer { Text(report, modifier = Modifier.padding(12.dp)) } }
+            SwitchPreference(
+                checked = open,
+                onCheckedChange = { open = it },
+                title = tr(S.records_show_the_recent_log),
+                startAction = { SettingsIconBadge(Icons.Outlined.Terminal) },
+            )
         }
         if (open) Group(padded = true) {
             SelectionContainer {
@@ -485,49 +565,354 @@ fun DiagPage() {
     }
 }
 
+private data class TopicChoice(
+    val topic: FeedbackTopic,
+    val labelKey: Int,
+    val icon: ImageVector,
+    val quickChips: List<Int>,
+)
+
 /**
- * 2.0.4 (issue #100): before a GitHub report, what kind of problem it is and one line on what happened. The kind
- * picks which diagnostics go in the public summary; the line becomes the issue's title and first sentence (reports
- * used to arrive with an empty body and a summary unrelated to the problem).
+ * Structured pure-Miuix guided feedback page:
+ *  - Runs passive local auto-diagnosis ([DiagTriage]) up front so known OEM/setup faults (e.g. Issue #146 Xiaomi
+ *    Shizuku UserService timeout) surface an instant fix before the user opens a blank GitHub issue.
+ *  - Collects topic, symptom summary (with 1-tap chips), target app/mode, reproduction steps (soft minimum gate),
+ *    and frequency in-app so every GitHub issue arrives complete and actionable.
+ *  - Lets users inspect the exact redacted diagnostics preview before opening GitHub.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun FeedbackDialog(onDismiss: () -> Unit, onGo: (com.kilon.agentvscreen.host.FeedbackTopic, String, String) -> Unit) {
-    val topics = listOf(
-        com.kilon.agentvscreen.host.FeedbackTopic.POWER to tr(S.records_feedback_topic_power),
-        com.kilon.agentvscreen.host.FeedbackTopic.ACTION to tr(S.records_feedback_topic_action),
-        com.kilon.agentvscreen.host.FeedbackTopic.CONNECT to tr(S.records_feedback_topic_connect),
-        com.kilon.agentvscreen.host.FeedbackTopic.CRASH to tr(S.records_feedback_topic_crash),
-        com.kilon.agentvscreen.host.FeedbackTopic.OTHER to tr(S.records_feedback_topic_other),
-    )
-    var topic by remember { mutableStateOf<com.kilon.agentvscreen.host.FeedbackTopic?>(null) }
-    var line by remember { mutableStateOf("") }
-    val ready = topic != null && line.isNotBlank()
-    GlassDialog(
-        onDismissRequest = onDismiss,
-        title = { DialogTitle(tr(S.records_report_a_problem)) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                topics.forEach { (t, label) ->
-                    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).clickable { topic = t }.padding(horizontal = 4.dp, vertical = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically) {
-                        top.yukonga.miuix.kmp.basic.Checkbox(state = androidx.compose.ui.state.ToggleableState(topic == t), onClick = { topic = t })
-                        Spacer(Modifier.size(10.dp))
-                        Text(label, fontSize = 15.sp)
+fun FeedbackPage() {
+    val host = LocalHost.current
+    val nav = LocalNav.current
+    val app = LocalApp.current
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val c = MiuixTheme.colorScheme
+
+    val topics = remember {
+        listOf(
+            TopicChoice(
+                FeedbackTopic.ACTION, S.records_feedback_topic_action, Icons.Outlined.TouchApp,
+                listOf(S.feedback_chip_cant_tap, S.feedback_chip_blank_screen, S.feedback_chip_ocr_wrong, S.feedback_chip_input_fail),
+            ),
+            TopicChoice(
+                FeedbackTopic.CONNECT, S.records_feedback_topic_connect, Icons.Outlined.LinkOff,
+                listOf(S.feedback_chip_shizuku_fail, S.feedback_chip_wake_fail, S.feedback_chip_remote_fail),
+            ),
+            TopicChoice(
+                FeedbackTopic.CRASH, S.records_feedback_topic_crash, Icons.Outlined.ReportProblem,
+                listOf(S.feedback_chip_recents_crash, S.feedback_chip_open_crash, S.feedback_chip_bg_stop),
+            ),
+            TopicChoice(
+                FeedbackTopic.POWER, S.records_feedback_topic_power, Icons.Outlined.BatteryAlert,
+                listOf(S.feedback_chip_heat_high, S.feedback_chip_battery_drain),
+            ),
+            TopicChoice(
+                FeedbackTopic.OTHER, S.records_feedback_topic_other, Icons.Outlined.HelpOutline,
+                emptyList(),
+            ),
+        )
+    }
+
+    var selectedTopic by remember { mutableStateOf(FeedbackTopic.ACTION) }
+    var oneLine by remember { mutableStateOf("") }
+    var scene by remember { mutableStateOf("") }
+    var steps by remember { mutableStateOf("") }
+    var freq by remember { mutableStateOf(Feedback.ReproFrequency.ALWAYS) }
+    var triedSubmit by remember { mutableStateOf(false) }
+    var showPreview by remember { mutableStateOf(false) }
+    var submitting by remember { mutableStateOf(false) }
+
+    var findings by remember { mutableStateOf<List<DiagTriage.Finding>>(emptyList()) }
+    var previewReport by remember { mutableStateOf<DiagReport?>(null) }
+
+    LaunchedEffect(selectedTopic, app.items) {
+        findings = withContext(Dispatchers.IO) {
+            com.kilon.agentvscreen.cmd.Diag.triage(ctx, selectedTopic)
+        }
+        if (showPreview) {
+            previewReport = withContext(Dispatchers.IO) {
+                host.diagnostics(app.items, DiagRequest(topic = selectedTopic))
+            }
+        }
+    }
+    LaunchedEffect(showPreview, selectedTopic) {
+        if (showPreview) {
+            previewReport = withContext(Dispatchers.IO) {
+                host.diagnostics(app.items, DiagRequest(topic = selectedTopic))
+            }
+        }
+    }
+
+    val activeTopicChoice = topics.first { it.topic == selectedTopic }
+    val stepsOk = Feedback.isStepsSufficient(steps)
+    val canSubmit = !submitting && oneLine.isNotBlank() && stepsOk
+
+    fun freqLabel(f: Feedback.ReproFrequency): String = when (f) {
+        Feedback.ReproFrequency.ALWAYS -> tr(S.feedback_freq_always)
+        Feedback.ReproFrequency.SOMETIMES -> tr(S.feedback_freq_sometimes)
+        Feedback.ReproFrequency.ONCE -> tr(S.feedback_freq_once)
+    }
+
+    fun submit() {
+        triedSubmit = true
+        if (!canSubmit) return
+        submitting = true
+        val topic = selectedTopic
+        val topicLabel = tr(activeTopicChoice.labelKey)
+        val items = app.items
+        val fLabel = freqLabel(freq)
+        val triageText = DiagTriage.formatBrief(findings)
+        scope.launch {
+            try {
+                val report = withContext(Dispatchers.IO) { host.diagnostics(items, DiagRequest(topic = topic)) }
+                val hosts = Feedback.userHosts()
+                val fullRedacted = Feedback.redact(report.full, hosts)
+                val summaryRedacted = Feedback.redact(report.summary(topic), hosts)
+                host.copy(tr(S.records_diagnostics), fullRedacted)
+                val draft = Feedback.StructuredDraft(
+                    topic = topic,
+                    topicLabel = topicLabel,
+                    oneLine = oneLine,
+                    steps = steps,
+                    frequencyLabel = fLabel,
+                    scene = scene,
+                    triageSummary = triageText,
+                )
+                val intro = Feedback.formatIssueIntro(
+                    draft = draft,
+                    unspecifiedScene = tr(S.feedback_scene_unspecified),
+                    triageSection = { t -> tr(S.feedback_issue_triage_header, t) },
+                    bodyTemplate = { ol, tl, sc, fr, st, trb ->
+                        tr(S.records_feedback_issue_body, ol, tl, sc, fr, st, trb)
+                    },
+                )
+                val url = Feedback.issueUrl(
+                    title = Feedback.issueTitle(com.kilon.agentvscreen.BuildConfig.VERSION_NAME, topicLabel, oneLine),
+                    intro = intro,
+                    summary = summaryRedacted,
+                )
+                runCatching {
+                    ctx.startActivity(
+                        android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(url))
+                            .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK),
+                    )
+                }
+                host.say(tr(S.feedback_copied_and_opened))
+            } finally {
+                submitting = false
+            }
+        }
+    }
+
+    MiuixPage(tr(S.feedback_page_title)) {
+        if (findings.isNotEmpty()) {
+            val hasError = findings.any { it.severity == DiagTriage.Severity.ERROR }
+            val accent = if (hasError) Palette.stopped else c.primary
+            val tintBg = (if (hasError) Palette.stopped.copy(alpha = 0.08f) else c.primary.copy(alpha = 0.08f))
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = Edge.card)
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(tintBg)
+                    .padding(16.dp),
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Icon(Icons.Outlined.HealthAndSafety, null, tint = accent, modifier = Modifier.size(19.dp))
+                    Text(tr(S.feedback_triage_header), fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = accent)
+                }
+                Spacer(Modifier.height(10.dp))
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    findings.take(3).forEach { f ->
+                        Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                            Text(tr(f.titleKey), fontSize = 14.5.sp, fontWeight = FontWeight.SemiBold, color = c.onSurface)
+                            Text(tr(f.hintKey), fontSize = 12.5.sp, lineHeight = 18.sp, color = c.onSurfaceVariantSummary)
+                        }
                     }
                 }
-                Spacer(Modifier.height(4.dp))
-                Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(MiuixTheme.colorScheme.onSurface.copy(alpha = 0.06f)).padding(horizontal = 12.dp, vertical = 10.dp)) {
-                    if (line.isEmpty()) Text(tr(S.records_feedback_one_line), fontSize = 14.sp, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
-                    androidx.compose.foundation.text.BasicTextField(line, { line = it.take(200) }, Modifier.fillMaxWidth(),
-                        textStyle = androidx.compose.ui.text.TextStyle(color = MiuixTheme.colorScheme.onSurface, fontSize = 14.sp),
-                        cursorBrush = androidx.compose.ui.graphics.SolidColor(MiuixTheme.colorScheme.primary))
+                if (findings.any { it.setupAction }) {
+                    Spacer(Modifier.height(12.dp))
+                    SoftButton(onClick = { nav.go(Route.Setup) }, compact = true) {
+                        Text(tr(S.feedback_triage_open_setup), fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                    }
                 }
-                Text(tr(S.records_feedback_privacy), fontSize = 12.sp, lineHeight = 17.sp, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
             }
-        },
-        confirmButton = { LinkButton(onClick = { val t = topic; if (ready && t != null) onGo(t, topics.first { it.first == t }.second, line) }) {
-            Text(tr(S.records_feedback_continue), color = if (ready) MiuixTheme.colorScheme.primary else MiuixTheme.colorScheme.onSurfaceVariantSummary)
-        } },
-        dismissButton = { LinkButton(onClick = onDismiss) { Text(tr(S.app_picker_cancel)) } },
-    )
+        }
+
+        Group(tr(S.feedback_section_topic), padded = true) {
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                topics.forEach { item ->
+                    val on = item.topic == selectedTopic
+                    Row(
+                        Modifier
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(if (on) c.primary else c.secondaryContainer)
+                            .clickable { selectedTopic = item.topic }
+                            .padding(horizontal = 12.dp, vertical = 9.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Icon(
+                            item.icon,
+                            null,
+                            tint = if (on) c.onPrimary else c.primary,
+                            modifier = Modifier.size(16.dp),
+                        )
+                        Text(
+                            tr(item.labelKey),
+                            fontSize = 13.5.sp,
+                            fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal,
+                            color = if (on) c.onPrimary else c.onSurface,
+                        )
+                    }
+                }
+            }
+
+            if (activeTopicChoice.quickChips.isNotEmpty()) {
+                Spacer(Modifier.height(14.dp))
+                Text(
+                    tr(S.feedback_quick_chips_label),
+                    fontSize = 12.5.sp,
+                    color = c.onSurfaceVariantSummary,
+                    modifier = Modifier.padding(bottom = 8.dp),
+                )
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    activeTopicChoice.quickChips.forEach { chipKey ->
+                        val chipText = tr(chipKey)
+                        val active = oneLine.trim() == chipText
+                        Box(
+                            Modifier
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(if (active) c.primary.copy(alpha = 0.14f) else c.surface)
+                                .clickable { oneLine = chipText }
+                                .padding(horizontal = 10.dp, vertical = 6.dp),
+                        ) {
+                            Text(
+                                chipText,
+                                fontSize = 12.5.sp,
+                                color = if (active) c.primary else c.onSurfaceVariantSummary,
+                                fontWeight = if (active) FontWeight.Medium else FontWeight.Normal,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        Group(tr(S.feedback_section_details), padded = true) {
+            Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                AvsField(
+                    value = oneLine,
+                    onValueChange = { oneLine = it.take(160) },
+                    title = tr(S.feedback_title_label),
+                    placeholder = tr(S.feedback_title_placeholder),
+                    singleLine = true,
+                )
+                AvsField(
+                    value = scene,
+                    onValueChange = { scene = it.take(80) },
+                    title = tr(S.feedback_scene_label),
+                    placeholder = tr(S.feedback_scene_placeholder),
+                    singleLine = true,
+                )
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    AvsField(
+                        value = steps,
+                        onValueChange = { steps = it.take(800) },
+                        title = tr(S.feedback_steps_label),
+                        placeholder = tr(S.feedback_steps_placeholder),
+                        singleLine = false,
+                        minLines = 3,
+                    )
+                    if (!stepsOk) {
+                        Text(
+                            tr(S.feedback_steps_hint_short),
+                            fontSize = 12.sp,
+                            lineHeight = 17.sp,
+                            color = if (triedSubmit || steps.isNotEmpty()) Palette.stopped else c.onSurfaceVariantSummary,
+                            modifier = Modifier.padding(start = 4.dp),
+                        )
+                    }
+                }
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        tr(S.feedback_section_freq),
+                        fontSize = 13.sp,
+                        color = c.onSurfaceVariantSummary,
+                        modifier = Modifier.padding(start = 4.dp),
+                    )
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Feedback.ReproFrequency.entries.forEach { option ->
+                            val on = freq == option
+                            Box(
+                                Modifier
+                                    .weight(1f)
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(if (on) c.primary else c.secondaryContainer)
+                                    .clickable { freq = option }
+                                    .padding(vertical = 9.dp, horizontal = 6.dp),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Text(
+                                    freqLabel(option),
+                                    fontSize = 13.sp,
+                                    fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal,
+                                    color = if (on) c.onPrimary else c.onSurface,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        Group {
+            SwitchPreference(
+                checked = showPreview,
+                onCheckedChange = { showPreview = it },
+                title = tr(S.feedback_preview_diag),
+                startAction = { SettingsIconBadge(Icons.Outlined.Visibility) },
+            )
+            if (showPreview) {
+                val previewText = previewReport?.let { Feedback.redact(it.summary(selectedTopic), Feedback.userHosts()) } ?: "…"
+                SelectionContainer {
+                    Text(
+                        previewText,
+                        fontFamily = FontFamily.Monospace,
+                        fontSize = 10.5.sp,
+                        lineHeight = 14.5.sp,
+                        color = c.onSurfaceVariantSummary,
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
+                    )
+                }
+            }
+        }
+
+        Column(
+            Modifier.fillMaxWidth().padding(horizontal = Edge.card),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Note(tr(S.records_feedback_privacy), modifier = Modifier.padding(horizontal = 4.dp))
+            PrimaryButton(
+                onClick = { submit() },
+                enabled = canSubmit,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text(
+                    tr(S.feedback_submit_github),
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = c.onPrimary,
+                )
+            }
+        }
+    }
 }

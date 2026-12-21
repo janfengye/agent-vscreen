@@ -27,11 +27,14 @@ internal sealed class StepTarget {
     /** [nth]: 0 = the one match; N > 0 the N-th in reading order; -1 the last. */
     /** [dx]/[dy]: 1.4.0-beta5, a point beside the words (an icon next to its label), in pixels from their centre. */
     data class Words(val text: String, val nth: Int = 0, val dx: Int = 0, val dy: Int = 0) : StepTarget()
+    /** 2.1: a named visual icon saved with `note icon <name> x1,y1,x2,y2`. */
+    data class Icon(val name: String, val dx: Int = 0, val dy: Int = 0) : StepTarget()
 
     fun describe(): String = when (this) {
         is At -> "$x,$y"
         is Ref -> "#$n"
         is Words -> "“$text”" + (if (nth != 0) "@$nth" else "") + (if (dx != 0 || dy != 0) " %+d,%+d".format(dx, dy) else "")
+        is Icon -> "icon:$name" + (if (dx != 0 || dy != 0) " %+d,%+d".format(dx, dy) else "")
     }
 }
 
@@ -39,6 +42,7 @@ internal sealed class StepTarget {
 /** 1.4.0-beta2: the kinds of condition and step are types; the parser is the only place that reads them from words. */
 internal enum class CondKind(val key: String, private val zh: String, private val en: String) {
     TEXT("text", "text:字[ in x1,y1,x2,y2]", "text:word[ in x1,y1,x2,y2]"), GONE("gone", "gone:字", "gone:word"),
+    ICON("icon", "icon:名字", "icon:name"), ICON_GONE("gone:icon", "gone:icon:名字", "gone:icon:name"),
     CHANGE("change", "change[:x1,y1,x2,y2]", "change[:x1,y1,x2,y2]"), STILL("still", "still[:x1,y1,x2,y2]", "still[:x1,y1,x2,y2]"),
     STABLE("stable", "stable", "stable"), COLOR("color", "color:x,y=#RRGGBB[~容差]", "color:x,y=#RRGGBB[~tolerance]"), APP("app", "app:名字", "app:name");
     /** How it is written (help, error messages): generated, so the help cannot miss a kind. */
@@ -457,7 +461,7 @@ internal object Steps {
                 val dir = args.firstOrNull()?.lowercase()?.let { d -> mapOf("上" to "up", "下" to "down", "左" to "left", "右" to "right")[d] ?: d }
                 if (dir !in setOf("up", "down", "left", "right")) bad(raw, "scroll up|down|left|right [#N | x y]")
                 val t = if (args.size > 1) target(raw, args.drop(1), allowDuration = false).first.also {
-                    if (it is StepTarget.Words) bad(raw, tr(S.vscreen_steps_write_scroll_s_position_as))
+                    if (it is StepTarget.Words || it is StepTarget.Icon) bad(raw, tr(S.vscreen_steps_write_scroll_s_position_as))
                 } else null
                 Step(raw, StepKind.SCROLL, target = t, text = dir, until = until, untilMs = untilMs)
             }
@@ -548,6 +552,12 @@ internal object Steps {
             val n = first.drop(1).toIntOrNull() ?: bad(raw, tr(S.vscreen_steps_write_an_element_number_after))
             return StepTarget.Ref(n) to ms
         }
+        val joined = a.joinToString(" ").trim()
+        if (joined.startsWith("icon:", ignoreCase = true)) {
+            val nm = joined.substringAfter(':').trim()
+            if (nm.isEmpty()) bad(raw, tr(S.vscreen_notes_icon_usage))
+            return StepTarget.Icon(nm, dx, dy) to ms
+        }
         val nums = numbers(a)
         if (nums != null) {
             // 1.1: one number alone is a word on the screen (a calculator's "1", a page number), not half a coordinate.
@@ -590,12 +600,21 @@ internal object Steps {
         return when (kind) {
             "text", "gone" -> {
                 if (v.isEmpty()) throw ActionError("INVALID_STEP", tr(S.vscreen_steps_write_text_after, kind, s))
+                if (kind == "gone" && v.startsWith("icon:", ignoreCase = true)) {
+                    val nm = v.substringAfter(':').trim()
+                    if (nm.isEmpty()) throw ActionError("INVALID_STEP", tr(S.vscreen_notes_icon_usage))
+                    return Cond(s, CondKind.ICON_GONE, text = nm)
+                }
                 // 1.4.0-beta4: `text:07 in x1,y1,x2,y2` only counts the words inside that area (a wheel's middle row, a
                 // slider's label), so a lesson can wait for a value to be selected, not just to be somewhere on screen.
                 val m = IN_AREA.find(v)
                 val w = m?.groupValues?.get(1)?.trim() ?: v
                 val a = m?.groupValues?.get(2)?.let { parseRect(it.replace(" ", ""), tr(S.vscreen_helpers_region)) }
                 Cond(s, if (kind == "text") CondKind.TEXT else CondKind.GONE, text = w, area = a)
+            }
+            "icon" -> {
+                if (v.isEmpty()) throw ActionError("INVALID_STEP", tr(S.vscreen_notes_icon_usage))
+                Cond(s, CondKind.ICON, text = v)
             }
             "change", "changed" -> Cond(s, CondKind.CHANGE, area = area())
             "still" -> Cond(s, CondKind.STILL, area = area())

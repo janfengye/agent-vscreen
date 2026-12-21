@@ -91,6 +91,8 @@ import com.kilon.agentvscreen.host.Readiness
 import com.kilon.agentvscreen.host.ServiceControl
 import com.kilon.agentvscreen.host.Wake
 import com.kilon.agentvscreen.tr
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
@@ -123,7 +125,7 @@ fun OverviewTab(bottom: Dp) {
     val ctx = LocalContext.current
     val app = LocalApp.current
     val nav = LocalNav.current
-    val s by BackgroundOperation.state.collectWhileVisible(BackgroundOperation.state.value)
+    val s by BackgroundOperation.state.collectWhileVisible()
     var health by remember { mutableStateOf<List<Readiness.Item>>(emptyList()) }
     var tasks by remember { mutableStateOf<List<TaskLog.Card>>(emptyList()) }
     var taskSeen by remember { mutableStateOf(true) }
@@ -157,7 +159,7 @@ fun OverviewTab(bottom: Dp) {
     val mode = modeOf(s)
     // What only the user can fix. A stop the user pressed is not "broken": the stage says it and offers to resume.
     // 1.4.0-beta4: a service the user turned off is their choice, not a fault: the stage says so (no fix card).
-    val svc by ServiceControl.state.collectWhileVisible(ServiceControl.state.value)
+    val svc by ServiceControl.state.collectWhileVisible()
     val off = svc == ServiceControl.State.BLOCKED
     val problems = health.filter { it.code != "user_stopped" && it.code != "service_off" && (it.blocking || it.code in setOf("no_accessibility", "accessibility_cannot_see_display", "frozen_in_background")) }
     val setupLeft = app.items.isNotEmpty() && !app.allOk
@@ -191,7 +193,7 @@ fun OverviewTab(bottom: Dp) {
             AnimatedContent(home, modifier = m, transitionSpec = { fadeIn(tween(260)) togetherWith fadeOut(tween(200)) }, label = "stage") { h ->
                 Box(Modifier.padding(horizontal = 12.dp, vertical = 6.dp)) {
                     when (h) {
-                        Home.ACTING, Home.IDLE -> Stage(s, mode, tasks.firstOrNull(), off) { shield = true }
+                        Home.ACTING, Home.IDLE -> Stage(s, mode, tasks.firstOrNull(), off, svc == ServiceControl.State.HIDDEN) { shield = true }
                         Home.BROKEN -> FixCard(problems, setupLeft)
                         Home.FIRST -> FirstUse(setupLeft)
                     }
@@ -237,12 +239,13 @@ fun OverviewTab(bottom: Dp) {
  * landscape screen gets the card's full width with the words under it instead of a sliver beside them.
  */
 @Composable
-private fun Stage(s: BackgroundOperation.State, mode: Mode, last: TaskLog.Card?, off: Boolean = false, power: () -> Unit = {}) {
+private fun Stage(s: BackgroundOperation.State, mode: Mode, last: TaskLog.Card?, off: Boolean = false, onDemand: Boolean = false, power: () -> Unit = {}) {
     val ctx = LocalContext.current
     val live = s.displayId != null && !s.idle
     val ratio = if (s.screenHeight > 0) s.screenWidth.toFloat() / s.screenHeight else 0.45f
     val (app, icon) = appOf(last?.takeIf { it.running }?.pkg)
-    val open = { MainDisplay.start(ctx, Intent(ctx, FullscreenActivity::class.java)) }
+    val appCtx = ctx.applicationContext
+    val open = { Surface.openLive(appCtx) }
     val picture = @Composable { m: Modifier ->
         Box(m.aspectRatio(ratio).glowBorder(if (live) mode else Mode.IDLE, 16.dp, pad = 5.dp).clickable(enabled = s.displayId != null) { open() }) {
             if (s.displayId != null) ScreenThumb(s.ownerSessionId ?: "default", Modifier.fillMaxSize(), 16.dp)
@@ -255,7 +258,7 @@ private fun Stage(s: BackgroundOperation.State, mode: Mode, last: TaskLog.Card?,
             picture(Modifier.fillMaxWidth())
             Spacer(Modifier.height(14.dp))
             Row(verticalAlignment = Alignment.Bottom) {
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) { StageWords(s, mode, last, live, app, icon, off) }
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) { StageWords(s, mode, last, live, app, icon, off, onDemand) }
                 Spacer(Modifier.width(8.dp))
                 StageActions(s, live, open, off, power)
             }
@@ -263,7 +266,7 @@ private fun Stage(s: BackgroundOperation.State, mode: Mode, last: TaskLog.Card?,
             picture(Modifier.width(112.dp))
             Spacer(Modifier.width(16.dp))
             Column(Modifier.weight(1f).height(112.dp / ratio), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                StageWords(s, mode, last, live, app, icon, off)
+                StageWords(s, mode, last, live, app, icon, off, onDemand)
                 Spacer(Modifier.weight(1f))
                 StageActions(s, live, open, off, power)
             }
@@ -272,14 +275,27 @@ private fun Stage(s: BackgroundOperation.State, mode: Mode, last: TaskLog.Card?,
 }
 
 @Composable
-private fun StageWords(s: BackgroundOperation.State, mode: Mode, last: TaskLog.Card?, live: Boolean, app: String?, icon: androidx.compose.ui.graphics.ImageBitmap?, off: Boolean) {
+private fun StageWords(s: BackgroundOperation.State, mode: Mode, last: TaskLog.Card?, live: Boolean, app: String?, icon: androidx.compose.ui.graphics.ImageBitmap?, off: Boolean, onDemand: Boolean = false) {
     val c = MiuixTheme.colorScheme
+    val serviceAlive by HostService.alive.collectWhileVisible()
+    val statusLine = when {
+        live -> (app ?: tr(S.overview_screen)) + " · ${s.screenWidth}×${s.screenHeight}"
+        s.displayId != null && s.powerSaving -> tr(S.overview_background_screen_paused_power_saving)
+        off -> tr(S.overview_service_off)
+        onDemand && !serviceAlive -> tr(S.connect_on_demand)
+        else -> tr(S.overview_standby)
+    }
+    val mainLine = when {
+        live -> humanAction(LocalContext.current, s.action ?: Palette.word(mode))
+        off -> tr(S.overview_the_service_is_off_agents)
+        onDemand && !serviceAlive -> tr(S.overview_on_demand_ready_to_open)
+        else -> tr(S.overview_standby_created_when_an_agent)
+    }
     Row(verticalAlignment = Alignment.CenterVertically) {
         if (live && icon != null) { AppBadge(icon, 22.dp); Spacer(Modifier.width(8.dp)) }
-        Text(if (live) (app ?: tr(S.overview_screen)) + " · ${s.screenWidth}×${s.screenHeight}" else tr(S.overview_background_screen_paused_power_saving),
-            fontSize = 13.sp, color = c.onSurfaceVariantSummary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(statusLine, fontSize = 13.sp, color = c.onSurfaceVariantSummary, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
-    AnimatedContent(if (live) humanAction(LocalContext.current, s.action ?: Palette.word(mode)) else if (off) tr(S.overview_the_service_is_off_agents) else tr(S.overview_standby_created_when_an_agent),
+    AnimatedContent(mainLine,
         transitionSpec = { fadeIn(tween(220)) togetherWith fadeOut(tween(160)) }, label = "step") { t ->
         Text(t, fontSize = 18.sp, lineHeight = 24.sp, fontWeight = FontWeight.SemiBold, maxLines = 3, overflow = TextOverflow.Ellipsis)
     }
@@ -300,9 +316,16 @@ private fun StageActions(s: BackgroundOperation.State, live: Boolean, open: () -
     if (picking) AppPickerDialog(onDismiss = { picking = false }) { a ->
         picking = false
         host.say(tr(S.overview_opening_on_the_background_screen, a.label))
+        val appCtx = ctx.applicationContext
         Thread({
-            com.kilon.agentvscreen.core.ManualScreen.open(ctx.applicationContext, a.pkg)
-                .onSuccess { host.say(it); open() }.onFailure { host.say(it.message ?: tr(S.overview_could_not_open_it)) }
+            com.kilon.agentvscreen.core.ManualScreen.open(appCtx, a.pkg)
+                .onSuccess { msg ->
+                    host.say(msg)
+                    android.os.Handler(android.os.Looper.getMainLooper()).post {
+                        if (BackgroundOperation.state.value.displayId != null) Surface.openLive(appCtx)
+                    }
+                }
+                .onFailure { host.say(it.message ?: tr(S.overview_could_not_open_it)) }
         }, "vscreen-manual-open").apply { isDaemon = true }.start()
     }
     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -487,13 +510,7 @@ private fun NeedsGroup() {
     var tick by remember { mutableIntStateOf(0) }
     ObserveUiUpdates(enabled = refused.isNotEmpty(), fallbackMs = 5_000L) { tick++ }
     val queue = remember(refused, s.ownerSessionId, tick) { com.kilon.agentvscreen.host.Needs.waitingNow(owner = s.ownerSessionId) }
-    // 2.1.0-beta1: private query requests wait here too; they are reviewed in the on-device queries on the user's screen.
-    val privateBroker by com.kilon.agentvscreen.api.PrivateQueries.current.collectAsState()
-    var privateWaiting by remember { mutableIntStateOf(0) }
-    ObserveUiUpdates(privateBroker, enabled = privateBroker != null, sources = listOfNotNull(privateBroker?.revision)) {
-        privateWaiting = withContext(Dispatchers.IO) { privateBroker?.waiting() ?: 0 }
-    }
-    val n = strongPending.size + asks.size + (if (review != null) 1 else 0) + given.size + queue.size + (if (privateWaiting > 0) 1 else 0)
+    val n = strongPending.size + asks.size + (if (review != null) 1 else 0) + given.size + queue.size
     AnimatedVisibility(n > 0, enter = slideInVertically(tween(380)) { -it / 3 } + fadeIn(tween(300)) + expandVertically(tween(380)),
         exit = fadeOut(tween(220)) + shrinkVertically(tween(320))) {
         Column {
@@ -530,15 +547,6 @@ private fun NeedsGroup() {
                     tr(S.overview_open)) {
                     ctx.packageManager.getLaunchIntentForPackage(g.pkg)?.let { MainDisplay.start(ctx, it.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) }
                 }
-            }
-            if (privateWaiting > 0) {
-                val manual = s.displayId != null && com.kilon.agentvscreen.core.ManualScreen.isManual(s.ownerSessionId)
-                NeedCard(tr(S.private_query_need_title, privateWaiting), tr(S.private_query_where),
-                    if (manual) tr(S.overview_review) else null, {
-                        MainDisplay.start(ctx, android.content.Intent(ctx, FullscreenActivity::class.java)
-                            .putExtra(FullscreenActivity.EXTRA_PRIVATE_QUERIES, true)
-                            .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK or android.content.Intent.FLAG_ACTIVITY_SINGLE_TOP))
-                    })
             }
             queue.forEach { w ->
                 val who = com.kilon.agentvscreen.api.Agents.nameOfSession(w.session)
@@ -619,6 +627,7 @@ private fun NextCard(kind: String, big: String, what: String, onClick: () -> Uni
 private fun ShieldSheet(show: Boolean, close: () -> Unit) {
     val ctx = LocalContext.current
     val app = LocalApp.current
+    val nav = LocalNav.current
     val host = LocalHost.current
     val st = remember(show, app.tick) { if (show) com.kilon.agentvscreen.host.ThermalGuard.sampleNow(); ServiceControl.now(ctx) }
     val awake by HostService.alive.collectWhileVisible(HostService.isAlive)
@@ -649,6 +658,11 @@ private fun ShieldSheet(show: Boolean, close: () -> Unit) {
             ServiceChoice(Icons.Filled.Block, tr(S.overview_off),
                 tr(S.overview_everything_stops_including_public_and),
                 st == ServiceControl.State.BLOCKED, danger = true) { pick(ServiceControl.State.BLOCKED) }
+            Box(Modifier.fillMaxWidth().padding(horizontal = 12.dp), contentAlignment = Alignment.CenterEnd) {
+                LinkButton(compact = true, onClick = { close(); nav.go(Route.Lifecycle) }) {
+                    Text(tr(S.close_behavior_shield_link), fontSize = 13.sp)
+                }
+            }
             HostService.server?.lastError?.let { e -> Note(e, Palette.stopped, Modifier.padding(horizontal = 24.dp, vertical = 8.dp)) }
             if (HostService.server?.lastError == null) HostService.server?.portNote?.let { n -> Note(n, MiuixTheme.colorScheme.onSurfaceVariantSummary, Modifier.padding(horizontal = 24.dp, vertical = 8.dp)) }
         }

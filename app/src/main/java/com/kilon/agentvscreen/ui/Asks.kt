@@ -94,25 +94,27 @@ internal fun AskMark(size: Float, count: Int = 1, alpha: Float = 1f) {
 }
 
 /**
- * Dark glass, over the background screen. [k] scales with the floating window.
+ * Unified white-purple frosted glass card over the floating window. [k] scales with the window.
  */
 @Composable
 internal fun AskQuick(a: UserAsk.Ask, count: Int, k: Float, modifier: Modifier = Modifier) {
     val ctx = LocalContext.current
+    val cs = MiuixTheme.colorScheme
     val shape = RoundedCornerShape((18 * k).dp)
     Column(
-        modifier.eatTouches().glassDark(shape).padding(horizontal = (12 * k).dp, vertical = (11 * k).dp),
+        modifier.eatTouches().glassSheet(shape).border(1.dp, cs.primary.copy(alpha = 0.30f), shape)
+            .padding(horizontal = (12 * k).dp, vertical = (11 * k).dp),
         verticalArrangement = Arrangement.spacedBy((8 * k).dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             AskMark(16 * k)
             Spacer(Modifier.width((6 * k).dp))
-            Text(AskWords.who(a), color = Color(0xCCFFFFFF), fontSize = (10.5f * k).sp, fontWeight = FontWeight.Medium,
+            Text(AskWords.who(a), color = cs.primary, fontSize = (10.5f * k).sp, fontWeight = FontWeight.SemiBold,
                 maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-            if (count > 1) Text(tr(S.asks_more_count, count - 1), color = Color(0x99FFFFFF), fontSize = (10 * k).sp)
+            if (count > 1) Text(tr(S.asks_more_count, count - 1), color = cs.onSurfaceVariantSummary, fontSize = (10 * k).sp)
         }
-        Text(a.title, color = Color.White, fontSize = (13.5f * k).sp, lineHeight = (18 * k).sp, fontWeight = FontWeight.SemiBold, maxLines = 4, overflow = TextOverflow.Ellipsis)
-        if (a.detail.isNotBlank()) Text(a.detail, color = Color(0xB3FFFFFF), fontSize = (10.5f * k).sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        Text(a.title, color = cs.onSurface, fontSize = (13.5f * k).sp, lineHeight = (18 * k).sp, fontWeight = FontWeight.SemiBold, maxLines = 4, overflow = TextOverflow.Ellipsis)
+        if (a.detail.isNotBlank()) Text(a.detail, color = cs.onSurfaceVariantSummary, fontSize = (10.5f * k).sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
         when (a.kind) {
             UserAsk.Kind.CONFIRM -> Row(horizontalArrangement = Arrangement.spacedBy((8 * k).dp)) {
                 GlassPill(tr(S.ask_activity_allow), true, k, Modifier.weight(1f)) { AskWords.answer(ctx, a, true) }
@@ -121,8 +123,8 @@ internal fun AskQuick(a: UserAsk.Ask, count: Int, k: Float, modifier: Modifier =
             UserAsk.Kind.CHOOSE -> Column(verticalArrangement = Arrangement.spacedBy((6 * k).dp)) {
                 a.options.take(4).forEachIndexed { i, o ->
                     Row(
-                        Modifier.fillMaxWidth().clip(RoundedCornerShape((12 * k).dp)).background(Glass.darkChip)
-                            .border(1.dp, Color(0x1FFFFFFF), RoundedCornerShape((12 * k).dp)).clickable { AskWords.choose(ctx, a, i) }
+                        Modifier.fillMaxWidth().clip(RoundedCornerShape((12 * k).dp)).background(cs.surfaceContainerHigh)
+                            .border(1.dp, cs.dividerLine, RoundedCornerShape((12 * k).dp)).clickable { AskWords.choose(ctx, a, i) }
                             .padding(horizontal = (8 * k).dp, vertical = (7 * k).dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
@@ -130,10 +132,10 @@ internal fun AskQuick(a: UserAsk.Ask, count: Int, k: Float, modifier: Modifier =
                             Text(AskWords.letter(i), color = Color.White, fontSize = (10 * k).sp, fontWeight = FontWeight.Bold)
                         }
                         Spacer(Modifier.width((8 * k).dp))
-                        Text(o, color = Color.White, fontSize = (12 * k).sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(o, color = cs.onSurface, fontSize = (12 * k).sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 }
-                Text(tr(S.ask_activity_decline), color = Color(0x99FFFFFF), fontSize = (11 * k).sp,
+                Text(tr(S.ask_activity_decline), color = cs.onSurfaceVariantSummary, fontSize = (11 * k).sp,
                     modifier = Modifier.align(Alignment.End).clip(RoundedCornerShape(50)).clickable { AskWords.answer(ctx, a, false) }
                         .padding(horizontal = (8 * k).dp, vertical = (3 * k).dp))
             }
@@ -141,7 +143,7 @@ internal fun AskQuick(a: UserAsk.Ask, count: Int, k: Float, modifier: Modifier =
             // "不回答" was cut to "不回答…").
             else -> Column(verticalArrangement = Arrangement.spacedBy((4 * k).dp)) {
                 GlassPill(AskWords.go(a.kind), true, k, Modifier.fillMaxWidth()) { AskWords.openPage(ctx, a) }
-                Text(tr(S.ask_activity_decline), color = Color(0x99FFFFFF), fontSize = (11 * k).sp, maxLines = 1, softWrap = false,
+                Text(tr(S.ask_activity_decline), color = cs.onSurfaceVariantSummary, fontSize = (11 * k).sp, maxLines = 1, softWrap = false,
                     modifier = Modifier.align(Alignment.End).clip(RoundedCornerShape(50)).clickable { AskWords.answer(ctx, a, false) }
                         .padding(horizontal = (8 * k).dp, vertical = (3 * k).dp))
             }
@@ -149,14 +151,18 @@ internal fun AskQuick(a: UserAsk.Ask, count: Int, k: Float, modifier: Modifier =
     }
 }
 
-/** Light glass, at the top of the app's home page. */
+/** Native Miuix card, at the top of the app's home page. */
 @Composable
 internal fun HomeAskCard(a: UserAsk.Ask, count: Int) {
     val ctx = LocalContext.current
+    val cs = MiuixTheme.colorScheme
     val now = rememberNow(time = Clock::monoMs)
+    val shape = RoundedCornerShape(20.dp)
     Column(
-        Modifier.fillMaxWidth().glass(RoundedCornerShape(24.dp))
-            .border(1.5.dp, Brush.linearGradient(listOf(Color(0xFF8B7CFF), Palette.asking)), RoundedCornerShape(24.dp))
+        Modifier.fillMaxWidth()
+            .clip(shape)
+            .background(cs.surfaceContainer)
+            .border(1.2.dp, cs.primary.copy(alpha = 0.35f), shape)
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
@@ -226,18 +232,21 @@ internal object ReviewWords {
 @Composable
 internal fun ReviewQuick(r: com.kilon.agentvscreen.cmd.Teach.Result, k: Float, modifier: Modifier = Modifier) {
     val ctx = LocalContext.current
+    val cs = MiuixTheme.colorScheme
+    val shape = RoundedCornerShape((18 * k).dp)
     var sure by remember(r) { mutableStateOf(false) }
-    Column(modifier.eatTouches().glassDark(RoundedCornerShape((18 * k).dp)).padding(horizontal = (12 * k).dp, vertical = (11 * k).dp),
+    Column(modifier.eatTouches().glassSheet(shape).border(1.dp, cs.primary.copy(alpha = 0.30f), shape)
+        .padding(horizontal = (12 * k).dp, vertical = (11 * k).dp),
         verticalArrangement = Arrangement.spacedBy((8 * k).dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             AskMark(16 * k)
             Spacer(Modifier.width((6 * k).dp))
-            Text(ReviewWords.who(r), color = Color(0xCCFFFFFF), fontSize = (10.5f * k).sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(ReviewWords.who(r), color = cs.primary, fontSize = (10.5f * k).sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
-        Text(ReviewWords.title(r), color = Color.White, fontSize = (13.5f * k).sp, fontWeight = FontWeight.SemiBold)
+        Text(ReviewWords.title(r), color = cs.onSurface, fontSize = (13.5f * k).sp, fontWeight = FontWeight.SemiBold)
         Column(verticalArrangement = Arrangement.spacedBy((4 * k).dp)) {
             GlassPill(tr(S.asks_review_and_save), true, k, Modifier.fillMaxWidth()) { ReviewWords.open(ctx) }
-            Text(if (sure) tr(S.asks_discard_for_sure) else tr(S.asks_discard), color = if (sure) Palette.stopped else Color(0x99FFFFFF), fontSize = (11 * k).sp,
+            Text(if (sure) tr(S.asks_discard_for_sure) else tr(S.asks_discard), color = if (sure) Palette.stopped else cs.onSurfaceVariantSummary, fontSize = (11 * k).sp,
                 modifier = Modifier.align(Alignment.End).clip(RoundedCornerShape(50)).clickable { if (sure) ReviewWords.discard(ctx, r) else sure = true }.padding(horizontal = (8 * k).dp, vertical = (3 * k).dp))
         }
     }

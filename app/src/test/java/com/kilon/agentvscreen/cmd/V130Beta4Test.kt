@@ -59,6 +59,12 @@ class V130Beta4Test {
         assertTrue(com.kilon.agentvscreen.host.Readiness.now(app).any { it.code == "service_off" && it.blocking })
         ServiceControl.allow(app, "test")
         assertEquals(ServiceControl.State.HIDDEN, ServiceControl.now(app))
+        // BLOCKED refuses ManualScreen.open with the service-off error, while HIDDEN (on-demand) wakes instead.
+        Prefs.setBlocked(app, true)
+        val blockedErr = com.kilon.agentvscreen.core.ManualScreen.open(app, "com.android.settings").exceptionOrNull()
+        assertNotNull(blockedErr)
+        assertEquals(com.kilon.agentvscreen.tr(com.kilon.agentvscreen.S.manual_screen_the_service_is_off_turn), blockedErr!!.message)
+        ServiceControl.allow(app, "test")
         Prefs.setServiceOn(app, true)
         assertEquals(ServiceControl.State.ON, ServiceControl.now(app))
         assertNull(ServiceControl.sub(app))

@@ -100,6 +100,7 @@ object VScreenRecorder {
 
     private fun offerInternal(d: VScreenDisplay, frame: Bitmap, version: Long, pkg: String?, respectGap: Boolean) {
         runCatching {
+            if (d.isAllZeroVersion(version) || d.latestAllZero) return
             val t = track(d) ?: return
             val now = Clock.wallMs() // original frame naming/rewind epoch
             val tick = Clock.monoMs()

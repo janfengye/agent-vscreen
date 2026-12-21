@@ -45,8 +45,13 @@ object ExitInfo {
     @Volatile var last: String? = null; private set
 
     fun init(ctx: android.content.Context) {
+        CrashStore.init(ctx)
         // 1.4.2: a background thread's exception ends that thread, not the process (see ThreadGuard).
-        com.kilon.agentvscreen.core.ThreadGuard.install({ AppLogger.error("Crash", it) }) { tag, t -> Swallowed.note(tag, t) }
+        com.kilon.agentvscreen.core.ThreadGuard.install(
+            log = { AppLogger.error("Crash", it) },
+            onFatal = { t, e -> CrashStore.recordFatal(t.name, e, ctx) },
+            note = { tag, t -> Swallowed.note(tag, t) },
+        )
         com.kilon.agentvscreen.core.LoopWatchdog.process.attachLogger { name, msg, err ->
             val suffix = err?.let { " / ${it.javaClass.simpleName}: ${it.message?.take(160)}" } ?: ""
             AppLogger.warning("Watchdog/$name", "$msg$suffix")

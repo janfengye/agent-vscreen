@@ -6,14 +6,22 @@ import com.kilon.agentvscreen.core.BackgroundOperation
 import com.kilon.agentvscreen.core.Vendor
 import com.kilon.agentvscreen.core.VScreenDisplayService
 import com.kilon.agentvscreen.host.AppLogger
+import com.kilon.agentvscreen.host.AppFront
+import com.kilon.agentvscreen.host.CloseBehavior
+import com.kilon.agentvscreen.host.CrashStore
 import com.kilon.agentvscreen.host.DiagReport
 import com.kilon.agentvscreen.host.DiagRequest
 import com.kilon.agentvscreen.host.DiagSection
+import com.kilon.agentvscreen.host.DiagTriage
+import com.kilon.agentvscreen.host.ExitInfo
 import com.kilon.agentvscreen.host.FeedbackTopic
+import com.kilon.agentvscreen.host.HostService
 import com.kilon.agentvscreen.host.LogDigest
 import com.kilon.agentvscreen.host.ProcLoad
 import com.kilon.agentvscreen.host.Audit
+import com.kilon.agentvscreen.host.ServiceControl
 import com.kilon.agentvscreen.host.Swallowed
+import com.kilon.agentvscreen.api.ApiConfig
 import com.kilon.agentvscreen.tr
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -39,13 +47,47 @@ internal fun diagReport(context: android.content.Context, request: DiagRequest =
     val dev = Vendor.device
     val fmt = SimpleDateFormat("MM-dd HH:mm:ss", Locale.ROOT)
     val out = ArrayList<DiagSection>()
+    val log = AppLogger.tail(600)
+    val problems = LogDigest.problems(log)
+    val svcMode = runCatching { ServiceControl.now(context) }.getOrDefault(ServiceControl.State.ON)
+    val closeSnap = runCatching { CloseBehavior.load(context) }.getOrDefault(CloseBehavior.Snapshot())
+    val curDisplay = BackgroundOperation.currentDisplay()
 
     out += DiagSection("head", "", buildString {
         appendLine("Agent-VScreen ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE}), service protocol ${VScreenDisplayService.PROTOCOL}")
-        appendLine("device: ${dev.vendor} ${dev.brand} ${dev.model}, sdk ${dev.sdk}, vendor layer ${Vendor.current.javaClass.simpleName}, os ${dev.os}")
-        appendLine("connection: ${st.connection.name}" + (st.connectionError?.let { " ($it)" } ?: "") + ", screen: " + (st.displayId?.let { "display $it" } ?: "none") + ", tasks running: ${Tasks.running()}")
+        appendLine("device: ${dev.vendor} ${dev.brand} ${dev.model}, Android ${android.os.Build.VERSION.RELEASE} (sdk ${dev.sdk}), vendor layer ${Vendor.current.javaClass.simpleName}, os ${dev.os}")
+        appendLine("service: mode=${svcMode.name} (alive=${HostService.isAlive}), port=127.0.0.1:${ApiConfig.port}" +
+            (HostService.server?.lastError?.let { ", error=${LogDigest.scrub(it)}" } ?: "") +
+            ", exclude_recents=${closeSnap.excludeFromRecents}, close=recents:${closeSnap.recents.key}/note:${closeSnap.notification.key}/window:${closeSnap.window.key}")
+        val screenDesc = st.displayId?.let { id ->
+            val kind = curDisplay?.let { if (it.shellOwned) "shell" else "app-owned" } ?: "?"
+            "display $id ${st.screenWidth}x${st.screenHeight} ($kind)"
+        } ?: "none"
+        appendLine("connection: ${st.connection.name}" + (st.connectionError?.let { " (${LogDigest.scrub(it)})" } ?: "") +
+            ", screen: $screenDesc, front: ${AppFront.visible}, tasks running: ${Tasks.running()}")
         append("queue: " + (VScreenOffloadHandler.queueHolder ?: "idle"))
     })
+
+    val triageFacts = DiagTriage.collect(context, problems)
+    val findings = DiagTriage.diagnose(triageFacts, request.topic)
+    DiagTriage.formatBrief(findings)?.let { triageText ->
+        out += DiagSection("triage", "auto-triage", triageText, brief = triageText)
+    }
+
+    val lastCrash = CrashStore.latest(context)
+    val crashRecent = lastCrash?.ageRecent() == true
+    val crashTopics = if (crashRecent) FeedbackTopic.ALL else setOf(FeedbackTopic.CRASH, FeedbackTopic.OTHER)
+    if (request.includes(crashTopics) && (lastCrash != null || ExitInfo.last != null)) {
+        val fullCrash = buildString {
+            ExitInfo.last?.let { appendLine("previous exit: $it") }
+            lastCrash?.let { appendLine("last fatal crash:\n${it.formatted(18)}") }
+        }.trimEnd()
+        val briefCrash = buildString {
+            ExitInfo.last?.let { appendLine("previous exit: $it") }
+            lastCrash?.let { appendLine("last fatal crash:\n${it.formatted(10)}") }
+        }.trimEnd()
+        out += DiagSection("crash", "crash", fullCrash, brief = briefCrash, topics = crashTopics)
+    }
 
     // What uses the CPU and the battery: the first thing a power report needs.
     val loadTopics = setOf(FeedbackTopic.POWER, FeedbackTopic.OTHER)
@@ -85,7 +127,8 @@ internal fun diagReport(context: android.content.Context, request: DiagRequest =
             BackgroundOperation.currentDisplay()?.let { d ->
                 appendLine("display flags: ${VScreenDisplayService.flagNames(d.flags).joinToString("|")}, shell_owned=${d.shellOwned}, own_power_group=${com.kilon.agentvscreen.core.VScreenAwake.canWakeAlone(d)}")
             }
-            com.kilon.agentvscreen.core.VScreenDisplay.lastRemoteError?.let { appendLine("screen service error: $it") }
+            com.kilon.agentvscreen.core.VScreenDisplay.lastRemoteError?.let { appendLine("screen service error: ${LogDigest.scrub(it)}") }
+            com.kilon.agentvscreen.core.VScreenRemoteDisplay.lastBindError?.let { appendLine("screen service bind error: ${LogDigest.scrub(it)}") }
             com.kilon.agentvscreen.core.VScreenRemoteDisplay.rejectedFlags.forEach { appendLine("display flags refused: $it") }
             appendLine("input reach: ${com.kilon.agentvscreen.core.InputReach.diagSummary(st.displayId)}")
             // 2.0.4-beta6: dead picture feed (flat picture while accessibility reads a page), reconnects and recoveries.
@@ -98,7 +141,8 @@ internal fun diagReport(context: android.content.Context, request: DiagRequest =
                     now != null -> "flat over a readable page, ${now.tries} silent reconnect(s) this time"
                     else -> "ok"
                 }
-                appendLine("picture feed: $state; reconnects ${pf.reattaches}, came back ${pf.recoveries}")
+                val detail = shown?.let { com.kilon.agentvscreen.core.VScreenPerception.feedDiag(it.displayId) }
+                appendLine("picture feed: $state; reconnects ${pf.reattaches}, came back ${pf.recoveries}" + (detail?.let { " ($it)" } ?: ""))
             }
             append("hold: ${ActHold.diagSummary()}")
         }, topics = screenTopics)
@@ -148,8 +192,6 @@ internal fun diagReport(context: android.content.Context, request: DiagRequest =
             cmds.take(40).joinToString("\n") { c -> "  ${fmt.format(Date(c.at))} ${c.verb} → ${c.code.ifEmpty { "-" }} ${c.ms}ms" + if (c.remote) " (remote)" else "" },
         brief = LogDigest.commandSummary(cmds, System.currentTimeMillis(), { fmt.format(Date(it)) }))
 
-    val log = AppLogger.tail(600)
-    val problems = LogDigest.problems(log)
     out += DiagSection("problems", "warnings and errors", LogDigest.formatProblems(problems, 40), brief = LogDigest.formatProblems(problems, 15))
 
     if (request.includes(watchdogTopics)) {
@@ -189,8 +231,10 @@ internal fun gateBrief(g: org.json.JSONObject?): String {
         (if (bad.isEmpty()) "" else ", unhealthy: " + bad.joinToString(", "))
 }
 
-/** For the app's own "copy diagnostics" button. */
+/** For the app's own "copy diagnostics" and guided feedback UI. */
 object Diag {
     fun text(context: android.content.Context): String = diagText(context)
     fun report(context: android.content.Context, request: DiagRequest = DiagRequest()): DiagReport = diagReport(context, request)
+    fun triage(context: android.content.Context, topic: FeedbackTopic? = null): List<DiagTriage.Finding> =
+        DiagTriage.diagnose(DiagTriage.collect(context), topic)
 }

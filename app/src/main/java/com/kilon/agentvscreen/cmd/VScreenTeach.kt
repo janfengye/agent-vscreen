@@ -17,6 +17,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import java.util.concurrent.Executors
 import java.util.concurrent.Future
+import java.util.concurrent.ScheduledFuture
 import java.util.concurrent.TimeUnit
 import kotlin.math.abs
 import kotlin.math.hypot
@@ -52,6 +53,8 @@ internal sealed class TeachEv {
         internal val startedMonoAt = Clock.monoMs()
         @Volatile var end = -1L
         @Volatile var cancelled = false
+        /** Matched saved visual icon name when the tap landed on a wordless icon saved via `note icon`. */
+        @Volatile var iconName: String? = null
     }
     /** [whole]: the field now reads [text] (the full screen box mirrors the field); otherwise [text] was added. */
     class Typed(override val t: Long, val text: String, val whole: Boolean = false) : TeachEv()
@@ -114,13 +117,17 @@ internal sealed interface Lesson {
 internal object Teach {
     const val MAX = Steps.MAX_STEPS
 
-    class Rec(val session: String, val displayId: Int, val purpose: String?, val askId: Int?, val name: String?,
-              val localGeneration: Long? = null) {
+    class Rec(val session: String, val displayId: Int, val purpose: String?, val askId: Int?, val name: String?) {
         val events = ArrayList<TeachEv>()
         val at = System.currentTimeMillis()
+        @Volatile var lastEventAt = at
         /** 1.4.0-beta4: the page the lesson starts from (read when 开始示范 is tapped); `use` checks it first. */
         @Volatile var start: TeachSnap? = null
+        @Volatile var startPic: TeachPic? = null
         @Volatile var startRead: Future<*>? = null
+        /** 2.1: periodic progress thumbnails sampled every ~3s during waits/transitions for the storyboard sheet. */
+        val progressPics = java.util.Collections.synchronizedList(ArrayList<Pair<Long, TeachPic>>())
+        @Volatile var progressTask: ScheduledFuture<*>? = null
         /** 1.4.0-beta4: 暂停记录: the user's touches still reach the screen but are not written down. */
         @Volatile var paused = false
         /** 1.4.0-beta10: the question itself, kept so its answer reaches the agent whatever happened to the list. */
@@ -137,7 +144,10 @@ internal object Teach {
                  val start: org.json.JSONObject? = null,
                  /** 1.4.0-beta10: the agent question it answers (key, token, session), for [deliver]. */
                  val ask: UserAsk.Ask? = null,
-                 val query: QueryLesson? = null)
+                 /** 2.1: the initial screen captured the moment recording started, shown as cell 0 ("起点"). */
+                 val startPic: TeachPic? = null,
+                 /** 2.1: periodic progress thumbnails captured during recording (elapsed ms from start -> picture). */
+                 val progressPics: List<Pair<Long, TeachPic>> = emptyList())
 
     @Volatile private var rec: Rec? = null
     private val _lesson = MutableStateFlow<Lesson>(Lesson.None)
@@ -162,6 +172,7 @@ internal object Teach {
     private fun sync() { UserAsk.bind(_lesson.value.askId) }
     private var current: TeachEv.Touch? = null
     private val reader = Executors.newSingleThreadExecutor { r -> Thread(r, "vscreen-teach").apply { isDaemon = true } }
+    private val progressTimer = Executors.newSingleThreadScheduledExecutor { r -> Thread(r, "vscreen-teach-pic").apply { isDaemon = true } }
 
     /** For tests: a reading without the phone. */
     internal var snapSource: ((Int) -> TeachSnap?)? = null
@@ -182,13 +193,24 @@ internal object Teach {
         val askId = askId0 ?: bound?.id
         val purpose = purpose0 ?: bound?.title
         val name = name0 ?: bound?.options?.firstOrNull()
-        val local = state.generation.takeIf {
-            askId == null && state.ownerSessionId == session && state.takeoverSessionId == session &&
-                com.kilon.agentvscreen.core.ManualScreen.isManual(session)
+        val r = Rec(session, id, purpose, askId, name)
+        r.startRead = reader.submit {
+            r.start = read(id)
+            r.startPic = grab()
         }
-        val r = Rec(session, id, purpose, askId, name, local)
-        r.startRead = reader.submit { r.start = read(id) }
-        synchronized(this) { rec = r; current = null; recState(r) }
+        r.progressTask = progressTimer.scheduleWithFixedDelay({
+            if (rec !== r || r.paused) return@scheduleWithFixedDelay
+            val now = System.currentTimeMillis()
+            if (now - r.lastEventAt < 2_200L || r.progressPics.size >= 10) return@scheduleWithFixedDelay
+            val pic = grab() ?: return@scheduleWithFixedDelay
+            val prev = r.progressPics.lastOrNull()?.second ?: r.startPic
+            if (prev == null || picDiffers(prev.bmp, pic.bmp)) {
+                r.progressPics += (now - r.at).coerceAtLeast(1_000L) to pic
+            } else {
+                pic.bmp.recycle()
+            }
+        }, 3_000L, 3_000L, TimeUnit.MILLISECONDS)
+        synchronized(this) { rec?.progressTask?.cancel(false); rec = r; current = null; recState(r) }
         sync(); Draft.clear()
         return true
     }
@@ -278,15 +300,28 @@ internal object Teach {
     }
 
     /**
-     * 1.3.0 (rainbow: "示范返回几张缩略图方便agent用视觉理解"): one small contact sheet of a lesson for an agent to look
-     * at. At most [SHEET_MAX] cells, 4 to a row: the screen before each of up to 7 kept steps (picked evenly when
-     * there are more), tap points circled, and the screen at the end. Each cell is labelled with the step's number and
-     * text. One picture, not one per step: it stays small (about 960 px wide) and fits any agent's image limit.
+     * Storyboard contact sheet for the agent: shows `起点` (initial screen when recording started), evenly spread key
+     * steps (numbered, tap points circled in red) plus periodic progress thumbnails (`+Xs`) captured during waits, and
+     * `结束` (final screen). Gives the agent visual ground truth for start-state checks and mid-flow checkpoints.
      */
     internal fun sheet(r: Result, keep: Set<Int>): android.graphics.Bitmap? = runCatching {
-        val steps = r.lines.withIndex().filter { it.index in keep }.mapIndexed { n, l -> Triple(n + 1, l.value, l.value.pic) }.filter { it.third != null }
-        val picked = spread(steps, SHEET_MAX - (if (r.endPic != null) 1 else 0))
-        val cells = picked.map { (n, l, p) -> Triple("$n " + (if (l.kind == "type") "type " + (if (l.secret) "***" else l.typed.orEmpty().take(10)) else l.head).take(24), p!!, l.at) } +
+        val stepCells = r.lines.withIndex().filter { it.index in keep }.mapIndexedNotNull { n, l ->
+            val p = l.value.pic ?: return@mapIndexedNotNull null
+            val tag = "#${n + 1} " + (if (l.value.kind == "type") "type " + (if (l.value.secret) "***" else l.value.typed.orEmpty().take(10)) else l.value.head).take(22)
+            Triple(tag, p, l.value.at)
+        }
+        val progCells = r.progressPics.map { (elapsedMs, p) ->
+            Triple("+${(elapsedMs / 1000L).coerceAtLeast(1L)}s", p, null as Pair<Int, Int>?)
+        }
+        val reserved = (if (r.startPic != null) 1 else 0) + (if (r.endPic != null) 1 else 0)
+        val midBudget = (SHEET_MAX - reserved).coerceAtLeast(1)
+        val midRaw = if (stepCells.size + progCells.size <= midBudget) stepCells + progCells
+            else {
+                val progBudget = minOf(progCells.size, maxOf(0, midBudget - minOf(stepCells.size, midBudget - 2)))
+                spread(stepCells, midBudget - progBudget) + spread(progCells, progBudget)
+            }
+        val cells = listOfNotNull(r.startPic?.let { Triple(tr(S.vscreen_teach_at_the_start), it, null as Pair<Int, Int>?) }) +
+            midRaw +
             listOfNotNull(r.endPic?.let { Triple(tr(S.vscreen_teach_at_the_end), it, null as Pair<Int, Int>?) })
         if (cells.isEmpty()) return null
         val cw = TeachPic.W; val ch = cells.maxOf { it.second.bmp.height }; val label = 26; val gap = 6
@@ -305,7 +340,30 @@ internal object Teach {
         out
     }.getOrNull()
 
-    const val SHEET_MAX = 8
+    const val SHEET_MAX = 12
+
+    /** Fast sampled pixel diff between two small thumbnails so static pauses do not duplicate progress tiles. */
+    private fun picDiffers(a: android.graphics.Bitmap, b: android.graphics.Bitmap): Boolean {
+        if (a.isRecycled || b.isRecycled || a.width != b.width || a.height != b.height) return true
+        val stepX = (a.width / 16).coerceAtLeast(1)
+        val stepY = (a.height / 24).coerceAtLeast(1)
+        var total = 0; var diff = 0
+        var y = stepY / 2
+        while (y < a.height) {
+            var x = stepX / 2
+            while (x < a.width) {
+                val p1 = a.getPixel(x, y); val p2 = b.getPixel(x, y)
+                val d = abs(((p1 shr 16) and 0xff) - ((p2 shr 16) and 0xff)) +
+                    abs(((p1 shr 8) and 0xff) - ((p2 shr 8) and 0xff)) +
+                    abs((p1 and 0xff) - (p2 and 0xff))
+                if (d > 36) diff++
+                total++
+                x += stepX
+            }
+            y += stepY
+        }
+        return total > 0 && diff * 100 >= total * 3
+    }
 
     /** Up to [n] of [xs], spread evenly, the first and the last always in. */
     internal fun <T> spread(xs: List<T>, n: Int): List<T> = when {
@@ -315,7 +373,7 @@ internal object Teach {
         else -> (0 until n).map { xs[(it * (xs.size - 1).toDouble() / (n - 1)).roundToInt()] }.distinct()
     }
 
-    fun cancel() { synchronized(this) { rec = null; current = null; typing = null; typingStart = null; _lesson.value = Lesson.None }; sync(); Draft.clear() }
+    fun cancel() { synchronized(this) { rec?.progressTask?.cancel(false); rec = null; current = null; typing = null; typingStart = null; _lesson.value = Lesson.None }; sync(); Draft.clear() }
 
     /**
      * 1.4.0-beta10: the background screen closed. What was recorded is not lost with it (saving needs no screen):
@@ -363,7 +421,29 @@ internal object Teach {
     private fun add(r: Rec, e: TeachEv) {
         if (r.events.size >= MAX) return
         r.events += e
-        e.pending = reader.submit { e.before = read(r.displayId); e.pic = grab() }
+        r.lastEventAt = System.currentTimeMillis()
+        e.pending = reader.submit {
+            e.before = read(r.displayId)
+            e.pic = grab()
+            if (e is TeachEv.Touch && wordsAt(e.before, e.x, e.y) == null) {
+                val pkg = e.before?.pkg
+                val saved = pkg?.let { VScreenMap.icons(it) }.orEmpty()
+                if (saved.isNotEmpty()) {
+                    val d = BackgroundOperation.state.value.ownerSessionId?.let { BackgroundOperation.previewDisplayFor(it) }
+                    val frame = d?.latestFrame()?.takeIf { !it.isRecycled }
+                    if (frame != null) {
+                        for (ic in saved) {
+                            val tpl = VScreenMap.iconBitmap(pkg!!, ic.name) ?: continue
+                            val hit = try { com.kilon.agentvscreen.core.VScreenGame.matchIcon(tpl, ic.permille(), frame) } finally { tpl.recycle() }
+                            if (hit != null && hit.first.contains(e.x, e.y)) {
+                                e.iconName = ic.name
+                                break
+                            }
+                        }
+                    }
+                }
+            }
+        }
         recState(r)
     }
 
@@ -452,6 +532,7 @@ internal object Teach {
             rec?.let { flushTyping(it) }
             // A finger still on the picture when Done is tapped is not a step (DESIGN §5.4).
             current?.cancelled = true
+            rec?.progressTask?.cancel(false)
             rec.also { rec = null; current = null; typing = null; typingStart = null }
         } ?: return
         _lesson.value = Lesson.Ending(r.askId, r.events.size)
@@ -470,10 +551,8 @@ internal object Teach {
             // A request that ended meanwhile is not answered: the lesson is saved as the user's own.
             val askId = r.askId?.takeIf { r.askEnded == null }
             val lines = translate(evs, end, size)
-            val query = r.localGeneration?.takeIf { g -> byDone && !screenGone && r.askId == null &&
-                BackgroundOperation.previewDisplayFor(r.session)?.let { it.generation == g && it.displayId == r.displayId } == true
-            }?.let { g -> app?.let { queryLesson(g, it, end, lines) } }
-            val res = Result(r.session, r.purpose, askId, r.name, app, lines, endPic, startJson(r.start), r.ask?.takeIf { askId != null }, query)
+            val progressCopy = synchronized(r.progressPics) { r.progressPics.toList() }
+            val res = Result(r.session, r.purpose, askId, r.name, app, lines, endPic, startJson(r.start), r.ask?.takeIf { askId != null }, r.startPic, progressCopy)
             val gone = screenGone || BackgroundOperation.state.value.displayId == null
             if (_lesson.value is Lesson.Ending) _lesson.value = Lesson.Review(res, gone)
             sync()
@@ -532,29 +611,110 @@ internal object Teach {
         ctx?.let { c -> runCatching { c.getSystemService(android.app.NotificationManager::class.java)?.cancel(NOTE_ID) } }
     }
 
-    // ── the starting page (1.4.0-beta4) ──
+    // ── the starting page (1.4.0-beta4 & 2.1 initial-state check) ──
 
-    /** The start as kept with the segment: the app, the screen (activity) and up to 5 words seen once there. */
-    internal fun startJson(sn: TeachSnap?): org.json.JSONObject? {
-        if (sn == null) return null
-        val words = texts(sn).map { it.text.trim() }.filter { sign(it) && unique(sn, it) }.distinct().take(5)
-        return org.json.JSONObject().put("app", sn.pkg ?: org.json.JSONObject.NULL).put("activity", sn.act ?: org.json.JSONObject.NULL).put("words", org.json.JSONArray(words))
+    private val DISPLAY_EXPR_RE = Regex("^[+-−]?[\\d,]+(?:\\.\\d+)?(?:\\s*[+\\-−×÷*/=]\\s*[\\d,.]+)*$")
+    private val CALC_OPS = setOf("+", "-", "−", "×", "÷", "=", "AC", "C", "CE", "%")
+
+    internal fun isCleanDisplay(s: String): Boolean {
+        val t = s.trim()
+        return t.isEmpty() || t == "0" || t == "0.0" || t == "0.00"
+    }
+
+    /** True when [els] looks like a calculator keypad (at least 5 distinct digit keys and an operator/clear key). */
+    private fun looksLikeCalculator(els: List<El>): Boolean {
+        val digits = HashSet<Char>()
+        var hasOp = false
+        for (e in els) {
+            val t = e.text.trim()
+            if (t.length == 1 && t[0] in '0'..'9') digits += t[0]
+            else if (t in CALC_OPS) hasOp = true
+        }
+        return digits.size >= 5 && hasOp
     }
 
     /**
-     * Whether the screen now is the lesson's start: the same app, and the same screen (activity) or most of the start's
-     * words on it. Null = yes; otherwise what the start looks like, for NOT_AT_START.
+     * Extract dynamic editable / calculator display state (excluding status bar and keypad buttons).
+     * Recognizes both editable inputs and clickable display TextViews (e.g. Honor Calculator's tap-to-copy output).
      */
-    internal fun atStart(start: org.json.JSONObject, pkg: String?, act: String?, shown: (String) -> Boolean): String? {
+    internal fun dynamicDisplayState(els: List<El>): Pair<Boolean, List<String>> {
+        val isCalc = looksLikeCalculator(els)
+        var hasDynamicSlot = isCalc
+        val maxY = els.maxOfOrNull { it.box.bottom } ?: 2000
+        // Keypad buttons sit in the lower portion of a calculator; the result display sits above them.
+        val calcKeypadTop = if (isCalc) {
+            els.filter { val t = it.text.trim(); t.length == 1 && t[0] in '0'..'9' }
+                .minOfOrNull { it.box.top } ?: (maxY / 2)
+        } else maxY
+        val dirty = ArrayList<String>()
+        for (e in els) {
+            if (e.password || e.box.top < 72) continue
+            val txt = e.text.trim()
+            if (e.editable) {
+                hasDynamicSlot = true
+                if (!e.placeholder && !isCleanDisplay(txt)) dirty += txt.take(40)
+            } else if (!e.placeholder && txt.length in 1..40 && DISPLAY_EXPR_RE.matches(txt)) {
+                val aboveKeypad = isCalc && e.box.bottom <= calcKeypadTop + 16
+                val largeDisplay = !e.clickable && e.box.height() >= 56 && txt.length >= 2
+                if (aboveKeypad || largeDisplay) {
+                    hasDynamicSlot = true
+                    if (!isCleanDisplay(txt)) dirty += txt
+                }
+            }
+        }
+        return hasDynamicSlot to dirty.distinct().take(2)
+    }
+
+    /** The start as kept with the segment: app, activity, up to 5 unique words, and clean-display state when present. */
+    internal fun startJson(sn: TeachSnap?): org.json.JSONObject? {
+        if (sn == null) return null
+        val words = texts(sn).map { it.text.trim() }.filter { sign(it) && unique(sn, it) }.distinct().take(5)
+        val (hasDynamic, dirty) = dynamicDisplayState(sn.els)
+        return org.json.JSONObject()
+            .put("app", sn.pkg ?: org.json.JSONObject.NULL)
+            .put("activity", sn.act ?: org.json.JSONObject.NULL)
+            .put("words", org.json.JSONArray(words))
+            .apply {
+                if (hasDynamic && dirty.isEmpty()) put("clean_display", true)
+            }
+    }
+
+    /**
+     * Whether the screen now matches the lesson's start: same app, same activity/words, AND if the lesson started with
+     * a clean input/calculator display (`clean_display = true`), the live screen must not carry stale leftover text or
+     * numbers (preventing e.g. Calculator `12+18` replaying on top of `30` into `3012+18`).
+     */
+    internal fun atStart(
+        start: org.json.JSONObject,
+        pkg: String?,
+        act: String?,
+        shown: (String) -> Boolean,
+    ): String? = atStart(start, pkg, act, shown, null)
+
+    internal fun atStart(
+        start: org.json.JSONObject,
+        pkg: String?,
+        act: String?,
+        shown: (String) -> Boolean,
+        liveDirtyDisplays: List<String>?,
+    ): String? {
         val app = start.optString("app").takeIf { it.isNotEmpty() && it != "null" }
         val sact = start.optString("activity").takeIf { it.isNotEmpty() && it != "null" }
         val words = start.optJSONArray("words")?.let { a -> (0 until a.length()).map { a.optString(it) } }.orEmpty()
         val sameApp = app == null || pkg == null || app == pkg
         val hits = words.count(shown)
         val ok = sameApp && (words.isEmpty() || hits * 2 >= words.size || (sact != null && act == sact && hits > 0))
-        if (ok) return null
-        return trPair("起点是 ${app ?: "某个应用"}" + (sact?.let { " 的 ${it.substringAfterLast('.')}" } ?: "") + (if (words.isNotEmpty()) "，页面上有「${words.joinToString("」「")}」" else ""),
-            "The start is ${app ?: "an app"}" + (sact?.let { " at ${it.substringAfterLast('.')}" } ?: "") + (if (words.isNotEmpty()) ", a page showing \"${words.joinToString("\", \"")}\"" else ""))
+        if (!ok) {
+            return trPair("起点是 ${app ?: "某个应用"}" + (sact?.let { " 的 ${it.substringAfterLast('.')}" } ?: "") + (if (words.isNotEmpty()) "，页面上有「${words.joinToString("」「")}」" else ""),
+                "The start is ${app ?: "an app"}" + (sact?.let { " at ${it.substringAfterLast('.')}" } ?: "") + (if (words.isNotEmpty()) ", a page showing \"${words.joinToString("\", \"")}\"" else ""))
+        }
+        if (start.optBoolean("clean_display", false) && !liveDirtyDisplays.isNullOrEmpty()) {
+            val left = liveDirtyDisplays.joinToString("」「")
+            val leftEn = liveDirtyDisplays.joinToString("\", \"")
+            return trPair("页面是对的，但初始状态不同：示范起点是清空/归零状态，当前画面还残留「$left」。请先清空/复位后再 use，或在段首加入清理步骤（如 try { tap AC }）",
+                "The page matches, but the initial state differs: the lesson started clean/cleared, while the screen still holds \"$leftEn\". Clear/reset first before running use, or add a cleanup step at the start of the segment (e.g. try { tap AC })")
+        }
+        return null
     }
 
     // ── from events to steps (pure) ──
@@ -768,18 +928,21 @@ internal object Teach {
         if (far < SLOP) {
             val press = ms >= PRESS_MS
             val words = wordsAt(e.before, e.x, e.y)
-            val anchor = if (words == null) anchorAt(e.before, e.x, e.y) else null
-            val target = words?.let { quote(it) } ?: anchor?.let { (t, d) -> "${quote(t)} ${off(d.first, size?.first)},${off(d.second, size?.second)}" } ?: pt(e.x, e.y)
+            val icon = if (words == null) e.iconName else null
+            val anchor = if (words == null && icon == null) anchorAt(e.before, e.x, e.y) else null
+            val target = words?.let { quote(it) }
+                ?: icon?.let { "icon:$it" }
+                ?: anchor?.let { (t, d) -> "${quote(t)} ${off(d.first, size?.first)},${off(d.second, size?.second)}" }
+                ?: pt(e.x, e.y)
             val verb = if (press) "press" else "tap"
             val head = if (press) "$verb $target ${((ms + 50) / 100 * 100).coerceIn(100, 10_000)}ms" else "$verb $target"
             val c = changeCond(e.before, next, listOfNotNull(words, anchor?.first).toSet())
             val what = (if (press) tr(S.vscreen_teach_held) else tr(S.vscreen_teach_tapped)) + (words?.let { tr(S.vscreen_teach_text, it) }
+                ?: icon?.let { " icon:$it" }
                 ?: anchor?.let { tr(S.vscreen_teach_beside, it.first) } ?: " (${e.x}, ${e.y})")
             val warn = when {
-                // 1.4.0-beta11: only when the screen really read the same. A change with no word fit to wait for (a
-                // number growing, a symbol added) is a change: the step simply has no `until`.
                 next != null && e.before != null && sameScreen(e.before!!, next) -> tr(S.vscreen_teach_no_change_was_read_afterwards_2)
-                words == null && anchor != null -> null
+                words == null && (icon != null || anchor != null) -> null
                 words == null -> tr(S.vscreen_teach_no_words_name_that_place)
                 else -> null
             }
@@ -950,12 +1113,12 @@ internal fun VScreenOffloadHandler.teachCmd(sid: String?, args: OffloadArgs): Na
         (st.optString("activity").takeIf { it.isNotEmpty() && it != "null" }?.substringAfterLast('.') ?: r.optString("app")) +
             (if (words.isNotEmpty()) tr(S.vscreen_notes_a_page_showing, words.joinToString("」「"), words.joinToString("\", \"")) else "")
     }
-    val next = trPair("先试一遍再交差：回到起点" + (startSeen?.let { "（$it）" } ?: "") + "，act \"$use\" 跑一次，看结果对不对。" +
-            "然后把只对这一次成立的地方改通用：这次的具体值换成参数（tap {1}）或通配（tap *关键字*、text:结果*）；要等的画面加 until；有时才弹的窗用 try 或 if 包住。" +
-            "改好用 note save $seg \"整段步骤\" 存回（起点核对保留），再跑一遍确认。note show $seg 看现在的步骤。",
-        "Try it once before you report back: go to the start" + (startSeen?.let { " ($it)" } ?: "") + ", run act \"$use\" and check the result. " +
-            "Then make what only held this time general: this run's values become blanks (tap {1}) or wildcards (tap *keyword*, text:Result*); add until where a screen must come; wrap popups that only sometimes show in try or if. " +
-            "Save it back with note save $seg \"<all steps>\" (the start check is kept) and run it again. note show $seg shows the steps now.")
+    val next = trPair("【示教后必做闭环】1. 先对照示教分镜拼图里的「起点」检查并复位初始状态（如计算器先点 AC 清零、清掉旧输入），跑一遍 act \"$use\" 并对照拼图「结束」帧验收效果；" +
+            "2. 把只对本次成立的值改通用：换参数（tap {1}）或通配（*关键字*），纯图标先用 note icon <名> x1,y1,x2,y2 存图再改成 tap icon:<名>；在段首用 try/if 守护脏初始态（如 try { tap AC }），易卡处补 until，关键转折可插 check \"对照拼图第N步确认...\" 供中间复核；" +
+            "3. 用 note save $seg \"整段步骤\" 存回修缮版，再用 note \"经验说明\" 记下关键前置条件（如重进是否保留上次状态），最后复跑确认。note show $seg 可随时重看步骤与拼图。",
+        "[Required post-teach loop] 1. Check [Now] against the storyboard's Start tile, reset any leftover state (e.g. tap AC on calculator, clear old input), run act \"$use\" once, and verify against the End tile. " +
+            "2. Generalise what only held for this run: turn values into blanks (tap {1}) or wildcards (*keyword*), save textless icons via `note icon <name> x1,y1,x2,y2` and rewrite coordinates to `tap icon:<name>`, guard dirty initial states with try/if (e.g. try { tap AC }), add until conditions, and insert `check \"verify against storyboard step N\"` at critical transitions. " +
+            "3. Save back with `note save $seg \"<all steps>\"`, record app gotchas with `note \"<lesson>\"`, and run once more to confirm. `note show $seg` displays steps and storyboard.")
     data.put("next", next)
     if (repeat) data.put("again", false).put("note", tr(S.vscreen_teach_this_segment_was_already_given))
     if (said.isNotEmpty()) data.put("said", org.json.JSONArray(said))
@@ -964,46 +1127,6 @@ internal fun VScreenOffloadHandler.teachCmd(sid: String?, args: OffloadArgs): Na
     return ok(args, data)
 }
 
-
-// Candidate literals from a personal, still-live demonstration. The user's review chooses
-// one actual page marker per input step. We never turn a coordinate, ranked text selector,
-// typing, choice toggle, a long press, or a dropped checkpoint into a runnable query.
-internal data class QueryStepDraft(val activity: String, val target: String, val markers: List<String>)
-internal data class QueryLesson(val generation: Long, val activity: String, val taps: List<QueryStepDraft>) {
-    fun reviewed(markers: List<String>): List<QueryTap> {
-        require(markers.size == taps.size)
-        return taps.mapIndexed { i, draft ->
-            require(markers[i] in draft.markers)
-            QueryTap(draft.activity, markers[i], draft.target)
-        }
-    }
-}
-
-internal fun queryLesson(generation: Long, pkg: String, terminal: TeachSnap?, lines: List<TeachLine>): QueryLesson? {
-    val end = terminal?.act?.takeIf { LocalQueries.activity(pkg, it) && terminal.pkg == pkg } ?: return null
-    if (lines.size > LocalQueries.MAX_TAPS) return null
-    val taps = lines.map { line ->
-        val snap = line.snap ?: return null
-        val act = snap.act?.takeIf { snap.pkg == pkg && LocalQueries.activity(pkg, it) } ?: return null
-        val point = line.at ?: return null
-        val word = line.words?.let { ScreenText.clean(it, maxLen = 0).trim() } ?: return null
-        if (line.kind != "tap" || line.check != null || line.secret || !LocalQueries.text(word) ||
-            snap.els.any { it.editable || it.password || it.search }) return null
-        val unique = snap.els.filter { !it.placeholder && !it.box.isEmpty && it.fromA11y }
-            .groupBy { ScreenText.clean(it.text, maxLen = 0).trim() }.mapValues { (_, els) -> els.singleOrNull() }
-        val hit = unique[word]?.takeIf { it.clickable && !it.iconButton && it.checked == null &&
-            it.box.contains(point.first, point.second) } ?: return null
-        // The user sees the offered anchors before one is kept. Coordinates and all rejected
-        // candidates are never saved in the local query record.
-        val markers = unique.entries.asSequence().mapNotNull { (text, cell) ->
-            cell?.takeIf { it.plain && text != word && LocalQueries.text(text) &&
-                FieldValue.parse(text).number == null && !android.graphics.Rect.intersects(it.box, hit.box) }?.let { text }
-        }.take(20).toList()
-        if (markers.isEmpty()) return null
-        QueryStepDraft(act, word, markers)
-    }
-    return QueryLesson(generation, end, taps)
-}
 
 /**
  * 1.4.0-beta11 (DESIGN-SCREEN-LESSON-1.4 §4.6): a lesson waiting to be saved is kept on disk (files/lesson-draft), so
@@ -1044,6 +1167,7 @@ internal object Draft {
             .put("name", r.name).put("app", r.app).put("start", r.start)
         r.ask?.let { a -> o.put("ask", org.json.JSONObject().put("id", a.id).put("key", a.key).put("token", a.token).put("tokenName", a.tokenName)
             .put("session", a.session).put("title", a.title).put("detail", a.detail).put("at", a.at)) }
+        pic("start", r.startPic, o)
         pic("end", r.endPic, o)
         o.put("lines", org.json.JSONArray(r.lines.mapIndexed { i, l ->
             org.json.JSONObject().put("head", l.head).put("until", l.until).put("why", l.why).put("kind", l.kind)
@@ -1071,6 +1195,6 @@ internal object Draft {
         }
         // The request id is not kept: ids start again after a restart; the request is found again by its key (UserAsk.deliver).
         return Teach.Result(o.getString("session"), str(o, "purpose"), null, str(o, "name"), str(o, "app"), lines,
-            picOf("end", o), o.optJSONObject("start"), ask)
+            picOf("end", o), o.optJSONObject("start"), ask, startPic = picOf("start", o))
     }
 }
