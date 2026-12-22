@@ -37,15 +37,29 @@ object Reach {
     /** ONLINE: should answer now. STANDBY: open, online once the service runs. CLOSED: not opened. OFF: service off. */
     enum class State { ONLINE, STANDBY, CLOSED, OFF }
 
-    fun state(level: ServiceControl.State, way: Way, open: Boolean, serviceAlive: Boolean): State = when {
+    fun state(
+        level: ServiceControl.State,
+        way: Way,
+        open: Boolean,
+        serviceAlive: Boolean,
+        wakesOnDemand: Boolean = (way.kind == Kind.WAKES),
+    ): State = when {
         level == ServiceControl.State.BLOCKED -> State.OFF
         !open -> State.CLOSED
-        way.kind == Kind.WAKES -> State.ONLINE
+        wakesOnDemand -> State.ONLINE
         serviceAlive -> State.ONLINE
         else -> State.STANDBY
     }
 
-    fun now(ctx: Context, way: Way): State = state(ServiceControl.now(ctx), way, open(way), HostService.isAlive)
+    fun wakesOnDemand(ctx: Context, way: Way): Boolean = when (way) {
+        Way.LOCAL -> true
+        Way.TAILSCALE_APP -> Privileged.isReady() && CloseBehavior.onDemandSystemTailnetAllowed(ctx)
+        Way.TAILSCALE_BUILTIN -> Privileged.isReady() && CloseBehavior.wantsGateBuiltinTailnet(ctx)
+        Way.PUBLIC -> Privileged.isReady() && CloseBehavior.onDemandKeepPublicMcp(ctx)
+    }
+
+    fun now(ctx: Context, way: Way): State =
+        state(ServiceControl.now(ctx), way, open(way), HostService.isAlive, wakesOnDemand(ctx, way))
 
     private fun open(way: Way): Boolean = when (way) {
         Way.LOCAL -> true

@@ -83,10 +83,10 @@ class V142Beta4Test {
             } finally { I18n.choice = I18n.Lang.AUTO }
         }
         val (tz, te) = both("USER_TAKEOVER")
-        assertTrue(tz, tz.contains("handback") && tz.contains("不要 release"))
+        assertTrue(tz, tz.contains("handback") && tz.contains("don't release or launch again"))
         assertTrue(te, te.contains("handback") && te.contains("don't release or launch again"))
         val (rz, re) = both("REREAD_REQUIRED")
-        assertTrue(rz, rz.contains("只拒这一次"))
+        assertTrue(rz, rz.contains("Refused only this once"))
         assertTrue(re, re.contains("Refused only this once"))
     }
 }

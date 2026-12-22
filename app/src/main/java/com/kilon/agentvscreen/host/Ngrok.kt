@@ -81,10 +81,14 @@ object Ngrok : PublicTunnel {
     // ---- the child process ----
 
     private val runner = TunnelProcess(TAG, "vscreen-ngrok")
+    @Volatile var gateHosted = false; private set
+    @Volatile private var gatePollGen = 0
+    private var gatePoller: Thread? = null
 
     @Synchronized override fun start(ctx: Context) {
         val app = ctx.applicationContext
         if (!_config.value.complete) { flows.status.value = TunnelStatus(TunnelState.ERROR, problem = tr(S.ngrok_the_authtoken_and_domain_are)); return }
+        if (gateHosted) stopGate("switching to app")
         if (runner.current) return
         flows.status.value = TunnelStatus(TunnelState.STARTING)
         runner.start(launch = { launch(app) }, onLine = ::onLine, onEnded = { g ->
@@ -94,8 +98,92 @@ object Ngrok : PublicTunnel {
         })
     }
 
+    /** Supervise ngrok (`libtsbridge.so`, `TSB_MODE=ngrok`) inside privileged Gate for On-Demand public MCP wake. */
+    @Synchronized fun startInGate(ctx: Context, targetPort: Int): Boolean {
+        val app = ctx.applicationContext
+        val cfg = _config.value
+        if (!cfg.complete) { flows.status.value = TunnelStatus(TunnelState.ERROR, problem = tr(S.ngrok_the_authtoken_and_domain_are)); return false }
+        val bin = File(app.applicationInfo.nativeLibraryDir, "libtsbridge.so")
+        if (!bin.canExecute()) { flows.status.value = TunnelStatus(TunnelState.ERROR, problem = tr(S.ngrok_built_in_component_missing, bin)); return false }
+        runner.stop("handing off to gate")
+        val env = JSONObject()
+            .put("TSB_MODE", "ngrok")
+            .put("NGROK_AUTHTOKEN", cfg.token ?: return false)
+            .put("AVS_NGROK_URL", cfg.baseUrl ?: return false)
+            .put("TSB_PUBLIC_TARGET", "127.0.0.1:$targetPort")
+            .put("TSB_PUBLIC_SECRET", PublicAccess.ensureGateSecret(app))
+            .put("TSB_DNS", Tailnet.dnsServers(app).joinToString(","))
+        val res = com.kilon.agentvscreen.core.VScreenRemoteDisplay.gateTunnelStart(
+            slot = com.kilon.agentvscreen.core.GateTunnels.SLOT_PUBLIC,
+            binPath = bin.absolutePath,
+            appFilesDir = app.filesDir.absolutePath,
+            stateKey = "ngrok",
+            argsJson = "[]",
+            envJson = env.toString(),
+            metricsPort = 0,
+        ).getOrNull()
+        if (res == null || !res.first) {
+            AppLogger.warning(TAG, "Gate-hosted ngrok failed (${res?.second ?: "unavailable"}); falling back to app")
+            gateHosted = false
+            start(app)
+            return false
+        }
+        gateHosted = true
+        flows.status.value = TunnelStatus(TunnelState.STARTING)
+        val g = ++gatePollGen
+        gatePoller?.interrupt()
+        gatePoller = Thread({
+            var lastSeen: String? = null
+            while (gateHosted && g == gatePollGen) {
+                val raw = com.kilon.agentvscreen.core.VScreenRemoteDisplay
+                    .gateTunnelStatusIfConnected(com.kilon.agentvscreen.core.GateTunnels.SLOT_PUBLIC)
+                if (raw != null) {
+                    runCatching {
+                        val o = JSONObject(raw)
+                        val nj = o.optString("ngrok_json").takeIf { it.isNotBlank() }
+                        if (nj != null && nj != lastSeen) {
+                            lastSeen = nj
+                            onLine(nj)
+                        }
+                    }
+                }
+                try { Thread.sleep(2_500L) } catch (_: InterruptedException) { break }
+            }
+        }, "vscreen-ngrok-gate").apply { isDaemon = true; start() }
+        return true
+    }
+
+    @Synchronized fun pausePollerForSleep() {
+        gatePollGen++
+        gatePoller?.interrupt()
+        gatePoller = null
+    }
+
+    @Synchronized fun stopGate(why: String) {
+        gatePollGen++
+        gatePoller?.interrupt(); gatePoller = null
+        if (gateHosted) {
+            gateHosted = false
+            val stopCall = {
+                runCatching {
+                    com.kilon.agentvscreen.core.VScreenRemoteDisplay.gateTunnelCommand(
+                        com.kilon.agentvscreen.core.GateTunnels.SLOT_PUBLIC, "stop",
+                    )
+                }
+                Unit
+            }
+            if (android.os.Looper.myLooper() == android.os.Looper.getMainLooper()) {
+                Thread(stopCall, "vscreen-ngrok-gate-stop").apply { isDaemon = true; start() }
+            } else {
+                stopCall()
+            }
+            AppLogger.info(TAG, "stopped Gate-hosted ngrok: $why")
+        }
+    }
+
     @Synchronized override fun stop(why: String) {
         runner.stop(why)
+        stopGate(why)
         flows.status.value = TunnelStatus()
         flows.selfTest.value = null
     }

@@ -38,6 +38,36 @@ object Changes {
     /** Releases ordered newest first. Add a new [Release] entry whenever versionCode bumps. */
     val releases: List<Release> = listOf(
         Release(
+            versionCode = 113,
+            versionName = "2.1.0-beta4",
+            items = listOf(
+                Item(Kind.NEW, Audience.BOTH, "按需模式支持特权 Gate 托管内置 Tailscale 与公网 MCP 唤醒（#145）",
+                    "「设置 › 通用 › 运行与关闭行为」新增两项按需远程唤醒开关：允许内置 Tailscale（tsbridge）与公网 MCP（Funnel / Cloudflare Tunnel / ngrok）在按需休眠期间由特权 Gate 托管在线并按需拉起 App，单所有者原子切换，重启或切回常驻无残留。",
+                    "On-Demand remote wake for Built-in Tailscale & Public MCP via Gate (#145)",
+                    "Added two On-Demand wake toggles under Settings › General › Running & close behavior so the privileged Gate keeps Built-in Tailscale and Public MCP reachable while the app sleeps and wakes it on demand with single-owner handoff.",
+                    Route.Lifecycle),
+                Item(Kind.NEW, Audience.USER, "手动结束上一个 Agent 占用、状态栏复位与视觉对齐",
+                    "首页与权限列表新增手动结束/让出当前 agent 占用入口，不必干等上一轮命令超时释放；关闭服务再切回常驻后悬浮状态栏彻底复位，不再残留「agent 待机」；修复胶囊状态点与文字垂直错位。",
+                    "Manual agent-turn release, clean idle reset, and pill alignment",
+                    "Added manual release/handover controls on Home and agent screens so you never have to wait out a stuck agent; stopping and returning to Always On cleanly resets standby state and overlay; fixed status-pill optical vertical alignment.",
+                    Route.Main),
+                Item(Kind.IMPROVED, Audience.USER, "公网 OAuth 延迟建档与 MCP 图片块线缆诊断",
+                    "公网 OAuth 授权仅在客户端真正完成 /oauth/token PKCE 换票后才创建接入记录与内部令牌，避免回调失败残留孤儿记录；诊断报告新增 MCP 握手与 content 块类型/字节统计，便于快速区分客户端截断与手机端出图。",
+                    "Deferred Public OAuth grant creation and MCP wire diagnostics",
+                    "Public OAuth now creates token/grant records only after a verified /oauth/token PKCE exchange (preventing orphan pairings when a client callback fails); diagnostics now record MCP handshakes and content-block types/byte sizes.",
+                    Route.PublicAccess),
+                Item(Kind.IMPROVED, Audience.USER, "帮助页分层改版与设置页精简",
+                    "重做帮助页为 3 项快捷操作 + 4 组分类清单与原生底部抽屉，更新 7 条过时帮助文案并直达对应设置页；同步精简运行与关闭行为、诊断页的冗余副标题。",
+                    "Redesigned Help page and decluttered Settings",
+                    "Replaced the long Help wall with 3 quick-action tiles, 4 grouped topics, and native Miuix bottom sheets with direct setting jumps; updated stale help copy and trimmed redundant secondary labels across Settings.",
+                    Route.Help),
+                Item(Kind.IMPROVED, Audience.BOTH, "Agent 提示词英文单一真源与三端渐进式披露瘦身",
+                    "移除设置中的「给 agent 的回复语言」开关并统一全部 Agent 提示词与协议文档为英文单一真源，避免双语分叉；按 CLI / MCP / HTTP 三端差异重构渐进式披露：MCP 为高频重工具提供紧凑执行契约并免重复调 guide，示教回执去重并补齐不可逆操作安全边界，刷新旧版 Agent 记忆触达 2.1.0 新能力。",
+                    "Canonical English agent prompts and transport-aware progressive disclosure",
+                    "Unified all agent prompts, guides, command specs, and API replies to canonical English and removed the agent-reply-language setting; introduced compact MCP tool descriptions for heavy commands, conditional MCP guide loading, deduplicated teach replies with safe-repeat bounds, and refreshed L0 memory notices for 2.1.0 abilities."),
+            ),
+        ),
+        Release(
             versionCode = 112,
             versionName = "2.1.0-beta3",
             items = listOf(

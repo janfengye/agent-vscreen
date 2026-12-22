@@ -114,10 +114,14 @@ object Cloudflared : PublicTunnel {
 
     private val runner = TunnelProcess(TAG, "vscreen-cloudflared")
     @Volatile private var metricsPort = 0
+    @Volatile var gateHosted = false; private set
+    @Volatile private var gatePollGen = 0
+    private var gatePoller: Thread? = null
 
     @Synchronized override fun start(ctx: Context) {
         val app = ctx.applicationContext
         if (!_config.value.complete) { _status.value = TunnelStatus(TunnelState.ERROR, problem = tr(S.cloudflared_the_tunnel_token_and_hostname)); return }
+        if (gateHosted) stopGate("switching to app")
         if (runner.current) return
         _status.value = TunnelStatus(TunnelState.STARTING)
         runner.start(launch = { g -> launch(app, g) }, onLine = ::onLine, onStarted = { g ->
@@ -128,8 +132,100 @@ object Cloudflared : PublicTunnel {
         })
     }
 
+    /** Supervise `libcloudflared.so` inside privileged Gate so On-Demand sleep keeps Cloudflare MCP wakeable. */
+    @Synchronized fun startInGate(ctx: Context): Boolean {
+        val app = ctx.applicationContext
+        if (!_config.value.complete) { _status.value = TunnelStatus(TunnelState.ERROR, problem = tr(S.cloudflared_the_tunnel_token_and_hostname)); return false }
+        val bin = binary(app)
+        if (!bin.canExecute()) { _status.value = TunnelStatus(TunnelState.ERROR, problem = tr(S.cloudflared_built_in_cloudflare_component_missing, bin)); return false }
+        val tok = _config.value.token ?: return false
+        runner.stop("handing off to gate")
+        val mp = freePort()
+        val args = org.json.JSONArray(listOf("tunnel", "--no-autoupdate", "--metrics", "127.0.0.1:$mp", "--protocol", "auto", "--loglevel", "info", "run"))
+        val env = JSONObject()
+            .put("TUNNEL_TOKEN", tok)
+            .put("AVS_DNS", Tailnet.dnsServers(app).joinToString(","))
+        val res = com.kilon.agentvscreen.core.VScreenRemoteDisplay.gateTunnelStart(
+            slot = com.kilon.agentvscreen.core.GateTunnels.SLOT_PUBLIC,
+            binPath = bin.absolutePath,
+            appFilesDir = app.filesDir.absolutePath,
+            stateKey = "cloudflared",
+            argsJson = args.toString(),
+            envJson = env.toString(),
+            metricsPort = mp,
+        ).getOrNull()
+        if (res == null || !res.first) {
+            AppLogger.warning(TAG, "Gate-hosted Cloudflared failed (${res?.second ?: "unavailable"}); falling back to app")
+            gateHosted = false
+            start(app)
+            return false
+        }
+        gateHosted = true
+        _status.value = TunnelStatus(TunnelState.STARTING)
+        val g = ++gatePollGen
+        gatePoller?.interrupt()
+        gatePoller = Thread({
+            while (gateHosted && g == gatePollGen) {
+                val raw = com.kilon.agentvscreen.core.VScreenRemoteDisplay
+                    .gateTunnelStatusIfConnected(com.kilon.agentvscreen.core.GateTunnels.SLOT_PUBLIC)
+                if (raw != null) {
+                    runCatching {
+                        val o = JSONObject(raw)
+                        val n = o.optInt("cf_ready", 0)
+                        val loc = o.optString("cf_location").takeIf { it.isNotBlank() }
+                        val proto = o.optString("cf_protocol").takeIf { it.isNotBlank() }
+                        val err = o.optString("error").takeIf { it.isNotBlank() }
+                        val cur = _status.value
+                        val next = if (n > 0) {
+                            cur.copy(state = TunnelState.CONNECTED, connections = n, location = loc ?: cur.location, protocol = proto ?: cur.protocol, problem = null)
+                        } else {
+                            val prob = err?.let { explain(it) ?: it }
+                            cur.copy(connections = 0, state = if (prob != null) TunnelState.ERROR else TunnelState.STARTING, problem = prob, raw = err)
+                        }
+                        if (next != cur) {
+                            _status.value = next
+                            if (n > 0 && cur.state != TunnelState.CONNECTED) Thread({ runSelfTest() }, "vscreen-cloudflared-test").apply { isDaemon = true; start() }
+                        }
+                    }
+                }
+                try { Thread.sleep(2_500L) } catch (_: InterruptedException) { break }
+            }
+        }, "vscreen-cloudflared-gate").apply { isDaemon = true; start() }
+        return true
+    }
+
+    /** Stop only the App-side poller while leaving Gate-hosted `libcloudflared.so` running across On-Demand sleep. */
+    @Synchronized fun pausePollerForSleep() {
+        gatePollGen++
+        gatePoller?.interrupt()
+        gatePoller = null
+    }
+
+    @Synchronized fun stopGate(why: String) {
+        gatePollGen++
+        gatePoller?.interrupt(); gatePoller = null
+        if (gateHosted) {
+            gateHosted = false
+            val stopCall = {
+                runCatching {
+                    com.kilon.agentvscreen.core.VScreenRemoteDisplay.gateTunnelCommand(
+                        com.kilon.agentvscreen.core.GateTunnels.SLOT_PUBLIC, "stop",
+                    )
+                }
+                Unit
+            }
+            if (android.os.Looper.myLooper() == android.os.Looper.getMainLooper()) {
+                Thread(stopCall, "vscreen-cloudflared-gate-stop").apply { isDaemon = true; start() }
+            } else {
+                stopCall()
+            }
+            AppLogger.info(TAG, "stopped Gate-hosted cloudflared: $why")
+        }
+    }
+
     @Synchronized override fun stop(why: String) {
         runner.stop(why)
+        stopGate(why)
         _status.value = TunnelStatus()
         _selfTest.value = null
     }

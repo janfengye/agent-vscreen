@@ -26,7 +26,7 @@ class V142ParkTest {
         val c = CommandSpec.of("launch") ?: error("no launch")
         val keep = c.allOpts.firstOrNull { it.name == "keep" } ?: error("launch --keep missing")
         assertEquals(CommandSpec.Kind.SWITCH, keep.kind)
-        assertTrue(zh { keep.text }.contains("重建"))
+        assertTrue(zh { keep.text }.contains("no rebuild"))
         // --keep holds the geometry, so the two that change it are refused together (checked in launchCmd).
         assertNotNull(c.allOpts.firstOrNull { it.name == "landscape" })
         assertNotNull(c.allOpts.firstOrNull { it.name == "portrait" })
@@ -49,7 +49,7 @@ class V142ParkTest {
         val c = CommandSpec.of("tasks") ?: error("no tasks command")
         assertEquals(CommandSpec.Scope.LOOK, c.scope)
         assertEquals("", c.positional)
-        assertTrue(zh { c.body.joinToString(" ") }.contains("前台"))
+        assertTrue(zh { c.body.joinToString(" ") }.contains("in front"))
         assertTrue(en { c.summary }.contains("task"))
     }
 
@@ -72,14 +72,14 @@ class V142ParkTest {
         assertEquals("commands in two abilities", Abilities.all.size, Abilities.all.map { it.id }.toSet().size)
         assertEquals("commands no ability tells agents about", emptyList<String>(), Abilities.undisclosed())
         // The parked app is not on the screen: nothing tells an agent that `tasks` shows it.
-        assertTrue(zh { CommandSpec.of("tasks")!!.body.joinToString(" ") }.contains("停放屏（handoff park）的应用不在这里"))
+        assertTrue(zh { CommandSpec.of("tasks")!!.body.joinToString(" ") }.contains("parked with handoff park"))
         assertTrue(en { CommandSpec.of("tasks")!!.body.joinToString(" ") }.contains("parked with handoff park"))
     }
 
     @Test fun helpShowsTheNewWords() {
         assertTrue(zh { CommandSpec.quickHelp() }.contains("tasks"))
         assertTrue(zh { CommandSpec.helpFor("handoff") }.orEmpty().contains("park"))
-        assertTrue(zh { CommandSpec.fullHelp() }.contains("handoff park <应用>"))
+        assertTrue(zh { CommandSpec.fullHelp() }.contains("handoff park <app>"))
         assertTrue(zh { CommandSpec.fullHelp() }.contains("--keep"))
         assertTrue(zh { Codes.help() }.contains("APP_PARKED (fix_command)"))
         assertTrue(en { CommandSpec.fullHelp() }.contains("handoff park <app>"))

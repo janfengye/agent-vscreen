@@ -148,6 +148,13 @@ internal fun diagReport(context: android.content.Context, request: DiagRequest =
         }, topics = screenTopics)
     }
 
+    val mcpTopics = setOf(FeedbackTopic.ACTION, FeedbackTopic.CONNECT, FeedbackTopic.OTHER)
+    if (request.includes(mcpTopics)) {
+        com.kilon.agentvscreen.api.McpDiag.summary().takeIf { it.isNotEmpty() }?.let { mcpText ->
+            out += DiagSection("mcp", "mcp wire", mcpText, brief = com.kilon.agentvscreen.api.McpDiag.summary(5), topics = mcpTopics)
+        }
+    }
+
     val privilegedTopics = setOf(FeedbackTopic.CONNECT, FeedbackTopic.ACTION, FeedbackTopic.CRASH, FeedbackTopic.OTHER)
     if (request.includes(privilegedTopics)) {
         val gate = com.kilon.agentvscreen.host.Liveness.gateJson()

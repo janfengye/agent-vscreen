@@ -71,14 +71,22 @@ object ServiceControl {
         AppLogger.info("ServiceControl", "on: $why")
     }
 
-    /** Out of the shade and the background; still woken by whatever needs it (local Gate + booked Wake alarms). */
+    /** Out of the shade and the background; still woken by whatever needs it (local Gate + booked Wake alarms + opt-in Gate tunnels). */
     fun hide(ctx: Context, why: String) {
         if (ThermalGuard.locked) return
         val app = ctx.applicationContext
         com.kilon.agentvscreen.ui.Overlay.dismissNow()
         Prefs.setServiceOn(app, false); Prefs.setBlocked(app, false)
+        now(app)
         BackgroundOperation.endCurrentRun(tr(S.service_control_service_set_to_on_demand))
         HostService.ensureServer(app)
+        // Hand off opt-in Tailscale / Public MCP tunnels to Gate BEFORE HostService tears down so sleep is seamless.
+        if (Privileged.isReady() && (CloseBehavior.wantsGateBuiltinTailnet(app) || CloseBehavior.onDemandKeepPublicMcp(app))) {
+            Thread({
+                runCatching { PublicAccess.sync(app) }
+                runCatching { Tailnet.sync(app) }
+            }, "vscreen-gate-handoff").apply { isDaemon = true }.start()
+        }
         runCatching { Wake.arm(app) }
         val wasAlive = HostService.isAlive
         HostService.stop(app)
@@ -147,7 +155,8 @@ object ServiceControl {
         // 1.4.0-beta4: off is off: watches (their own notification) end too.
         runCatching { com.kilon.agentvscreen.core.VScreenRules.stopAll(tr(S.service_control_the_user_turned_the_service)) }
         HostService.stop(ctx)
-        runCatching { Tailnet.stop("service off") }
+        runCatching { Tailnet.stop("service off", stopGate = true) }
+        runCatching { PublicAccess.stopAllIncludingGate(app, "service off") }
         runCatching { Wake.arm(app) }
         now(ctx)
         AppLogger.info("ServiceControl", "blocked: $why")
@@ -298,14 +307,30 @@ object ServiceControl {
     fun title(ctx: Context): String = when (now(ctx)) {
         State.ON -> tr(S.service_control_always_running)
         State.HIDDEN -> if (HostService.isAlive) tr(S.service_control_on_demand_running)
-            else if (Tailnet.Mode.BUILTIN == com.kilon.agentvscreen.api.ApiConfig.tailnetMode) tr(S.service_control_on_demand_remote_offline) else tr(S.connect_on_demand)
+            else {
+                val builtin = Tailnet.Mode.BUILTIN == com.kilon.agentvscreen.api.ApiConfig.tailnetMode
+                val remoteWake = (builtin && Reach.wakesOnDemand(ctx, Reach.Way.TAILSCALE_BUILTIN)) ||
+                    (Tailnet.Mode.SYSTEM == com.kilon.agentvscreen.api.ApiConfig.tailnetMode && Reach.wakesOnDemand(ctx, Reach.Way.TAILSCALE_APP))
+                val publicWake = PublicAccess.enabled && Reach.wakesOnDemand(ctx, Reach.Way.PUBLIC)
+                when {
+                    remoteWake || publicWake -> tr(S.service_control_on_demand_remote_wake)
+                    builtin || PublicAccess.enabled -> tr(S.service_control_on_demand_remote_offline)
+                    else -> tr(S.connect_on_demand)
+                }
+            }
         State.BLOCKED -> tr(S.automation_off)
     }
 
     fun sub(ctx: Context): String? = when (now(ctx)) {
         State.ON -> null
         State.HIDDEN -> if (HostService.isAlive) keptText(keptBy(ctx))
-            else tr(S.service_control_starts_when_an_agent_uses)
+            else {
+                val builtinOff = Tailnet.Mode.BUILTIN == com.kilon.agentvscreen.api.ApiConfig.tailnetMode &&
+                    !Reach.wakesOnDemand(ctx, Reach.Way.TAILSCALE_BUILTIN)
+                val pubOff = PublicAccess.enabled && !Reach.wakesOnDemand(ctx, Reach.Way.PUBLIC)
+                if (builtinOff || pubOff) tr(S.service_control_on_demand_local_only_hint)
+                else tr(S.service_control_starts_when_an_agent_uses)
+            }
         State.BLOCKED -> if (ThermalGuard.locked) ThermalGuard.reason() else tr(S.service_control_will_not_start_automatically_use)
     }
 

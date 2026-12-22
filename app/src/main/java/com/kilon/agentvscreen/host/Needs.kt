@@ -71,6 +71,18 @@ object Needs {
     /** [session] has the screen now (or went away): it no longer waits. */
     fun got(session: String) { if (_waiting.value.containsKey(session)) _waiting.update { it - session } }
 
+    /** Remove waiting entries blocked on [owner] once the user explicitly hands off or releases [owner]'s screen. */
+    fun clearOwner(owner: String) {
+        if (_waiting.value.values.any { it.owner == owner }) {
+            _waiting.update { map -> map.filterValues { it.owner != owner } }
+        }
+    }
+
+    /** Drop all waiting-for-screen notices (e.g. service stopped or screen released). */
+    fun clearAll() {
+        if (_waiting.value.isNotEmpty()) _waiting.value = emptyMap()
+    }
+
     /** Waiting agents still worth showing, by agent (one line per agent, not per session). */
     fun waitingNow(now: Long = Clock.monoMs(), owner: String?): List<Waiting> =
         _waiting.value.values.filter { now - it.monoAt < WAIT_SHOWN_MS && it.session != owner }

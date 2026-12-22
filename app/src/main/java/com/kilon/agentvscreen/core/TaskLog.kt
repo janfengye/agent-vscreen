@@ -358,6 +358,12 @@ object TaskLog {
         }
     }
 
+    /** End every currently open running task (called on full service stop / release so no stale "running" cards linger). */
+    fun endAllOpen(byUser: Boolean = false) {
+        val sids = synchronized(this) { open.keys.toList() }
+        sids.forEach { onTurnEnd(it, byUser) }
+    }
+
     /** The user pressed stop: the running task of [session] ends as stopped by the user. */
     fun stoppedByUser(session: String) = synchronized(this) {
         val task = open[session] ?: return@synchronized

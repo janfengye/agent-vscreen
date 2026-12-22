@@ -40,7 +40,10 @@ enum class Mode { ACTING, STANDBY, IDLE, TAKEOVER, STOPPED }
 fun modeOf(s: BackgroundOperation.State): Mode = when (com.kilon.agentvscreen.core.ScreenPhase.of(s, null)) {
     com.kilon.agentvscreen.core.ScreenPhase.STOPPED -> Mode.STOPPED
     com.kilon.agentvscreen.core.ScreenPhase.TAKEN_OVER -> Mode.TAKEOVER
-    com.kilon.agentvscreen.core.ScreenPhase.IDLE, com.kilon.agentvscreen.core.ScreenPhase.PARKED -> Mode.IDLE
+    com.kilon.agentvscreen.core.ScreenPhase.OFFLINE,
+    com.kilon.agentvscreen.core.ScreenPhase.NO_SCREEN,
+    com.kilon.agentvscreen.core.ScreenPhase.IDLE,
+    com.kilon.agentvscreen.core.ScreenPhase.PARKED -> Mode.IDLE
     else -> if (s.operating) Mode.ACTING else Mode.STANDBY
 }
 

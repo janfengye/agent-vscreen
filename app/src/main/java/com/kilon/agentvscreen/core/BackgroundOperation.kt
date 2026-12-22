@@ -587,19 +587,38 @@ object BackgroundOperation {
         refreshStatus()
     }
 
-    /** 停止并释放: stop operating, destroy the screen; reuse needs an explicit connect. */
+    /** 停止并释放: stop operating, destroy the screen and atomically reset every active turn/waiting/UI field. */
     fun stopAndRelease(reason: String = tr(S.background_operation_stopped_and_released)) {
         // 1.4.2-beta6: nothing planned before this (service off, on demand, stopped and released) may act afterwards.
         Control.bump()
+        com.kilon.agentvscreen.api.Turns.finishAll()
+        com.kilon.agentvscreen.host.Needs.clearAll()
         releaseScreen(reason)
-        synchronized(lock) { tasks.clear() }
+        TaskLog.endAllOpen()
+        val cleared = synchronized(lock) {
+            tasks.clear()
+            turns.clear()
+            rereadOwed.clear()
+            emptySet<String>()
+        }
+        _activeTurns.value = cleared
         _state.update {
             it.copy(
                 connection = Connection.DISCONNECTED,
                 connectionError = null,
                 needsExplicitReconnect = true,
+                displayId = null,
+                ownerSessionId = null,
                 takeoverSessionId = null,
                 operating = false,
+                action = null,
+                idle = true,
+                powerSaving = false,
+                userStopped = false,
+                stoppedAt = 0L,
+                windowHidden = false,
+                titleText = null,
+                titleSession = null,
                 note = reason,
             )
         }
@@ -800,17 +819,52 @@ object BackgroundOperation {
     }
 
     /**
+     * Immediately free [sessionId]'s active turn/ownership of the live screen so a waiting agent can take over
+     * right away (keeping the virtual screen & current page intact).
+     */
+    fun releaseOwnerForHandover(sessionId: String) {
+        if (sessionId.isEmpty()) return
+        Control.bump()
+        com.kilon.agentvscreen.api.Turns.forceFinish(sessionId)
+        com.kilon.agentvscreen.host.Needs.clearOwner(sessionId)
+        val activeSnap = synchronized(lock) { tasks.remove(sessionId); turns.remove(sessionId); turns.toSet() }
+        _activeTurns.value = activeSnap
+        clearParking(sessionId)
+        TaskLog.onTurnEnd(sessionId, false)
+        _state.update { st ->
+            if (st.ownerSessionId == sessionId) {
+                st.copy(
+                    operating = false,
+                    action = null,
+                    idle = true,
+                    takeoverSessionId = null,
+                    userStopped = false,
+                    stoppedAt = 0L,
+                    titleText = if (st.titleSession == sessionId) null else st.titleText,
+                    titleSession = if (st.titleSession == sessionId) null else st.titleSession,
+                )
+            } else st
+        }
+        if (display != null && _state.value.ownerSessionId == sessionId) {
+            mainHandler.post { scheduleIdleRelease() }
+        }
+        AppLogger.info(TAG, "user freed screen ownership from $sessionId for handover")
+    }
+
+    /**
      * End the active background-screen run (whether manual or agent-owned) cleanly without disabling the service:
-     * releases the virtual screen, clears any hidden-window or user-stop state, and leaves the engine ready for the
-     * next command or manual launch.
+     * releases the virtual screen, ends active turns, clears any hidden-window or user-stop state, and leaves the
+     * engine ready for the next command or manual launch.
      */
     fun endCurrentRun(reason: String = tr(S.background_operation_you_closed_the_screen)) {
         val owner = _state.value.ownerSessionId
         _state.update { it.copy(windowHidden = false, userStopped = false, stoppedAt = 0L) }
         if (owner != null && ManualScreen.isManual(owner)) {
             ManualScreen.end { Control.bump(); releaseScreen(reason) }
+            com.kilon.agentvscreen.host.Needs.clearAll()
             return
         }
+        if (owner != null) com.kilon.agentvscreen.api.Turns.forceFinish(owner)
         stopAndRelease(reason)
     }
 
@@ -1084,6 +1138,10 @@ object BackgroundOperation {
             val d = VScreenDisplay.create(ctx(), "agent-vscreen-$sid".take(48), w, h, dpi).getOrElse {
                 _state.update { st -> st.copy(note = it.message) }
                 throw ActionError("CREATE_FAILED", it.message ?: tr(S.background_operation_creating_the_virtual_display_failed))
+            }
+            if (!_state.value.enabled || com.kilon.agentvscreen.host.ThermalGuard.locked) {
+                runCatching { d.release() }
+                throw ActionError("DISABLED", tr(S.background_operation_the_user_turned_off_the))
             }
             display = d
             setupGeometry(d)

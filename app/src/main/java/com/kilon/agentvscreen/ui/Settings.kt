@@ -25,6 +25,7 @@ import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.DeviceThermostat
 import androidx.compose.material.icons.outlined.DocumentScanner
 import androidx.compose.material.icons.outlined.HelpOutline
+import androidx.compose.material.icons.outlined.Hub
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Inventory2
 import androidx.compose.material.icons.outlined.Key
@@ -34,10 +35,10 @@ import androidx.compose.material.icons.outlined.NotificationsActive
 import androidx.compose.material.icons.outlined.PictureInPictureAlt
 import androidx.compose.material.icons.outlined.PlayCircle
 import androidx.compose.material.icons.outlined.PowerSettingsNew
+import androidx.compose.material.icons.outlined.Public
 import androidx.compose.material.icons.outlined.ScreenLockPortrait
 import androidx.compose.material.icons.outlined.SystemUpdate
 import androidx.compose.material.icons.outlined.Timer
-import androidx.compose.material.icons.outlined.Translate
 import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material.icons.outlined.Videocam
 import androidx.compose.material.icons.outlined.ViewCarousel
@@ -281,13 +282,6 @@ fun SettingsTab(bottom: Dp) {
                         host.recreateForLanguage()
                     }
                 },
-            )
-            OverlayDropdownPreference(
-                items = listOf(tr(S.settings_english_recommended), tr(S.settings_same_as_the_app)),
-                selectedIndex = if (I18n.agentLang == I18n.AGENT_AUTO) 1 else 0,
-                title = tr(S.settings_language_of_replies_to_agents),
-                startAction = { SettingsIconBadge(Icons.Outlined.Translate) },
-                onSelectedIndexChange = { i -> I18n.agentLang = if (i == 1) I18n.AGENT_AUTO else I18n.AGENT_EN },
             )
             ArrowPreference(
                 title = tr(S.settings_lifecycle_and_close),
@@ -545,31 +539,203 @@ fun TokensPage() {
     )
 }
 
-/** Every explanation, one group per setting: what the rows only name. */
+private data class HelpBlock(val heading: String?, val body: String)
+
+private data class HelpEntry(
+    val icon: ImageVector,
+    val title: String,
+    val blocks: List<HelpBlock>,
+    val actionLabel: String? = null,
+    val onAction: (() -> Unit)? = null,
+)
+
+/**
+ * Action-first native Miuix Help hub:
+ * Let the layout do the explaining — quick-action tiles + 4 categorized topic lists with zero subtitle clutter;
+ * tapping any topic opens a structured Miuix bottom sheet with direct navigation to the matching setting.
+ */
 @Composable
 fun HelpPage() {
+    val nav = LocalNav.current
+    val c = MiuixTheme.colorScheme
+    var active by remember { mutableStateOf<HelpEntry?>(null) }
+
+    val runConnect = listOf(
+        HelpEntry(
+            Icons.Outlined.PowerSettingsNew,
+            tr(S.help_topic_modes_and_close),
+            listOf(HelpBlock(tr(S.settings_always_running_on_demand_and), ServiceControl.help())),
+            tr(S.help_action_open_settings),
+        ) { nav.go(Route.Lifecycle) },
+        HelpEntry(
+            Icons.Outlined.Hub,
+            tr(S.help_topic_connect_and_remote),
+            listOf(
+                HelpBlock(tr(S.connect_where_the_agent_runs), H.where),
+                HelpBlock(tr(S.settings_how_it_connects), H.how),
+            ),
+            tr(S.help_action_open_connect),
+        ) { nav.tab(TAB_CONNECT) },
+        HelpEntry(
+            Icons.Outlined.Key,
+            tr(S.connect_tokens),
+            listOf(
+                HelpBlock(null, H.token),
+                HelpBlock(null, H.tokens),
+            ),
+            tr(S.help_action_manage_tokens),
+        ) { nav.go(Route.Tokens) },
+    )
+    val security = listOf(
+        HelpEntry(
+            Icons.Outlined.AdminPanelSettings,
+            tr(S.settings_confirmations),
+            listOf(HelpBlock(null, H.autonomy)),
+            tr(S.help_action_view_permissions),
+        ) { nav.go(Route.Security) },
+        HelpEntry(
+            Icons.Outlined.Apps,
+            tr(S.settings_app_rules),
+            listOf(HelpBlock(null, H.rules)),
+            tr(S.help_action_manage_rules),
+        ) { nav.go(Route.Rules) },
+    )
+    val screenPower = listOf(
+        HelpEntry(
+            Icons.Outlined.PictureInPictureAlt,
+            tr(S.help_topic_window_and_sound),
+            listOf(
+                HelpBlock(tr(S.settings_floating_window), H.window),
+                HelpBlock(tr(S.settings_mute_the_screen), H.mute),
+            ),
+            tr(S.help_action_open_settings),
+        ) { nav.go(Route.FloatingWindow) },
+        HelpEntry(
+            Icons.Outlined.DeviceThermostat,
+            tr(S.help_topic_power_and_thermal),
+            listOf(
+                HelpBlock(tr(S.settings_idle_power_saving), H.idle),
+                HelpBlock(tr(S.settings_when_screen_is_off), H.keepOn),
+                HelpBlock(tr(S.settings_thermal_protection), H.thermal),
+                HelpBlock(tr(S.settings_turn_idle_timeout), H.turn),
+            ),
+            tr(S.settings_thermal_protection),
+        ) { nav.go(Route.Thermal) },
+    )
+    val autoDiag = listOf(
+        HelpEntry(
+            Icons.Outlined.Timer,
+            tr(S.help_topic_routines_and_schedules),
+            listOf(
+                HelpBlock(tr(S.records_routines), H.lessons),
+                HelpBlock(tr(S.records_schedules), H.schedule),
+            ),
+            tr(S.help_action_open_records),
+        ) { nav.tab(TAB_RECORDS) },
+        HelpEntry(
+            Icons.Outlined.Description,
+            tr(S.help_topic_logs_and_diag),
+            listOf(
+                HelpBlock(tr(S.records_activity_log), H.audit),
+                HelpBlock(tr(S.settings_event_broadcast), H.events),
+                HelpBlock(tr(S.settings_setup), H.setup),
+                HelpBlock(tr(S.settings_diagnostics), H.diag),
+            ),
+            tr(S.records_diagnostics_and_feedback),
+        ) { nav.go(Route.Diag) },
+    )
+
     MiuixPage(tr(S.settings_help)) {
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = Edge.card, vertical = 4.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            listOf(
+                Triple(Icons.Outlined.CheckCircle, tr(S.settings_setup)) { nav.go(Route.Setup) },
+                Triple(Icons.Outlined.Key, tr(S.app_connect)) { nav.go(Route.NewAgent) },
+                Triple(Icons.Outlined.BugReport, tr(S.records_report_a_problem)) { nav.go(Route.Feedback) },
+            ).forEach { (icon, label, go) ->
+                Column(
+                    Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(c.surfaceContainer)
+                        .clickable(onClick = go)
+                        .padding(vertical = 14.dp, horizontal = 8.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    SettingsIconBadge(icon)
+                    Text(
+                        label,
+                        fontSize = 12.5.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = c.onSurface,
+                        maxLines = 1,
+                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                    )
+                }
+            }
+        }
+
         listOf(
-            tr(S.settings_always_running_on_demand_and) to ServiceControl.help(),
-            tr(S.connect_where_the_agent_runs) to H.where,
-            tr(S.settings_how_it_connects) to H.how,
-            tr(S.connect_tokens) to (H.token + "\n\n" + H.tokens),
-            tr(S.settings_confirmations) to H.autonomy,
-            tr(S.settings_app_rules) to H.rules,
-            tr(S.settings_floating_window) to H.window,
-            tr(S.settings_idle_power_saving) to H.idle,
-            tr(S.settings_when_screen_is_off) to H.keepOn,
-            tr(S.settings_thermal_protection) to H.thermal,
-            tr(S.settings_mute_the_screen) to H.mute,
-            tr(S.settings_turn_idle_timeout) to H.turn,
-            tr(S.records_schedules) to H.schedule,
-            tr(S.records_routines) to H.lessons,
-            tr(S.records_activity_log) to H.audit,
-            tr(S.settings_event_broadcast) to H.events,
-            tr(S.settings_setup) to H.setup,
-            tr(S.settings_diagnostics) to H.diag,
-        ).forEach { (t, body) ->
-            Group(t, padded = true) { SelectionContainer { Text(body, fontSize = 14.sp, lineHeight = 22.sp) } }
+            tr(S.help_group_run_connect) to runConnect,
+            tr(S.help_group_security) to security,
+            tr(S.help_group_screen_power) to screenPower,
+            tr(S.help_group_auto_diag) to autoDiag,
+        ).forEach { (groupTitle, items) ->
+            Group(groupTitle) {
+                items.forEach { item ->
+                    ArrowPreference(
+                        title = item.title,
+                        startAction = { SettingsIconBadge(item.icon) },
+                        onClick = { active = item },
+                    )
+                }
+            }
+        }
+    }
+
+    val entry = active
+    OverlayBottomSheet(
+        show = entry != null,
+        title = entry?.title ?: "",
+        onDismissRequest = { active = null },
+    ) {
+        if (entry != null) {
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 520.dp)
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 16.dp, vertical = 4.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp),
+            ) {
+                SelectionContainer {
+                    Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                        entry.blocks.forEach { b ->
+                            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                if (b.heading != null) {
+                                    Text(b.heading, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold, color = c.primary)
+                                }
+                                Text(b.body, fontSize = 14.sp, lineHeight = 22.sp, color = c.onSurface)
+                            }
+                        }
+                    }
+                }
+                val label = entry.actionLabel
+                val go = entry.onAction
+                if (label != null && go != null) {
+                    SoftButton(
+                        onClick = { active = null; go() },
+                        modifier = Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 20.dp),
+                    ) {
+                        Text(label, fontSize = 14.5.sp, fontWeight = FontWeight.SemiBold)
+                    }
+                } else {
+                    Spacer(Modifier.height(20.dp))
+                }
+            }
         }
     }
 }
@@ -764,7 +930,6 @@ fun LifecyclePage() {
                 checked = snap.excludeFromRecents,
                 onCheckedChange = { CloseBehavior.setExcludeFromRecents(ctx, it) },
                 title = tr(S.close_behavior_exclude_recents_title),
-                summary = tr(S.close_behavior_exclude_recents_short_summary),
                 startAction = { SettingsIconBadge(Icons.Outlined.VisibilityOff) },
             )
             ArrowPreference(
@@ -795,6 +960,27 @@ fun LifecyclePage() {
             )
         }
 
+        Group(tr(S.close_behavior_section_ondemand_wake)) {
+            SwitchPreference(
+                checked = snap.onDemandKeepTailnet,
+                onCheckedChange = { CloseBehavior.setOnDemandKeepTailnet(ctx, it) },
+                title = tr(S.close_behavior_ondemand_tailnet_title),
+                startAction = { SettingsIconBadge(Icons.Outlined.Hub) },
+            )
+            SwitchPreference(
+                checked = snap.onDemandKeepPublicMcp,
+                onCheckedChange = { CloseBehavior.setOnDemandKeepPublicMcp(ctx, it) },
+                title = tr(S.close_behavior_ondemand_public_title),
+                startAction = { SettingsIconBadge(Icons.Outlined.Public) },
+            )
+        }
+        if (snap.onDemandKeepTailnet || snap.onDemandKeepPublicMcp) {
+            Note(
+                tr(S.close_behavior_ondemand_gate_security_note),
+                modifier = Modifier.padding(horizontal = Edge.text, vertical = 4.dp),
+            )
+        }
+
         Group(tr(S.close_behavior_section_preview, ServiceControl.title(ctx))) {
             BasicComponent(
                 title = tr(S.close_behavior_recents_title),
@@ -814,10 +1000,6 @@ fun LifecyclePage() {
                 endActions = { Value(CloseBehavior.verbShortLabel(CloseBehavior.resolveWindow(snap.window))) },
             )
         }
-        Note(
-            tr(S.close_behavior_wake_guarantee),
-            modifier = Modifier.padding(horizontal = Edge.text, vertical = 6.dp),
-        )
     }
 
     CloseChoiceSheet(

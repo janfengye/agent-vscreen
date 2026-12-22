@@ -2,6 +2,16 @@
 
 以下按时间倒序列出完整版本历史；另见 [GitHub Releases](https://github.com/kilolonion/agent-vscreen/releases) 与 [English Changelog](CHANGELOG.md)。
 
+## 2.1.0-beta4（versionCode 113）
+
+按需模式特权 Gate 托管远程/公网唤醒（#145）、手动释放 Agent 占用与状态栏复位、公网 OAuth 延迟建档与 MCP 线缆诊断、帮助页分层改版，以及 Agent 提示词英文单一真源与三端渐进式披露重构。
+
+- **按需模式特权 Gate 托管内置 Tailscale / 公网 MCP 唤醒（#145）**。「设置 › 通用 › 运行与关闭行为」新增两项按需唤醒开关；特权服务 `Gate`（协议 26）白名单托管 `libtsbridge.so` / `libcloudflared.so`（支持 SELinux 暂存回退、`tailscaled.state` Binder 同步与 `APP / GATE` 单所有者切换），按需休眠期间远程/云端请求直接拉起 App。
+- **手动结束 Agent 占用、状态栏复位与视觉对齐**。首页与 Agent 详情页新增直接结束/让出当前占用的入口；关闭服务切回常驻时原子清理回合、任务、待办与悬浮窗状态，不再残留「agent 待机」；修复胶囊状态点与文字垂直对齐。
+- **公网 OAuth 延迟建档与 `McpDiag` 线缆诊断**。公网 OAuth 仅在 `POST /oauth/token` PKCE 换票成功后创建接入记录与内部令牌；诊断报告新增 MCP 握手与 `content` 块类型/字节统计。
+- **帮助页分层改版与设置页精简**。将帮助页重构为 3 项快捷操作 + 4 组分类清单与 Miuix 底部抽屉，更新过时文案并精简设置页冗余说明。
+- **Agent 提示词英文单一真源与三端渐进式披露**。移除「给 agent 的回复语言」设置，统一所有 Agent 提示词与回复为英文单一真源；为 MCP 重量级工具（`act`/`note`/`teach`/`ask`）引入紧凑 `toolDescription` 并改为条件式加载 `guide`；示教回执去重并补齐起点顺序与不可逆操作安全边界；`Abilities` 补齐 `--field` 与 `note icon` 并升至 `113`；修复远程 HTTP `AgentNews` 回退本机地址的问题与 `vscreen.sh` 远程按需提示；同步更新 `API.md`、`docs/TASKS.md` 与相关 ADR。
+
 ## 2.1.0-beta3（versionCode 112）
 
 2.1.0 首个公开测试版：全应用原生白紫 Miuix 设计语言统一、从最近任务中隐藏与各入口关闭行为自定义（#145）、引导式反馈与本地自动初诊、视觉图标库与智能示教拼图，以及系统 Tailscale 按需唤醒加固合入（PR #144）。

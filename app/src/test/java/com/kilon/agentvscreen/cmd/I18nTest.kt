@@ -44,9 +44,10 @@ class I18nTest {
         assertFalse(m, Regex("[\\u4e00-\\u9fa5]").containsMatchIn(m))
     }
 
-    @Test fun chineseModeSpeaksChinese() {
+    @Test fun chineseUiKeepsAgentHelpCanonicalEnglish() {
         I18n.choice = I18n.Lang.ZH
-        assertEquals("【错误】", Blocks.error)
-        assertTrue(VScreenOffloadHandler.QUICK_HELP.contains("看一眼"))
+        assertEquals("设置", com.kilon.agentvscreen.tr(com.kilon.agentvscreen.S.app_settings))
+        assertTrue(VScreenOffloadHandler.QUICK_HELP.contains("vscreen — Agent-VScreen"))
+        assertFalse(Regex("[\\u4e00-\\u9fa5]").containsMatchIn(VScreenOffloadHandler.QUICK_HELP))
     }
 }

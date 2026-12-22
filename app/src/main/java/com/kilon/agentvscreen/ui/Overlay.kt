@@ -296,7 +296,11 @@ object Overlay {
         }
     }
 
-    fun detach() { job?.cancel(); job = null; hide() }
+    fun detach() {
+        job?.cancel(); job = null
+        docked.value = false; mini.value = false; barShown.value = false; cornerHot.value = false
+        hide()
+    }
 
     private val uiHandler by lazy { Handler(Looper.getMainLooper()) }
 
@@ -497,6 +501,9 @@ object Overlay {
     private fun hide() {
         stopAnim()
         unregisterDisplayListener()
+        if (BackgroundOperation.state.value.displayId == null) {
+            docked.value = false; mini.value = false; barShown.value = false; cornerHot.value = false
+        }
         val v = root ?: return
         v.removeCallbacks(applyPlace)
         invalidateBounds()
@@ -1096,7 +1103,22 @@ internal fun OverlayContent(fixed: BackgroundOperation.State? = null, picture: (
                 ) {
                     Box(Modifier.size((6 * mk).dp).clip(CircleShape).background(if (mode == Mode.ACTING) Brush.sweepGradient(Palette.rainbow) else Brush.linearGradient(listOf(Palette.of(mode), Palette.of(mode)))))
                     Spacer(Modifier.width((4 * mk).dp))
-                    Text(title, color = chipFg, fontSize = (10 * mk).sp, maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.Medium)
+                    Text(
+                        title,
+                        color = chipFg,
+                        fontSize = (10 * mk).sp,
+                        lineHeight = (12 * mk).sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        fontWeight = FontWeight.Medium,
+                        style = androidx.compose.ui.text.TextStyle(
+                            platformStyle = androidx.compose.ui.text.PlatformTextStyle(includeFontPadding = false),
+                            lineHeightStyle = androidx.compose.ui.text.style.LineHeightStyle(
+                                alignment = androidx.compose.ui.text.style.LineHeightStyle.Alignment.Center,
+                                trim = androidx.compose.ui.text.style.LineHeightStyle.Trim.Both,
+                            ),
+                        ),
+                    )
                 }
                 Row(Modifier.align(Alignment.TopEnd).padding(end = (5 * mk).dp, top = (5 * mk).dp), horizontalArrangement = Arrangement.spacedBy((4 * mk).dp)) {
                     RoundBtn(Icons.Filled.Fullscreen, tr(S.overlay_full_screen), chip, chipFg, chipBorder, mk) { Overlay.openFull() }
@@ -1185,7 +1207,22 @@ internal fun OverlayContent(fixed: BackgroundOperation.State? = null, picture: (
                 // 1.4.0-beta15 (rainbow): no grip icon; the state dot already marks the pill, and the grip took room from the title.
                 Box(Modifier.size((7 * k).dp).clip(CircleShape).background(if (mode == Mode.ACTING) Brush.sweepGradient(Palette.rainbow) else Brush.linearGradient(listOf(Palette.of(mode), Palette.of(mode)))))
                 Spacer(Modifier.width((5 * k).dp))
-                Text(title, color = chipFg, fontSize = (11 * k).sp, maxLines = 1, fontWeight = FontWeight.Medium, modifier = Modifier.scrollIfLong())
+                Text(
+                    title,
+                    color = chipFg,
+                    fontSize = (11 * k).sp,
+                    lineHeight = (13 * k).sp,
+                    maxLines = 1,
+                    fontWeight = FontWeight.Medium,
+                    style = androidx.compose.ui.text.TextStyle(
+                        platformStyle = androidx.compose.ui.text.PlatformTextStyle(includeFontPadding = false),
+                        lineHeightStyle = androidx.compose.ui.text.style.LineHeightStyle(
+                            alignment = androidx.compose.ui.text.style.LineHeightStyle.Alignment.Center,
+                            trim = androidx.compose.ui.text.style.LineHeightStyle.Trim.Both,
+                        ),
+                    ),
+                    modifier = Modifier.scrollIfLong(),
+                )
             }
 
             // Full screen and close, top right. Same places in every state.

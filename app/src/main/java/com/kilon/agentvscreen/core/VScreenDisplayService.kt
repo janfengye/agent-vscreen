@@ -223,6 +223,12 @@ class VScreenDisplayService : Binder {
     private val sound = Sound()
     /** 2.0.0-beta2: byte-level TCP forwarder holding the public loopback port (survives app freeze/kill). */
     private val gate = Gate(this)
+    private val gateTunnels by lazy {
+        GateTunnels(
+            ownPkg = com.kilon.agentvscreen.BuildConfig.APPLICATION_ID,
+            versionCode = com.kilon.agentvscreen.BuildConfig.VERSION_CODE,
+        )
+    }
 
     private inner class Sound {
         private val muted = LinkedHashMap<String, String>()
@@ -384,6 +390,7 @@ class VScreenDisplayService : Binder {
         reaperHandle?.stop(); reaperHandle = null
         fingerHandle?.stop(); fingerHandle = null
         sound.stopWatch()
+        runCatching { gateTunnels.stopAll() }
         runCatching { gate.stop() }
         synchronized(displays) { displays.values.forEach { runCatching { it.release() } }; displays.clear() }
         sound.giveAll() // no app is left silent
@@ -763,11 +770,12 @@ class VScreenDisplayService : Binder {
                             out.writeInt(0)
                         }
                         2 -> {
+                            runCatching { gateTunnels.stopAll() }
                             gate.stop()
                             out.writeInt(0)
                         }
                         3 -> {
-                            val json = gate.statusJson().toString()
+                            val json = gate.statusJson().put("tunnels", gateTunnels.summaryJson()).toString()
                             out.writeInt(0)
                             out.writeString(json)
                         }
@@ -810,6 +818,64 @@ class VScreenDisplayService : Binder {
                             out.writeInt(0)
                             out.writeInt(bound)
                             out.writeString(tailAddr.orEmpty())
+                        }
+                        8 -> {
+                            val listenPort = data.readInt()
+                            val internalPort = data.readInt()
+                            val bound = gate.configurePublic(listenPort, internalPort)
+                            out.writeInt(0)
+                            out.writeInt(bound)
+                        }
+                        9 -> {
+                            gate.stopPublic()
+                            out.writeInt(0)
+                        }
+                        10 -> {
+                            val slot = data.readString().orEmpty()
+                            val binPath = data.readString().orEmpty()
+                            val appFilesDir = data.readString().orEmpty()
+                            val stateKey = data.readString().orEmpty()
+                            val argsJson = data.readString().orEmpty()
+                            val envJson = data.readString().orEmpty()
+                            val metricsPort = data.readInt()
+                            val (ok, err) = gateTunnels.start(slot, binPath, appFilesDir, stateKey, argsJson, envJson, metricsPort, caller / 100_000)
+                            out.writeInt(0)
+                            out.writeInt(if (ok) 1 else 0)
+                            out.writeString(err.orEmpty())
+                        }
+                        11 -> {
+                            val slot = data.readString().orEmpty()
+                            val cmd = data.readString().orEmpty()
+                            val ok = gateTunnels.command(slot, cmd)
+                            out.writeInt(0)
+                            out.writeInt(if (ok) 1 else 0)
+                        }
+                        12 -> {
+                            val slot = data.readString().orEmpty()
+                            out.writeInt(0)
+                            out.writeString(gateTunnels.statusJson(slot).toString())
+                        }
+                        13 -> {
+                            val action = data.readInt()
+                            val appFilesDir = data.readString().orEmpty()
+                            val stateKey = data.readString().orEmpty()
+                            val payload = data.readString().orEmpty()
+                            val uid = caller / 100_000
+                            when (action) {
+                                0 -> {
+                                    val ok = gateTunnels.pushState(appFilesDir, stateKey, payload, uid)
+                                    out.writeInt(0); out.writeInt(if (ok) 1 else 0)
+                                }
+                                1 -> {
+                                    val pulled = gateTunnels.pullState(appFilesDir, stateKey, uid)
+                                    out.writeInt(0); out.writeString(pulled)
+                                }
+                                2 -> {
+                                    val ok = gateTunnels.wipeState(appFilesDir, stateKey, uid)
+                                    out.writeInt(0); out.writeInt(if (ok) 1 else 0)
+                                }
+                                else -> throw IllegalArgumentException("unknown tunnel state action $action")
+                            }
                         }
                         else -> throw IllegalArgumentException("unknown gate op $op")
                     }
@@ -1855,7 +1921,7 @@ class VScreenDisplayService : Binder {
         /** A display nobody touched for this long (app gone) is released. */
         const val ORPHAN_MS = 20 * 60_000L
         /** Bump when the protocol changes, so Shizuku restarts an old service process. */
-        const val PROTOCOL = 25
+        const val PROTOCOL = 26
         /** Shizuku's reserved "destroy user service" transaction. */
         const val DESTROY_CODE = 16777115
         private const val SHELL_PKG = "com.android.shell"

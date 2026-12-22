@@ -100,7 +100,7 @@ class VScreenOffloadHandler(internal val context: Context) : NativeOffloadHandle
         null -> CommandSpec.quickHelp()
         "all" -> CommandSpec.fullHelp()
         "codes" -> Codes.help()
-        else -> com.kilon.agentvscreen.api.AgentGuide.topic(cmd)
+        else -> com.kilon.agentvscreen.api.AgentGuide.topic(cmd, Call.current()?.via ?: com.kilon.agentvscreen.api.Abilities.Via.CLI)
             ?: CommandSpec.helpFor(cmd)
             ?: (tr(S.vscreen_offload_handler_there_is_no_command_called, cmd) + "\n\n" + CommandSpec.quickHelp())
     }

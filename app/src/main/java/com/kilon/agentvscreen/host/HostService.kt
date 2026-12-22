@@ -395,14 +395,14 @@ class HostService : Service() {
         watch?.cancel(); sleeper?.cancel()
         watchWatchdog?.markStopped(); watchWatchdog = null
         sleeperWatchdog?.markStopped(); sleeperWatchdog = null
-        Tailnet.stop("service destroyed")
+        val mode = ServiceControl.now(this)
+        Tailnet.onServiceDestroyed(applicationContext, mode)
         PublicAccess.onServiceDestroyed(applicationContext)
         com.kilon.agentvscreen.host.quiet("HostService:167") { getSystemService(NotificationManager::class.java)?.cancel(STOP_NOTE_ID) }
         Overlay.detach()
         WaitingPill.detach()
         Presence.stop()
         // On demand the server (and Gate) stay so the next request wakes the service; off (BLOCKED), dropServer stops Gate too.
-        val mode = ServiceControl.now(this)
         if (mode == ServiceControl.State.BLOCKED) dropServer() else server?.onChange = null
         Liveness.serviceGone()
         if (!Prefs.serviceOn(this)) BackgroundOperation.setEnabled(false)

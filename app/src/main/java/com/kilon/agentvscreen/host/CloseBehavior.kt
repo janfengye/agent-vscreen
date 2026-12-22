@@ -76,6 +76,8 @@ object CloseBehavior {
         val recents: RecentsClose = RecentsClose.AUTO,
         val notification: NotificationClose = NotificationClose.AUTO,
         val window: WindowClose = WindowClose.END_RUN,
+        val onDemandKeepTailnet: Boolean = false,
+        val onDemandKeepPublicMcp: Boolean = false,
     )
 
     private const val PREF_FILE = "agent_vscreen"
@@ -83,6 +85,8 @@ object CloseBehavior {
     private const val K_RECENTS = "close_recents"
     private const val K_NOTIFICATION = "close_notification"
     private const val K_WINDOW = "close_overlay"
+    private const val K_ONDEMAND_TAILNET = "ondemand_keep_tailnet"
+    private const val K_ONDEMAND_PUBLIC_MCP = "ondemand_keep_public_mcp"
     private const val MAIN_ACTIVITY_CLASS = "com.kilon.agentvscreen.ui.MainActivity"
 
     @Volatile private var internalRemovalUntilMs = 0L
@@ -120,9 +124,52 @@ object CloseBehavior {
             recents = RecentsClose.of(p.getString(K_RECENTS, null)),
             notification = NotificationClose.of(p.getString(K_NOTIFICATION, null)),
             window = WindowClose.of(p.getString(K_WINDOW, null)),
+            onDemandKeepTailnet = p.getBoolean(K_ONDEMAND_TAILNET, false),
+            onDemandKeepPublicMcp = p.getBoolean(K_ONDEMAND_PUBLIC_MCP, false),
         )
         _snapshot.value = snap
         return snap
+    }
+
+    fun onDemandKeepTailnet(ctx: Context): Boolean = load(ctx).onDemandKeepTailnet
+    fun onDemandKeepPublicMcp(ctx: Context): Boolean = load(ctx).onDemandKeepPublicMcp
+
+    /**
+     * System Tailscale wake via Gate has zero extra process or state-dir exposure; keep PR #144 default-ON unless
+     * the user explicitly saved `ondemand_keep_tailnet = false`.
+     */
+    fun onDemandSystemTailnetAllowed(ctx: Context): Boolean {
+        val p = prefs(ctx)
+        return if (p.contains(K_ONDEMAND_TAILNET)) p.getBoolean(K_ONDEMAND_TAILNET, true) else true
+    }
+
+    /** True when built-in Tailscale (`libtsbridge.so`) should be hosted by Gate during On-Demand mode. */
+    fun wantsGateBuiltinTailnet(ctx: Context): Boolean {
+        val snap = load(ctx)
+        if (com.kilon.agentvscreen.api.ApiConfig.tailnetMode != Tailnet.Mode.BUILTIN) return false
+        if (snap.onDemandKeepTailnet) return true
+        // Tailscale Funnel runs inside `libtsbridge.so`, so keeping Public MCP awake on Funnel implies Gate Tailnet.
+        return snap.onDemandKeepPublicMcp && PublicAccess.enabled && PublicAccess.channel == PublicAccess.Channel.TAILSCALE
+    }
+
+    fun setOnDemandKeepTailnet(ctx: Context, on: Boolean) {
+        val app = ctx.applicationContext
+        prefs(app).edit().putBoolean(K_ONDEMAND_TAILNET, on).apply()
+        load(app)
+        Thread({
+            runCatching { Tailnet.sync(app) }
+            runCatching { HostService.server?.onPrivilegeChanged() }
+        }, "vscreen-ondemand-tailnet-sync").apply { isDaemon = true }.start()
+    }
+
+    fun setOnDemandKeepPublicMcp(ctx: Context, on: Boolean) {
+        val app = ctx.applicationContext
+        prefs(app).edit().putBoolean(K_ONDEMAND_PUBLIC_MCP, on).apply()
+        load(app)
+        Thread({
+            runCatching { PublicAccess.sync(app) }
+            runCatching { Tailnet.sync(app) }
+        }, "vscreen-ondemand-public-sync").apply { isDaemon = true }.start()
     }
 
     fun excludeFromRecents(ctx: Context): Boolean = load(ctx).excludeFromRecents

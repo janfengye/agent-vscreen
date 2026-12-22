@@ -1,188 +1,141 @@
 package com.kilon.agentvscreen.api
 
-import com.kilon.agentvscreen.trPair
 import com.kilon.agentvscreen.cmd.CommandSpec
-import com.kilon.agentvscreen.tr
 
 /**
- * 1.4: the one list of what an agent can do with Agent-VScreen, and when to reach for each.
+ * Single canonical English source of truth for what an agent can do with Agent-VScreen and when to reach for each.
  *
- * Why it exists: before 1.4 the same abilities were written out by hand in five places (the memory note, the guide's
- * recipes, the update notice, the Operit advice, the README). Each new feature was added to some of them and not the
- * others. The note an agent keeps in its memory, the only text it sees at the start of a new conversation, still said
- * "tap, swipe, type, screenshots" in 1.3, so an agent asked to "check in every morning at 7" had no idea the phone
- * could book that time (`schedule`), and said it couldn't.
+ * Progressive disclosure role:
+ *  - L0 ([AgentGuide.memoryFor], Operit [AgentGuide.advice]): [whenText] -> [can] (high-recall discovery index, not a manual).
+ *  - L1 ([AgentGuide.guide], `/skill`, MCP `serverInstructions`): topic index carries every [whenText].
+ *  - L2 ([AgentGuide.topic]): [how] provides the scenario recipe alongside command references.
+ *  - L3 ([AgentNews.notice]): [changed] + one-line [news] triggers a full L0 memory refresh for older agents.
  *
- * Now every text that tells an agent what it can do is generated from this table:
- *  - [AgentGuide.memory] (and the MCP / HTTP variants): one line per ability, written as "when the user … → I …";
- *  - [AgentGuide.prompt] (`vscreen guide`, `/skill`, the MCP server instructions): the "what you can do" section;
- *  - [AgentNews.notice]: abilities added or changed after the version the agent's note is for, plus the new note to
- *    save in place of the old one, so an agent never has to rewrite it from memory;
- *  - the Operit advice and the README's ability list (written out by AbilitiesTest, which fails when they are stale).
- *
- * AbilitiesTest also checks that every command in [CommandSpec] belongs to an ability. A new command that nobody tells
- * agents about therefore fails the build instead of shipping silently.
- *
- * Wording rule: [whenZh]/[whenEn] are in the user's terms (what the user asks for), never in ours; [canZh]/[canEn]
- * name the command so the agent can act on the line alone; nothing here is about a particular app.
+ * AbilitiesTest verifies every command in [CommandSpec] belongs to exactly one ability, and keeps generated blocks in
+ * `API.md` and `integrations/operit` in sync.
  */
 object Abilities {
     class Ability(
         val id: String,
         /** Version code it first shipped in, and the last one whose change matters to an agent (news, note refresh). */
-        val since: Int, val changed: Int,
-        /** The situation, as the user would put it. */
-        val whenZh: String, val whenEn: String,
-        /** What I do about it, one short line naming the command. For the memory note. */
-        val canZh: String, val canEn: String,
-        /** How, for the guide: the recipe with examples. */
-        val howZh: String, val howEn: String,
-        /** The commands this ability is made of (each command belongs to exactly one ability). */
+        val since: Int,
+        val changed: Int,
+        /** The situation, in the user's terms. */
+        val whenText: String,
+        /** What the agent does about it, one short line naming the command (L0). */
+        val can: String,
+        /** Scenario recipe for L2 topic help (`help <topic>`). */
+        val how: String,
+        /** The commands this ability owns (each command belongs to exactly one ability). */
         val commands: List<String>,
-        /** What changed for agents in [changed], one line (the update notice); empty = nothing to say beyond the new note. */
-        val newsZh: String = "", val newsEn: String = "",
-    ) {
-        val news: String get() = trPair(newsZh, newsEn)
-        val whenText: String get() = trPair(whenZh, whenEn)
-        val can: String get() = trPair(canZh, canEn)
-        val how: String get() = trPair(howZh, howEn)
-    }
+        /** One-line update notice for [AgentNews] when [changed] > ack; empty if the refreshed note says enough. */
+        val news: String = "",
+    )
 
-    // 1.4.0-beta1 (34): every line was rewritten as "when the user … → I …", so every ability counts as changed in 34.
     val all: List<Ability> = listOf(
-        // 2.0.2-beta2 (79): on demand, done/release close the screen and its apps, then the service stops.
-        Ability("operate", 1, 79,
-            "用户要我在手机上做任何事：打开某个应用、查信息、比价、看某页内容、填表、发帖、测试应用……",
-            "the user wants anything done on the phone: open an app, look something up, read a page, fill a form, test an app…",
-            "`vscreen launch <应用>` 打开并看，`vscreen act \"<步骤>\"` 点、滑、输入、按键，每次都返回截图和元素列表",
-            "`vscreen launch <app>` opens it and looks, `vscreen act \"<steps>\"` taps, swipes, types and presses keys; every reply has a screenshot and the elements",
-            "按第一到第四节的循环做。长操作加 `--async`，之后 `vscreen task <号> --wait 60s` 取结果。让用户知道你在做什么：`vscreen title \"在搜耳机\"`。做完：`vscreen done`（副屏让出，页面保留；按需启动时副屏约 20 秒后关闭，服务随后停止）；`vscreen stop` 关掉副屏上的应用，`vscreen release` 立即关闭副屏和上面的应用并结束这一轮。不知道包名：`vscreen apps 关键词`。",
-            "Follow the loop in sections 1–4. Add `--async` for long work and fetch it with `vscreen task <id> --wait 60s`. Let the user see what you are doing: `vscreen title \"searching headphones\"`. When finished: `vscreen done` (screen freed, page kept; on demand the screen closes in about 20 s and the service stops after it); `vscreen stop` closes the app on the screen, `vscreen release` closes the screen and its apps at once and ends the turn. Unknown package: `vscreen apps <keyword>`.",
-            listOf("launch", "act", "title", "done", "stop", "release", "apps", "task"),
-            // 2.0.2-beta2 (79): the on-demand life cycle (before: 1.4.0-beta13 (46) shortcuts and slow typing).
-            "服务为按需启动时，用完会完全关闭：done 后副屏约 20 秒关闭（上面的应用一并关闭），release 立即关闭并结束这一轮，随后服务自动停止；下一条命令会自动启动服务，但需要重新 launch。要留给用户看的页面，先 handoff out 交到主屏。",
-            "When the service runs on demand it now shuts down fully once you are finished: after done the screen closes in about 20 s together with its apps, release closes it at once and ends the turn, then the service stops by itself; the next command starts it again, but you launch again. Hand a page meant for the user to the main screen with handoff out first."),
-        // 1.4.0-beta10 (rainbow: agents with their own scheduled tasks never thought of booking the phone; it is not
-        // woken by their timers). The trigger is now ANY timer the agent sets up that will use the phone, whoever asked.
-        Ability("schedule", 14, 43,
-            "我要为一件会用到手机的事设定时：用户说了定时、每天、每周、到点（签到、打卡、抢购、定时查看），或我自己建了定时任务、周期任务、cron、自动化、提醒",
-            "anything timed that will use the phone: the user asks for daily or at 8:00 (check-ins, periodic checks), or I set up my own timer, cron or reminder",
-            "两边都要设：我的定时只叫醒我，叫不醒手机。同一时间用 `vscreen schedule \"<时间>\" --name <名字>` 给手机预约，它会在每次之前拉起服务、检查权限，没准备好就提醒用户；改时间、取消时两边一起改",
-            "set both: my timer wakes me, not the phone. Book the same time with `vscreen schedule \"<when>\" --name <name>`; change or cancel both together",
-            "手机这边负责“到点时一定能用”：`vscreen schedule \"07:00\"`（也可以 `\"weekdays 08:30\"`、`\"mon,wed,fri 21:00\"`、`\"every 2h from 08:00 to 22:00\"`、只一次 `\"today 10:30\"`），`--name 签到` 起名，`--for 20m` 保持时长；`vscreen schedule` 列出预约，`vscreen schedule off 名字` 取消。到点叫醒你的是你自己的定时功能（定时任务、cron、自动化）：两边都设好再告诉用户。你没有定时功能时，照实告诉用户，可以改成 `act --stop 条件 --keep notify` 盯条件。每次被叫醒先看 `vscreen status` 的 ready，false 就把 readiness.blocking 告诉用户。用户也能在 App 里像闹钟一样改时间或关掉某条预约。",
-            "The phone's part is \"it will be usable then\": `vscreen schedule \"07:00\"` (also `\"weekdays 08:30\"`, `\"mon,wed,fri 21:00\"`, `\"every 2h from 08:00 to 22:00\"`, once only `\"today 10:30\"`), `--name checkin` to name it, `--for 20m` for the window; `vscreen schedule` lists them, `vscreen schedule off <name>` cancels. What wakes you is your own timer (scheduled task, cron, automation): set up both, then tell the user. If you have no timer, say so plainly; a condition can still be watched with `act --stop <condition> --keep notify`. Each time you wake, read `ready` in `vscreen status`; if false, pass readiness.blocking on to the user. The user can change a booking's time or switch it off in the app, like an alarm.",
-            listOf("schedule"),
-            "定时规则：只要你为会用到手机的事建了定时（不管是用户要求还是你自己的定时任务），同一时间都要 `vscreen schedule` 预约；你的定时叫不醒手机，不预约，到点时服务可能已经睡了。",
-            "Timer rule: whenever you set up anything timed that will use the phone (asked by the user or your own scheduled task), book the same time with `vscreen schedule`; your timer does not wake the phone, and without a booking its service may be asleep by then."),
-        Ability("watch", 1, 43,
-            "要等一件以后才发生的事：到货、降价、有回复、直播开始、排队轮到、下载完成；或我想隔一会儿再看一次画面",
-            "something will happen later: back in stock, a price drop, a reply, a download finishing; or I want to look again in a while",
-            "`vscreen act --stop \"text:到货\" --keep notify` 让手机一直盯着，看到就通知用户（`--keep wake` 改成叫醒我，用 `vscreen events` 取）",
-            "`vscreen act --stop \"text:In stock\" --keep notify` makes the phone keep watching and notify the user when seen (`--keep wake` wakes me; fetch with `vscreen events`)",
-            "`vscreen act --stop \"text:到货\" --keep notify --for 2h`：本轮结束后继续盯，看到就通知用户，重启后还在；`--keep wake` 发事件给你，`vscreen events --wait 60s` 取。`vscreen keep` 列出盯守，`vscreen keep off 名字` 停止。告诉用户你在盯什么、盯多久、看到后会怎样。",
-            "`vscreen act --stop \"text:In stock\" --keep notify --for 2h`: keeps watching after this turn and notifies the user when seen, surviving a restart; `--keep wake` sends you an event, fetched with `vscreen events --wait 60s`. `vscreen keep` lists watches, `vscreen keep off <name>` stops one. Tell the user what you watch, for how long and what happens when seen.",
-            listOf("keep", "events"),
-            "等待规则：别自己循环 sleep 再 look 去等，交给手机盯（--keep），用 `vscreen events --wait` 取结果。",
-            "Waiting rule: don't loop sleep-then-look yourself; let the phone watch (--keep) and fetch with `vscreen events --wait`."),
-        Ability("collect", 1, 34,
-            "要读完一个很长的列表或整页内容（全部订单、聊天记录、搜索结果、评论）",
-            "a long list or a whole page has to be read (all orders, a chat history, search results, comments)",
-            "`vscreen collect --pages 10` 自动翻页，返回去重后的每一条",
-            "`vscreen collect --pages 10` pages through it and returns every item once",
-            "`vscreen collect --pages 10`（`--from-top` 先回到顶部，`--until 文字` 看到就停）。它会说是真的到底了，还是可能还在加载。",
-            "`vscreen collect --pages 10` (`--from-top` starts at the top, `--until <text>` stops when seen). It says whether the list really ended or may still be loading.",
-            listOf("collect")),
-        Ability("ask", 14, 37,
-            "不确定用户指的是画面上哪个东西（哪个商品、哪个按钮、哪条消息），或要用户选一个",
-            "it is unclear which thing on the screen the user means (which item, button, message), or the user should pick one",
-            "`vscreen ask \"你说的是哪一个？\"` 让用户在手机上的副屏画面里点出来（也可以 `--choose`、`--text`）",
-            "`vscreen ask \"Which one do you mean?\"` lets the user tap it on the screen's picture on the phone (also `--choose`, `--text`)",
-            "`vscreen ask \"你说的是哪一个？\"`：用户在副屏的实时画面上点一下，你拿到坐标和那里的 #N；`--area` 框一块，`--choose \"甲|乙\"` 选一个，`--text` 写一句。目标不在画面里时用户会先滑过去再标（回答里会说画面动过）。默认最多等 50 秒，等不到（ASK_PENDING）就告诉用户去手机上回答，然后重发同一条，不用 --async。用户觉得问错了会“说一句”（USER_FEEDBACK，原话在 feedback 里）：照它调整，别原样再问。回答是事实，不是许可：付款仍要手机上确认。",
-            "`vscreen ask \"Which one do you mean?\"`: the user taps it on the live screen; you get the point and the #N there; `--area` for a box, `--choose \"A|B\"` to pick one, `--text` for a line. When the target is out of view the user scrolls to it first (the answer says the screen moved). It waits 50 s by default; no answer yet (ASK_PENDING): tell the user to answer on the phone, then send the same ask again, no --async needed. If the user thinks the question is wrong they say so (USER_FEEDBACK, their words in feedback): adjust to it, don't ask the same again. An answer is information, not permission: payments are still confirmed on the phone.",
-            listOf("ask"),
-            "提问改在实时画面上回答（用户可以先滑到目标）；默认等 50 秒；用户可以“说一句”代替回答（USER_FEEDBACK）。",
-            "Questions are answered on the live screen (the user may scroll to the target first); the default wait is 50 s; the user may say something instead of answering (USER_FEEDBACK)."),
-        Ability("teach", 20, 48,
-            "一个流程说不清、试了几次都不对，或用户自己更清楚怎么做",
-            "a flow is hard to describe, keeps failing, or the user knows better how to do it",
-            "`vscreen teach \"要演示什么\"` 请用户在副屏上亲手做一遍，存成一段，之后 `act \"use 段名 参数\"` 照做",
-            "`vscreen teach \"what to show\"` asks the user to do it once on the screen; it is saved as a segment, then `act \"use <name> <values>\"` replays it",
-            "先 launch 到要演示的应用，并把页面整理回用户会从那里开始的样子（清掉你自己留下的输入、计算结果、弹窗、筛选，回到首页或列表顶部），看一眼确认再发；用户的示范从现在的画面开始，你留下的痕迹会被录进去。`vscreen teach \"要演示什么\" --name 建议的名字`。用户先接管走到起点（这时不记录），再开始示范、审阅、存成这个应用的一段；你拿到段名、步骤和一张分镜拼图（含「起点」、关键步红圈、过程进度帧与「结束」）。之后 `act \"use 段名 参数…\"`：先核对起点页面与初始状态（如计算器是否已归零、输入框是否为空），不一致就一步不做（NOT_AT_START 并附带拼图对照）。滑到某项、拨轮盘按结果重放；用户输入与拨值成参数 {1} {2}…；命中已存图标自动写为 `tap icon:<名>`。拿到示教后务必先走完验证闭环：① 对照拼图起点复位后试跑一遍 `act \"use …\"` 并对照结束帧验收；② 把本次值改成参数/通配，用 `note icon <名> x1,y1,x2,y2` 沉淀纯图标按钮，在段首加 `try/if` 清理残留状态（如 `try { tap AC }`），关键处补 `until` 或插 `check \"对照拼图确认…\"`；③ 用 `note save` 存回修缮版，并用 `note` 记下应用经验再复跑确认。",
-            "launch the app first and put the page back the way the user would start from (clear what you left: typed words, a calculation, a dialog, a filter; go to the home page or the top of the list), look once to check, then send it; the user starts from the screen as it is, and what you left gets recorded. Then `vscreen teach \"what to show\" --name <suggested name>`. The user takes the screen to the starting page (not recorded), then shows it, reviews it and saves it as a segment of the app; you get its name, steps and a storyboard contact sheet (Start tile, numbered tap steps, periodic progress tiles, and End tile). Then `act \"use <name> <values>…\"`: checks both the starting page AND clean initial display/input state (e.g. calculator cleared, input empty) before acting; mismatches refuse with NOT_AT_START and attach the storyboard. Taps on saved icons record as `tap icon:<name>`. After receiving a lesson, always complete the verify-and-refine loop: (1) reset to the Start tile and test-run `act \"use …\"` once, verifying against the End tile; (2) generalise literals into `{1}` / `*wildcards*`, save textless icons with `note icon <name> x1,y1,x2,y2` and rewrite to `tap icon:<name>`, add initial-state cleanup (`try { tap AC }` / `if`), `until`, and `check \"verify against storyboard\"` checkpoints; (3) save back with `note save`, record gotchas via `note`, and re-verify.",
-            listOf("teach"),
-            "发 teach 之前先把页面整理回起始的样子（例如计算器先清零、清掉自己输入的字、关掉弹窗），看一眼确认再发：用户从现在的画面开始示范。",
-            "Before sending teach, put the page back to where it starts (clear the calculator, the words you typed, a dialog) and look once to check: the user starts showing from the screen as it is."),
-        Ability("notes", 1, 44,
-            "同一个应用会反复用：有固定入口、每次都弹的窗、要先暂停的画面，或对机器节奏敏感",
-            "the same app comes up again and again: a fixed way in, a popup every visit, a picture to pause first, or machine-like timing upsets it",
-            "`vscreen note` 给这个应用记经验、存步骤（`note save`）、设前置/收尾步骤和仿人节奏，下次 launch 会列出来",
-            "`vscreen note` keeps what I learned about the app, saved steps (`note save`), before/after steps and human pacing; the next launch lists them",
-            "`vscreen note <一句话>` 记经验；`vscreen note icon <名字> x1,y1,x2,y2 [说明]` 把纯图标裁剪存进该应用图标库（游戏/无字界面配合 `ask --area` 效果极佳），之后 `look` 会自动列出，`act` 直接支持 `tap icon:<名字>`、`until icon:<名字>`、`if icon:<名字>`；`vscreen note save 名字 \"步骤\"` 存一段（或 act 加 `--save 名字`），之后 `use 名字`；`vscreen note before \"<步骤>\"` / `note after \"<步骤>\"`：每段 act 前后自动做；`vscreen note human on`：仿人节奏；`vscreen note show 段名` 看步骤和分镜拼图。段里写 `check \"要看什么\" [unless 条件]`：跑到这里停下（CHECKPOINT）并附带分镜拼图对照，确认后再按 `use 名字 … from N` 接着跑。",
-            "`vscreen note <one sentence>` keeps a lesson; `vscreen note icon <name> x1,y1,x2,y2 [desc]` saves a cropped visual icon template (ideal after `ask --area` in games/icon-only UIs) so future `look` auto-lists it and `act` supports `tap icon:<name>`, `until icon:<name>`, `if icon:<name>`; `vscreen note save <name> \"steps\"` stores a segment (or add `--save <name>` to act), then `use <name>`; `vscreen note before \"<steps>\"` / `note after \"<steps>\"` run around every act; `vscreen note human on` keeps human pacing for the app; `vscreen note show <segment>` shows a segment and its storyboard contact sheet. Put `check \"what to look at\" [unless <cond>]` in a segment: the run stops there (CHECKPOINT) with the storyboard attached for visual comparison, then goes on with `use <name> … from N`.",
-            listOf("note"),
-            "段里可以写 check 检查点：跑到那里停下等你看一眼，再用 use 名字 … from N 接着跑。你自己存的段第一次跑通后也会核对起点。",
-            "Segments can hold a check step: the run stops there for you to look, then use <name> … from N goes on. Segments you save check their start too once they have run through."),
-        Ability("handoff", 1, 35,
-            "有一步只能用户本人做（密码、验证码、人脸、扫码），或要用的应用用户正在用",
-            "a step only the user can do (password, code, face, scanning), or the app I need is the one the user is using",
-            "`vscreen handoff out` 把应用交到用户主屏并告诉他做什么；`vscreen handoff in` 把主屏上的应用接到副屏",
-            "`vscreen handoff out` puts the app on the user's screen with what to do; `vscreen handoff in` takes the app from the user's screen",
-            "`vscreen handoff out --note \"请输入验证码\"` 把应用交到主屏，用户做完你再 `handoff in` 或重新 launch。`handoff in` 要用户在手机上确认。用户正在主屏用的应用，launch 会返回 APP_IN_USE：先 `vscreen ask` 问用户，同意了再 `launch 应用 --asked`（另开一份）或 `handoff in`（接着他的页面）。用户在主屏打开了你正在用的应用，它就交给用户：动作返回 APP_WITH_USER，`vscreen events --wait` 等 handback 再继续。",
-            "`vscreen handoff out --note \"enter the code\"` puts the app on the main screen; when the user is done, `handoff in` or launch again. `handoff in` is confirmed by the user on the phone. For an app the user is using on the main screen, launch returns APP_IN_USE: ask with `vscreen ask` first, then `launch <app> --asked` (a separate copy) or `handoff in` (from their page) once they agree. When the user opens the app you are using on the main screen, it is theirs: actions return APP_WITH_USER; wait for handback with `vscreen events --wait` before going on.",
-            listOf("handoff"),
-            "用户正在主屏用的应用，launch 返回 APP_IN_USE：先问用户，同意后加 --asked 或用 handoff in。用户在主屏打开你正在用的应用时它交给用户：动作返回 APP_WITH_USER、事件 handover；交回时有 handback 事件，先看画面再继续。",
-            "For an app the user is using on the main screen, launch returns APP_IN_USE: ask the user, then add --asked or use handoff in. When the user opens the app you are using on the main screen it is theirs: actions return APP_WITH_USER and a handover event comes; a handback event comes when they hand it back: look first, then go on."),
-        // 1.4.0-beta13 (rainbow): app sound by hand, the same as the app's 应用静音 page.
-        Ability("sound", 46, 46,
-            "应用没声音，或用户要让某个应用静音、恢复声音",
-            "an app has no sound, or the user wants an app muted or its sound back",
-            "`vscreen sound` 查看，`sound mute|unmute <应用>` 静音或恢复",
-            "`vscreen sound` shows it, `sound mute|unmute <app>` mutes or unmutes",
-            "`vscreen sound` 列出现在没声音的应用（why：on_screen 在副屏上、muted_by_hand 手动静音、left_silent 被留下的静音、clone 分身）、手动静音的、在副屏里也出声的、副屏静音开没开。`sound unmute <应用>` 恢复（包和 UID 两级都设成允许并核实），`sound mute <应用>` 在所有屏幕上静音直到恢复，`sound plays <应用> on|off` 让它在副屏里也出声，`sound screen on|off` 开关副屏静音。已经在播放的声音要等应用重新播放才变，告诉用户回到应用重新点播放。改动在 App 的 设置 → 应用静音 里也能看到和改。",
-            "`vscreen sound` lists the apps silent now (why: on_screen, muted_by_hand, left_silent, clone), the ones muted by hand, the ones that keep sound on the screen, and whether screen muting is on. `sound unmute <app>` gives the sound back (allow on both the package and UID records, checked), `sound mute <app>` silences it on every screen until unmuted, `sound plays <app> on|off` lets it keep its sound on the screen, `sound screen on|off` turns screen muting on or off. Sound already playing changes only when the app plays again: tell the user to press play again. The user sees and changes the same in the app under Settings → App sound.",
-            listOf("sound"),
-            "新命令 sound：查看和管理应用静音（mute / unmute / plays / screen）。",
-            "New command sound: see and manage app muting (mute / unmute / plays / screen)."),
-        Ability("park", 56, 56,
-            "切换或暂存应用", "switch or park apps",
-            "`vscreen tasks` 查任务；`launch --keep` 切回原页；`handoff park/unpark` 暂存或取回",
-            "`vscreen tasks` lists tasks; `launch --keep` switches without reopening; `handoff park/unpark` sets aside or restores apps",
-            "`vscreen tasks` 列出副屏上应用的包名、任务号和前台状态。`vscreen launch <应用> --keep` 切回原页或启动新应用，不重建副屏。`vscreen handoff park <应用>` 把任务移到隐藏停放屏；`vscreen handoff unpark <应用>` 原样移回前台。停放后若当前目标仍是该应用，look/act 返回 APP_PARKED。轮次结束、停止或接管时，停放任务会被关闭。",
-            "`vscreen tasks` lists the package, task ID and foreground status of apps on the screen. `vscreen launch <app> --keep` switches to the existing page or starts the app without rebuilding the screen. `vscreen handoff park <app>` moves its task to a hidden display; `vscreen handoff unpark <app>` brings it back to the foreground. Look and act return APP_PARKED if the current target is still parked. Parked tasks are closed at turn end, on Stop, or when the user takes over.",
-            listOf("tasks"),
-            "新增 tasks、launch --keep 和 handoff park/unpark：查看、切换或暂存副屏任务。",
-            "New: tasks, launch --keep and handoff park/unpark to list, switch or park screen tasks."),
-        // 2.0.0-beta11 (68): rainbow asked for agents to request temporary or permanent elevation, confirmed on the phone.
-        Ability("elevate", 68, 68,
-            "要做的事超出我的许可（如卸载、系统操作）",
-            "the task needs more than my permission (uninstalling, system actions…)",
-            "`vscreen permissions` 查权限，`vscreen elevate <类别> --why 原因` 申请",
-            "`vscreen permissions` shows mine, `vscreen elevate <class> --why <reason>` asks",
-            "任务开始前先 `vscreen permissions` 看自己的权限（status 的 permissions 字段也有），按它规划，并在用户问起时照实转告；权限变化时下一条回复开头会提示。手机在每条命令执行前按同一张表检查，不是靠你自觉。超出时开始前就申请，不要做到一半才撞上限制：`vscreen elevate destroy --why \"按你的要求卸载 3 个应用\"`。类别 operate/caution/destroy/system/rate，档位 careful/free/free_system。`--for round|today|always` 是你希望的范围（默认 round），用户在确认卡上可以改。批准后返回实际范围，之后的命令照常执行；临时许可到期自动收回，再需要就再申请。拒绝是 USER_DENIED：不要换别的办法绕过，告诉用户。60 秒没答复是 NEEDS_CONFIRM：请用户去手机上确认，然后重发。支付不能申请。",
-            "Before a task, read your permissions with `vscreen permissions` (also `permissions` in status), plan by them and tell the user plainly when asked; when they change, the next reply starts with a notice. The phone checks every command against the same table; it does not rely on you. When you need more, ask before you start, not halfway through: `vscreen elevate destroy --why \"uninstall the 3 apps you named\"`. Classes operate/caution/destroy/system/rate, levels careful/free/free_system. `--for round|today|always` is the range you hope for (default round); the user may pick another on the card. Approval returns the actual range and later commands run as usual; a temporary permission ends by itself, ask again when needed. A denial is USER_DENIED: don't work around it, tell the user. No answer in 60 s is NEEDS_CONFIRM: ask the user to confirm on the phone, then send again. Payments cannot be asked for.",
-            listOf("permissions", "elevate"),
-            "新增 permissions 查看自己的权限；elevate 向用户申请临时或永久的更高许可，手机上指纹确认；权限变化时回复开头会提示。",
-            "New: permissions shows your permission settings; elevate asks the user for temporary or permanent extra permission (fingerprint on the phone); replies start with a notice when permissions change."),
-        Ability("look", 1, 36,
-            "画面上的字太小、是图标，或者根本没有字（游戏、画布、图表），或想回看刚才发生了什么",
-            "the text is too small or an icon, or there is no text at all (games, canvas, charts), or I need to see what just happened",
-            "`vscreen look` 要图：现在的画面、放大一块、回看录像都用它；`vscreen spots` 找可点的色块",
-            "`vscreen look` asks for pictures: the screen now, a region up close, or the recording; `vscreen spots` finds tappable color patches",
-            "回执只在画面变了或出错时附一张压缩图；要看就 `vscreen look`（`--detail high` 更清楚）；`vscreen look x1,y1,x2,y2` 放大一块；`vscreen look --last 30s` 回看（`--every 0.3s` 更密，`--from 14:03:10` 指定时间，`--layout single|strip|3x4` 排法，`--marks off` 去标注，超过 8 张用 `--page 2`）；`vscreen spots` 找色块（`--color` 只找一种颜色）（本地，不调模型）。zoom、frames 是 look 的旧写法。",
-            "Replies attach one compact picture only when the screen changed or something failed; to see it, `vscreen look` (`--detail high` for clearer); `vscreen look x1,y1,x2,y2` zooms into a region; `vscreen look --last 30s` replays (`--every 0.3s` denser, `--from 14:03:10` a given time, `--layout single|strip|3x4`, `--marks off`, `--page 2` past 8 pictures); `vscreen spots` finds color patches (`--color` for one color) (local, no model). zoom and frames are old forms of look.",
-            listOf("look", "zoom", "spots", "frames"),
-            "排法写成一个词 `--layout 3x4`（之前文档里的 `grid 3x4` 会被拆成两段）；只有画面变了或出错时回执才附图。",
-            "A layout is one word, `--layout 3x4` (the `grid 3x4` the docs showed is split in two by the shell); replies attach a picture only when the screen changed or something failed."),
-        Ability("trouble", 1, 47,
-            "连不上手机、命令一直失败或出了怪问题",
-            "the phone cannot be reached, commands keep failing, or something odd happens",
-            "先分清是没开还是坏了：没在运行、服务关着或收起是用户的选择，转告用户打开即可，不用修；`vscreen status` 里 ready 为假时才是故障，`vscreen fix` 修它列出的项，也恢复被留下静音的应用",
-            "First tell off from broken: not running, service off or hidden is the user's choice; tell the user to open it, nothing to repair. Only `vscreen status` with ready false is a fault, and `vscreen fix` repairs what it lists and gives sound back to apps left silent",
-            "命令说 Agent-VScreen 没在运行、服务被关掉（DISABLED）或禁止了访问时，这不是故障：转告用户打开 App 或打开服务，不要让用户“修复”。`vscreen status`（ready、readiness.blocking、remote.user_action 说明要用户做什么）为假时才是故障：`vscreen fix` 修它列出的项（改系统设置的步骤手机上会问用户），`vscreen diag` 导出诊断交给开发者。",
-            "When a command says Agent-VScreen is not running, the service was turned off (DISABLED) or access is blocked, that is not a fault: tell the user to open the app or turn the service on; don't ask them to repair anything. Only `vscreen status` with ready false is a fault (readiness.blocking and remote.user_action say what the user must do): `vscreen fix` repairs what it lists (steps that change system settings ask the user), `vscreen diag` exports diagnostics for the developer.",
-            listOf("status", "fix", "diag"),
-            "vscreen fix 不带参数时也会恢复被留下静音的应用，能自己重启前台服务和内置 Tailscale；结果里的 fixed 是修完再检查的结果。",
-            "vscreen fix without arguments also gives sound back to apps left silent, and can restart the foreground service and the built-in Tailscale itself; fixed in its result is a check made afterwards."),
+        Ability(
+            id = "operate", since = 1, changed = 79,
+            whenText = "the user wants anything done on the phone: open an app, look something up, read a page, fill a form, test an app…",
+            can = "`vscreen launch <app>` opens it and looks, `vscreen act \"<steps>\"` runs steps and verifies the result",
+            how = "Follow the loop in the core guide. Add `--async` for long work and fetch it with `vscreen task <id> --wait 60s`. Let the user see what you are doing: `vscreen title \"searching headphones\"`. When finished: `vscreen done` (screen freed, page kept; on demand the screen closes in about 20 s and the service stops after it); `vscreen stop` closes the app on the screen, `vscreen release` closes the screen and its apps at once and ends the turn. Unknown package: `vscreen apps <keyword>`.",
+            commands = listOf("launch", "act", "title", "done", "stop", "release", "apps", "task"),
+            news = "When the service runs on demand it shuts down after you finish: after done the screen closes in about 20 s with its apps, release closes it at once, and the next command wakes it cleanly (re-launch needed). Hand pages meant for the user to the main screen with handoff out first.",
+        ),
+        Ability(
+            id = "schedule", since = 14, changed = 43,
+            whenText = "anything timed that will use the phone: the user asks for daily or at 8:00 (check-ins, periodic checks), or I set up my own timer, cron or reminder",
+            can = "set both: my timer wakes me, not the phone. Book the same time with `vscreen schedule \"<when>\" --name <name>`; change or cancel both together",
+            how = "The phone's part is \"it will be usable then\": `vscreen schedule \"07:00\"` (also `\"weekdays 08:30\"`, `\"mon,wed,fri 21:00\"`, `\"every 2h from 08:00 to 22:00\"`, once only `\"today 10:30\"`), `--name checkin` to name it, `--for 20m` for the window; `vscreen schedule` lists them, `vscreen schedule off <name>` cancels. What wakes you is your own timer (scheduled task, cron, automation): set up both, then tell the user. If you have no timer, say so plainly; a condition can still be watched with `act --stop <condition> --keep notify`. Each time you wake, read `ready` in `vscreen status`; if false, pass readiness.blocking on to the user.",
+            commands = listOf("schedule"),
+            news = "Timer rule: whenever you set up anything timed that will use the phone, book the same time with `vscreen schedule`; your timer does not wake the phone.",
+        ),
+        Ability(
+            id = "watch", since = 1, changed = 43,
+            whenText = "something will happen later: back in stock, a price drop, a reply, a download finishing; or I want to look again in a while",
+            can = "`vscreen act --stop \"text:In stock\" --keep notify` makes the phone keep watching and notify the user when seen (`--keep wake` wakes me; fetch with `vscreen events`)",
+            how = "`vscreen act --stop \"text:In stock\" --keep notify --for 2h`: keeps watching after this turn and notifies the user when seen, surviving a restart; `--keep wake` sends you an event, fetched with `vscreen events --wait 60s`. `vscreen keep` lists watches, `vscreen keep off <name>` stops one. Tell the user what you watch, for how long and what happens when seen.",
+            commands = listOf("keep", "events"),
+            news = "Waiting rule: don't loop sleep-then-look yourself; let the phone watch (--keep) and fetch with `vscreen events --wait`.",
+        ),
+        Ability(
+            id = "collect", since = 1, changed = 34,
+            whenText = "a long list or a whole page has to be read (all orders, a chat history, search results, comments)",
+            can = "`vscreen collect --pages 10` pages through it and returns every item once",
+            how = "`vscreen collect --pages 10` (`--from-top` starts at the top, `--until <text>` stops when seen). It says whether the list really ended or may still be loading.",
+            commands = listOf("collect"),
+        ),
+        Ability(
+            id = "ask", since = 14, changed = 113,
+            whenText = "it is unclear which thing on the screen the user means, the user should pick one, or I need the user to confirm one result to re-read later",
+            can = "`vscreen ask \"Which one?\"` lets the user point it out; for one result use `vscreen ask --field`, then re-read via `vscreen look --field <id>`",
+            how = "`vscreen ask \"Which one?\"`: default `--point` lets the user tap on the live screen (they may scroll first) and returns coordinates and `#N`; `--area` drags a box; `--field` lets the user confirm one value (supports labeled values, unlabeled value regions, and top/bottom page markers) and returns only that result without a full screenshot — when `field.id` is returned, re-read it with `vscreen look --field <id>` in the same session and display for up to 10 min (re-ask if expired or the page changed); `--choose \"A|B\"` picks one; `--text` gets a line. Waits 50 s by default: on `ASK_PENDING`, tell the user to answer on the phone and resend the same ask unchanged. On `USER_FEEDBACK`, adjust to the user's verbatim words instead of asking again. Answers are facts, not permission: payments still confirm on the phone.",
+            commands = listOf("ask"),
+            news = "Confirm and re-read one result without full screenshots: ask --field, then look --field <id> when an id is returned.",
+        ),
+        Ability(
+            id = "teach", since = 20, changed = 113,
+            whenText = "a flow is hard to describe, keeps failing, or the user knows better how to do it",
+            can = "`vscreen teach \"what to show\"` asks the user to demonstrate once, returning a reusable segment and storyboard; replay with `vscreen act \"use <name> <values>\"`",
+            how = "Launch the app first and reset the page to a clean starting state (clear your typed text, leftover results, dialogs or filters), look once, then send `vscreen teach \"what to show\" --name <suggested>`. The user demonstrates, reviews and saves; you receive the segment name, steps and a start-to-end storyboard contact sheet (taps on saved icons record as `tap icon:<name>`). Replaying `act \"use <name> <values>…\"` checks both the starting page and clean initial state (`NOT_AT_START` attaches the storyboard — reset outside the segment first, then run `use`). After receiving a lesson, follow the reply's `next` to verify safely (never re-execute payments, sends or irreversible actions just to test), generalise with `{1}` / `*wildcards*` / `note icon` / `check`, save back with `note save` and re-check (`note show <name>` shows steps and storyboard).",
+            commands = listOf("teach"),
+            news = "Lessons attach a start-to-end storyboard and verify clean initial state; follow the teach reply's next to verify safely and refine.",
+        ),
+        Ability(
+            id = "notes", since = 1, changed = 113,
+            whenText = "the same app comes up repeatedly: fixed entry, recurring popups, textless icons, or machine-timing sensitivity",
+            can = "`vscreen note` keeps app notes, `note save` stores steps, `note icon` saves textless buttons for `tap icon:<name>`",
+            how = "`vscreen note <one sentence>` keeps a shared lesson; `vscreen note icon <name> x1,y1,x2,y2 [desc]` crops and saves a visual icon template (ideal after `ask --area` in games or icon-only UIs) so matched icons appear in future `[Now]` element lists and work in `tap`/`until`/`if` `icon:<name>` (`note delete icon:<name>` removes it); `vscreen note save <name> \"steps\"` stores a segment (or add `--save <name>` to `act`); `note before`/`after` run around every `act`; `note human on` keeps human pacing; `note show <segment>` shows steps and storyboard. Put `check \"what to look at\" [unless <cond>]` in a segment to pause (`CHECKPOINT`) with the storyboard for visual comparison, then continue via `use <name> … from N`.",
+            commands = listOf("note"),
+            news = "Save textless/game buttons with note icon <name> x1,y1,x2,y2 and target them via tap/until/if icon:<name>.",
+        ),
+        Ability(
+            id = "handoff", since = 1, changed = 35,
+            whenText = "a step only the user can do (password, code, face, scanning), or the app I need is the one the user is using",
+            can = "`vscreen handoff out` puts the app on the user's screen with what to do; `vscreen handoff in` takes the app from the user's screen",
+            how = "`vscreen handoff out --note \"enter the code\"` puts the app on the main screen; when the user is done, `handoff in` or launch again. `handoff in` is confirmed by the user on the phone. For an app the user is using on the main screen, launch returns `APP_IN_USE`: ask with `vscreen ask` first, then `launch <app> --asked` (a separate copy) or `handoff in` (from their page) once they agree. When the user opens the app you are using on the main screen, actions return `APP_WITH_USER`; wait for `handback` with `vscreen events --wait` before going on.",
+            commands = listOf("handoff"),
+            news = "For an app in use on the main screen, launch returns APP_IN_USE: ask first, then add --asked or use handoff in; on APP_WITH_USER wait for handback via events --wait.",
+        ),
+        Ability(
+            id = "sound", since = 46, changed = 46,
+            whenText = "an app has no sound, or the user wants an app muted or its sound back",
+            can = "`vscreen sound` shows it, `sound mute|unmute <app>` mutes or unmutes",
+            how = "`vscreen sound` lists apps silent now (`why`: `on_screen`, `muted_by_hand`, `left_silent`, `clone`), apps currently heard, apps muted by hand, apps that keep sound on the background screen, and whether screen muting is on. `sound unmute <app>` restores sound on both package and UID records; `sound mute <app>` silences on every screen until unmuted; `sound plays <app> on|off` allows sound on the background screen; `sound screen on|off` toggles background-screen muting. Audio already playing changes only when the app plays again.",
+            commands = listOf("sound"),
+            news = "New command sound: inspect and manage app muting (mute / unmute / plays / screen).",
+        ),
+        Ability(
+            id = "park", since = 56, changed = 56,
+            whenText = "switch or park apps",
+            can = "`vscreen tasks` lists tasks; `launch --keep` switches without reopening; `handoff park/unpark` sets aside or restores apps",
+            how = "`vscreen tasks` lists package, task ID and foreground status of apps on the screen. `vscreen launch <app> --keep` switches to an existing page or starts the app without rebuilding the screen. `vscreen handoff park <app>` moves its task to a hidden parking display; `vscreen handoff unpark <app>` brings it back. Look and act return `APP_PARKED` if the current target is parked. Parked tasks close at turn end, on Stop, or on user takeover.",
+            commands = listOf("tasks"),
+            news = "New: tasks, launch --keep and handoff park/unpark to list, switch or park screen tasks.",
+        ),
+        Ability(
+            id = "elevate", since = 68, changed = 68,
+            whenText = "the task needs more than my permission (uninstalling, system actions…)",
+            can = "`vscreen permissions` shows mine, `vscreen elevate <class> --why <reason>` asks",
+            how = "Before a task, read your permissions with `vscreen permissions` (also in `status`), plan by them and report them plainly when asked. When you need more, ask upfront: `vscreen elevate destroy --why \"uninstall the 3 apps you named\"`. Classes: `operate`/`caution`/`destroy`/`system`/`rate`; levels: `careful`/`free`/`free_system`. `--for round|today|always` is the range you request (the user may pick another on the fingerprint card). On `USER_DENIED`, tell the user and never work around it. On `NEEDS_CONFIRM`, ask the user to confirm on the phone and resend. Payments cannot be elevated.",
+            commands = listOf("permissions", "elevate"),
+            news = "New: permissions inspects your policy; elevate requests temporary or permanent extra permission confirmed by fingerprint on the phone.",
+        ),
+        Ability(
+            id = "look", since = 1, changed = 36,
+            whenText = "the text is too small or an icon, or there is no text at all (games, canvas, charts), or I need to see what just happened",
+            can = "`vscreen look` asks for pictures: the screen now, a region up close, or the recording; `vscreen spots` finds tappable color patches",
+            how = "Replies attach a compact picture only when the screen changed or something failed; call `vscreen look` (`--detail high` for sharper), `vscreen look x1,y1,x2,y2` to zoom a region, or `vscreen look --last 30s` to replay (`--every 0.3s`, `--from 14:03:10`, `--layout single|strip|3x4`, `--marks off`, `--page 2` past 8 pictures). `vscreen spots` finds color patches locally (`--color #RRGGBB`).",
+            commands = listOf("look", "zoom", "spots", "frames"),
+            news = "Use single-word `--layout 3x4`; replies attach a picture only when the screen changed or failed.",
+        ),
+        Ability(
+            id = "trouble", since = 1, changed = 47,
+            whenText = "the phone cannot be reached, commands keep failing, or something odd happens",
+            can = "Tell off from broken first: not running, service off or hidden is the user's choice; check `vscreen status` for ready=false and repair with `vscreen fix`",
+            how = "When a command says Agent-VScreen is not running, the service is off (`DISABLED`) or access is blocked, that is the user's choice: ask the user to open the app or turn the service on instead of repairing. Only `vscreen status` with `ready=false` is a fault (`readiness.blocking` and `remote.user_action` say what to do): `vscreen fix` repairs listed items and restores apps left muted; `vscreen diag` exports diagnostics for the developer.",
+            commands = listOf("status", "fix", "diag"),
+            news = "vscreen fix without arguments also restores apps left muted and can restart the foreground service or built-in Tailscale; fixed reflects a post-fix re-check.",
+        ),
     )
 
     /** Which ability a command belongs to (null = not disclosed: AbilitiesTest fails on that). */
@@ -194,11 +147,10 @@ object Abilities {
     /** The commands nobody tells agents about (must stay empty). */
     fun undisclosed(): List<String> = CommandSpec.commands.map { it.name }.filter { of(it) == null }
 
-    /** For an agent that uses MCP or raw HTTP, the CLI words become the tool / command names. */
+    /** Adapt CLI phrasing (`vscreen <cmd>`) for MCP or HTTP callers. */
     fun forVia(text: String, via: Via): String = when (via) {
         Via.CLI -> text
-        Via.MCP -> text.replace("`vscreen ", "`").replace("vscreen ", "")
-        Via.HTTP -> text.replace("`vscreen ", "`").replace("vscreen ", "")
+        Via.MCP, Via.HTTP -> text.replace("`vscreen ", "`").replace("vscreen ", "")
     }
 
     enum class Via { CLI, MCP, HTTP }

@@ -47,15 +47,13 @@ class V120Test {
     }
 
     @Test fun theReferenceDocIsGeneratedFromTheTables() {
-        // docs/REFERENCE.md is the command table and the code table, written out. It must match; `./build.sh regen`
+        // docs/REFERENCE.md is generated from the canonical English command and code tables; `./build.sh regen`
         // (AVS_REGEN=1) rewrites it. A test never writes the source tree otherwise.
         val f = java.io.File("../docs/REFERENCE.md")
         if (f.parentFile?.isDirectory != true) return
-        fun part(): String = "## " + com.kilon.agentvscreen.trPair("命令", "Commands") + "\n\n" + CommandSpec.markdown() + "## " + com.kilon.agentvscreen.trPair("结果代码", "Result codes") + "\n\n" + Codes.markdown() + "\n"
-        I18n.choice = I18n.Lang.ZH; val zh = part()
-        I18n.choice = I18n.Lang.EN; val en = part()
-        I18n.choice = I18n.Lang.ZH
-        val want = "# Agent-VScreen 命令与代码参考 / Command and code reference\n\n> 由代码里的命令表和代码表生成，不要手改。Generated from the command and code tables in the source; do not edit by hand.\n\n# 中文\n\n" + zh + "\n# English\n\n" + en
+        I18n.choice = I18n.Lang.EN
+        val want = "# Agent-VScreen Command and Code Reference\n\n> Generated from the command and code tables in the source; do not edit by hand.\n\n## Commands\n\n" +
+            CommandSpec.markdown() + "## Result codes\n\n" + Codes.markdown() + "\n"
         if (System.getenv("AVS_REGEN") == "1") f.writeText(want)
         assertEquals("docs/REFERENCE.md is out of date: ./build.sh regen rewrites it", want, f.readText())
     }
@@ -166,10 +164,10 @@ class V120Test {
             Regex("`vscreen ([a-z]+)").findAll(g).map { it.groupValues[1] }.forEach { assertTrue("guide names unknown command $it", CommandSpec.of(it) != null || it in CommandSpec.TRANSPORT_WORDS) }
             assertTrue(AgentGuide.skill().startsWith("---\nname: agent-vscreen"))
             // The note carries one line per ability (Abilities); English runs about twice as long as Chinese.
-            AgentGuide.memory().length.let { n -> assertTrue("memory note is $n chars", n < (if (lang == I18n.Lang.ZH) 1880 else 4170)) }
+            AgentGuide.memory().length.let { n -> assertTrue("memory note is $n chars", n < 4170) }
         }
         I18n.choice = I18n.Lang.ZH
-        assertTrue(AgentGuide.guide().contains("看 → 做 → 核对"))
+        assertTrue(AgentGuide.guide().contains("look -> act -> check"))
         val other = AgentGuide.onboard("http://100.64.0.9:18765", "avs_abc123_SECRETSECRETSECRET1234")
         assertTrue(other.contains("avs_abc123_SECRETSECRETSECRET1234") && other.contains("VSCREEN_URL=http://100.64.0.9:18765"))
         assertFalse("another token's message never carries the main token", other.contains(ApiConfig.token))

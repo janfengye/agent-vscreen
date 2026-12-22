@@ -40,27 +40,22 @@ internal sealed class StepTarget {
 
 /** One fact to wait for or stop at. [area] null = the whole screen. */
 /** 1.4.0-beta2: the kinds of condition and step are types; the parser is the only place that reads them from words. */
-internal enum class CondKind(val key: String, private val zh: String, private val en: String) {
-    TEXT("text", "text:字[ in x1,y1,x2,y2]", "text:word[ in x1,y1,x2,y2]"), GONE("gone", "gone:字", "gone:word"),
-    ICON("icon", "icon:名字", "icon:name"), ICON_GONE("gone:icon", "gone:icon:名字", "gone:icon:name"),
-    CHANGE("change", "change[:x1,y1,x2,y2]", "change[:x1,y1,x2,y2]"), STILL("still", "still[:x1,y1,x2,y2]", "still[:x1,y1,x2,y2]"),
-    STABLE("stable", "stable", "stable"), COLOR("color", "color:x,y=#RRGGBB[~容差]", "color:x,y=#RRGGBB[~tolerance]"), APP("app", "app:名字", "app:name");
-    /** How it is written (help, error messages): generated, so the help cannot miss a kind. */
-    val form: String get() = trPair(zh, en)
+internal enum class CondKind(val key: String, val form: String) {
+    TEXT("text", "text:word[ in x1,y1,x2,y2]"), GONE("gone", "gone:word"),
+    ICON("icon", "icon:name"), ICON_GONE("gone:icon", "gone:icon:name"),
+    CHANGE("change", "change[:x1,y1,x2,y2]"), STILL("still", "still[:x1,y1,x2,y2]"),
+    STABLE("stable", "stable"), COLOR("color", "color:x,y=#RRGGBB[~tolerance]"), APP("app", "app:name");
     override fun toString() = key
 }
 
-internal enum class StepKind(val key: String, private val zh: String, private val en: String) {
-    TAP("tap", "tap 目标", "tap <target>"), PRESS("press", "press 目标", "press <target>"),
-    SWIPE("swipe", "swipe x1 y1 x2 y2", "swipe x1 y1 x2 y2"), DRAG("drag", "drag x1 y1 x2 y2 …", "drag x1 y1 x2 y2 …"),
-    SCROLL("scroll", "scroll down", "scroll down"), TYPE("type", "type 文字", "type <text>"), KEY("key", "key back", "key back"),
-    WAIT("wait", "wait 条件", "wait <condition>"), SLEEP("sleep", "wait 2s", "wait 2s"), USE("use", "use 段名", "use <segment>"),
-    TRY("try", "try 一步", "try <step>"), IF("if", "if 条件 { … } else { … }", "if <cond> { … } else { … }"),
-    REPEAT("repeat", "repeat 3 { … } | repeat { … } until 条件", "repeat 3 { … } | repeat { … } until <cond>"),
-    /** 1.4.0-beta11 (rainbow): stop here and hand the screen to the agent to check (or put right) before going on. */
-    CHECK("check", "check \"要看什么\" [unless 条件]", "check \"what to look at\" [unless <cond>]");
-    /** How it is written (help): generated, so the help cannot miss a kind. */
-    val form: String get() = trPair(zh, en)
+internal enum class StepKind(val key: String, val form: String) {
+    TAP("tap", "tap <target>"), PRESS("press", "press <target>"),
+    SWIPE("swipe", "swipe x1 y1 x2 y2"), DRAG("drag", "drag x1 y1 x2 y2 …"),
+    SCROLL("scroll", "scroll down"), TYPE("type", "type <text>"), KEY("key", "key back"),
+    WAIT("wait", "wait <condition>"), SLEEP("sleep", "wait 2s"), USE("use", "use <segment>"),
+    TRY("try", "try <step>"), IF("if", "if <cond> { … } else { … }"),
+    REPEAT("repeat", "repeat 3 { … } | repeat { … } until <cond>"),
+    CHECK("check", "check \"what to look at\" [unless <cond>]");
     override fun toString() = key
 }
 

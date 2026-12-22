@@ -44,6 +44,7 @@ class PublicServer(
      * at most it could pick its own rate-limit bucket.
      */
     private val cloudflareOrigin: Boolean = false,
+    private val gateInternal: Boolean = false,
     private val onAuthenticatedActivity: () -> Unit = { PublicAccess.noteActivity() },
 ) {
     private val TAG = "PublicServer"
@@ -136,6 +137,10 @@ class PublicServer(
                 sock.soTimeout = 5_000
                 val inp = BufferedInputStream(sock.getInputStream())
                 val out = sock.getOutputStream()
+                if (gateInternal) {
+                    out.write(com.kilon.agentvscreen.core.Gate.ACCEPT_ACK_BYTE)
+                    out.flush()
+                }
                 synchronized(reading) { reading[sock] = Clock.monoMs() }
                 val req0 = try {
                     HttpCore.readRequest(inp, sock)

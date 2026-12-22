@@ -126,16 +126,11 @@ class V200Beta16Test {
                 assertTrue(unconfirmed, unconfirmed.contains("box just typed into"))
                 assertFalse(unconfirmed, unconfirmed.contains("not on the screen"))
             }
-            // AgentGuide prompt & wait topic document that until text: ignores the typed box.
+            // AgentGuide prompt & wait topic document that until text: ignores the typed box (canonical English).
             val prompt = AgentGuide.prompt()
             val waitTopic = AgentGuide.topic("wait")!!
-            if (lang == I18n.Lang.ZH) {
-                assertTrue("ZH prompt should note text: ignores typed box", prompt.contains("刚输入的框"))
-                assertTrue("ZH wait topic should note text: ignores typed box: $waitTopic", waitTopic.contains("刚输入的框"))
-            } else {
-                assertTrue("EN prompt should note text: ignores typed box", prompt.contains("box just typed into"))
-                assertTrue("EN wait topic should note text: ignores typed box: $waitTopic", waitTopic.contains("box just typed into"))
-            }
+            assertTrue("($lang) prompt should note text: ignores typed box", prompt.contains("box just typed into"))
+            assertTrue("($lang) wait topic should note text: ignores typed box: $waitTopic", waitTopic.contains("box just typed into"))
         }
     }
 
@@ -175,9 +170,9 @@ class V200Beta16Test {
                 assertNotNull("CLI compatibility broken for '$old'", CommandSpec.of(old))
                 assertNotNull("help <cmd> compatibility broken for '$old'", CommandSpec.helpFor(old))
             }
-            // Budget baseline check for total serialized tools/list payload (includes JSON Schema 2020-12 $schema, full MCP annotations, and vscreen_fn).
+            // Compact English tools/list payload stays well below the legacy 33.5K EN ceiling.
             val totalChars = tools.toString().length
-            val budget = if (lang == I18n.Lang.ZH) 21_500 else 33_500
+            val budget = 28_000
             println("MCP tools/list baseline ($lang): ${tools.length()} tools, $totalChars chars")
             assertTrue("($lang) tools/list grew past budget ($totalChars > $budget)", totalChars <= budget)
         }
@@ -677,19 +672,15 @@ class V200Beta16Test {
         }
         assertTrue("English outputs contain fullwidth punctuation:\n${violations.joinToString("\n")}", violations.isEmpty())
 
-        // Both ZH and EN identity guidance accurately distinguish per-agent items from shared notes/segments,
-        // and the core guide remains within CORE_GUIDE_MAX_TOKENS in both languages.
-        I18n.choice = I18n.Lang.ZH
-        val zhMem = AgentGuide.memoryMcp()
-        assertTrue("ZH memory should state notes/segments are shared: $zhMem", zhMem.contains("应用笔记") && zhMem.contains("所有 agent 共享"))
-        val zhGuideTokens = Meter.of(AgentGuide.guide(), emptyList()).estTokens
-        assertTrue("ZH core guide tokens ($zhGuideTokens) exceeded ${AgentGuide.CORE_GUIDE_MAX_TOKENS}", zhGuideTokens <= AgentGuide.CORE_GUIDE_MAX_TOKENS)
-
-        I18n.choice = I18n.Lang.EN
-        val enMem = AgentGuide.memoryMcp()
-        assertTrue("EN memory should state notes/segments are shared: $enMem", enMem.contains("app notes") && enMem.contains("shared across all agents"))
-        val enGuideTokens = Meter.of(AgentGuide.guide(), emptyList()).estTokens
-        assertTrue("EN core guide tokens ($enGuideTokens) exceeded ${AgentGuide.CORE_GUIDE_MAX_TOKENS}", enGuideTokens <= AgentGuide.CORE_GUIDE_MAX_TOKENS)
+        // Canonical English identity guidance distinguishes per-agent items from shared notes/segments,
+        // and the core guide remains within CORE_GUIDE_MAX_TOKENS regardless of the app UI language.
+        for (lang in listOf(I18n.Lang.ZH, I18n.Lang.EN)) {
+            I18n.choice = lang
+            val mem = AgentGuide.memoryMcp()
+            assertTrue("($lang) memory should state notes/segments are shared: $mem", mem.contains("app notes") && mem.contains("shared across all agents"))
+            val tokens = Meter.of(AgentGuide.guide(), emptyList()).estTokens
+            assertTrue("($lang) core guide tokens ($tokens) exceeded ${AgentGuide.CORE_GUIDE_MAX_TOKENS}", tokens <= AgentGuide.CORE_GUIDE_MAX_TOKENS)
+        }
     }
 
     // ── Local port conflict forward-probe guidance & CLI install-time discovery ──

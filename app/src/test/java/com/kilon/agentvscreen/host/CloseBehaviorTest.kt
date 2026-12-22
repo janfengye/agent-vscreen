@@ -109,4 +109,23 @@ class CloseBehaviorTest {
         CloseBehavior.onRecentsSwiped(app)
         assertEquals(ServiceControl.State.BLOCKED, ServiceControl.now(app))
     }
+
+    @Test fun onDemandWakePreferencesPersistAndFollowFunnelDependency() {
+        app.getSharedPreferences("agent_vscreen", android.content.Context.MODE_PRIVATE).edit().clear().commit()
+        val initial = CloseBehavior.load(app)
+        assertFalse(initial.onDemandKeepTailnet)
+        assertFalse(initial.onDemandKeepPublicMcp)
+        // System Tailscale keeps PR #144 default-ON until explicitly disabled.
+        assertTrue(CloseBehavior.onDemandSystemTailnetAllowed(app))
+
+        CloseBehavior.setOnDemandKeepTailnet(app, false)
+        assertFalse(CloseBehavior.onDemandSystemTailnetAllowed(app))
+
+        CloseBehavior.setOnDemandKeepTailnet(app, true)
+        assertTrue(CloseBehavior.onDemandKeepTailnet(app))
+        assertTrue(CloseBehavior.onDemandSystemTailnetAllowed(app))
+
+        CloseBehavior.setOnDemandKeepPublicMcp(app, true)
+        assertTrue(CloseBehavior.onDemandKeepPublicMcp(app))
+    }
 }

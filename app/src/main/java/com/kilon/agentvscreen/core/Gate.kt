@@ -121,6 +121,14 @@ internal class Gate(
     private val tailWakeLock = ReentrantLock()
     private val tailWakeCond = tailWakeLock.newCondition()
 
+    // Public MCP wake-forwarder (127.0.0.1:18785 for Funnel/ngrok or 127.0.0.1:18790 for Cloudflare -> PublicServer internal port).
+    @Volatile private var pubServer: ServerSocket? = null
+    @Volatile var pubBoundPort: Int = 0; private set
+    @Volatile private var pubInternalPort: Int = 0
+    @Volatile private var pubAcceptHandle: LoopWatchdog.Handle? = null
+    private val pubReadyLock = ReentrantLock()
+    private val pubReadyCond = pubReadyLock.newCondition()
+
     // Stats & wake state (guarded by wakeLock for updates, read cleanly via statusJson).
     @Volatile private var staleCount: Long = 0L
     @Volatile private var wakeOk: Long = 0L
@@ -237,10 +245,62 @@ internal class Gate(
             forwardTarget = ForwardTarget(0, false, "")
             watchHandle?.stop()
             watchHandle = null
+            closePublicListenerLocked()
             closeListenerLocked()
             hasBeat = false
             cancelledForCurrentStale.set(false)
         }
+    }
+
+    /**
+     * Configure Gate's public MCP loopback wake-forwarder ([listenPort] e.g. 18785 or 18790 -> [internalPort]).
+     * Survives On-Demand sleep so incoming Cloudflare / Funnel / ngrok connections wake HostService automatically.
+     */
+    fun configurePublic(listenPort: Int, internalPort: Int): Int {
+        if (listenPort !in 1..65535 || internalPort !in 0..65535) return -1
+        return synchronized(lifecycleLock) {
+            if (stopped) return@synchronized -1
+            val cur = pubServer
+            if (cur != null && !cur.isClosed && pubBoundPort == listenPort) {
+                pubInternalPort = internalPort
+                pubReadyLock.withLock { pubReadyCond.signalAll() }
+                return@synchronized pubBoundPort
+            }
+            closePublicListenerLocked()
+            val ss = ServerSocket()
+            try {
+                ss.reuseAddress = true
+                ss.bind(InetSocketAddress(InetAddress.getByName("127.0.0.1"), listenPort), 50)
+            } catch (e: Exception) {
+                runCatching { ss.close() }
+                logWarn("public gate bind 127.0.0.1:$listenPort failed: ${e.message}")
+                return@synchronized -1
+            }
+            pubServer = ss
+            pubBoundPort = listenPort
+            pubInternalPort = internalPort
+            pubAcceptHandle = watchdog.startLoop(
+                name = "vscreen-gate-pub-accept",
+                critical = false,
+                shouldRun = { !stopped && !ss.isClosed },
+            ) { ctx -> acceptPublicLoop(ss, ctx) }
+            pubReadyLock.withLock { pubReadyCond.signalAll() }
+            logInfo("public gate listening on 127.0.0.1:$listenPort -> internal 127.0.0.1:$internalPort")
+            listenPort
+        }
+    }
+
+    fun stopPublic() = synchronized(lifecycleLock) { closePublicListenerLocked() }
+
+    private fun closePublicListenerLocked() {
+        pubAcceptHandle?.stop()
+        pubAcceptHandle = null
+        val ps = pubServer
+        pubServer = null
+        pubBoundPort = 0
+        pubInternalPort = 0
+        runCatching { ps?.close() }
+        pubReadyLock.withLock { pubReadyCond.signalAll() }
     }
 
     /**
@@ -578,6 +638,8 @@ internal class Gate(
         .put("port", boundPort)
         .put("tail_address", tailAddress ?: JSONObject.NULL)
         .put("tail_port", tailBoundPort)
+        .put("public_port", pubBoundPort)
+        .put("public_internal_port", pubInternalPort)
         .put("stale_count", staleCount)
         .put("wake_ok", wakeOk)
         .put("wake_fail", wakeFail)
@@ -651,6 +713,71 @@ internal class Gate(
                 runCatching { checkStaleFingers() }
             }
         }
+    }
+
+    private fun acceptPublicLoop(ss: ServerSocket, ctx: LoopWatchdog.LoopContext? = null) {
+        ctx?.beat()
+        while (!ss.isClosed && (ctx?.active != false)) {
+            val client = try {
+                ss.accept()
+            } catch (_: SocketException) {
+                break
+            } catch (_: Exception) {
+                continue
+            }
+            ctx?.beat()
+            if (activeConns.incrementAndGet() > MAX_CONN) {
+                activeConns.decrementAndGet()
+                runCatching { client.close() }
+                continue
+            }
+            Thread({ handlePublicClient(client) }, "vscreen-gate-pub-conn").apply { isDaemon = true }.start()
+        }
+    }
+
+    private fun handlePublicClient(client: Socket) {
+        openSockets.add(client)
+        try {
+            val stale = isBeatStale(clock.nowMs())
+            if (!stale) {
+                val up = connectInternalWithAck(pubInternalPort)
+                if (up != null) {
+                    relayConfirmed(client, up)
+                    return
+                }
+                if (tryWakeAndForwardPublic(client, requireNewBeat = true)) return
+                sendNotReady(client)
+                return
+            }
+            if (tryWakeAndForwardPublic(client, requireNewBeat = false)) return
+            sendNotReady(client)
+        } finally {
+            openSockets.remove(client)
+            runCatching { client.close() }
+            activeConns.decrementAndGet()
+        }
+    }
+
+    private fun tryWakeAndForwardPublic(client: Socket, requireNewBeat: Boolean): Boolean {
+        if (!ensureAwake(requireNewBeat)) return false
+        // After HostService wakes, PublicAccess.sync() starts PublicServer on its internal port and updates pubInternalPort.
+        val deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(PUBLIC_READY_WAIT_MS)
+        while (!stopped && pubBoundPort > 0) {
+            val port = pubInternalPort
+            if (port in 1..65535) {
+                val up = connectInternalWithAck(port)
+                if (up != null) {
+                    relayConfirmed(client, up)
+                    return true
+                }
+            }
+            val leftMs = TimeUnit.NANOSECONDS.toMillis(deadline - System.nanoTime())
+            if (leftMs <= 0L) break
+            pubReadyLock.withLock {
+                runCatching { pubReadyCond.await(minOf(100L, leftMs), TimeUnit.MILLISECONDS) }
+            }
+        }
+        return false
     }
 
     private fun acceptLoop(
@@ -1014,6 +1141,7 @@ internal class Gate(
         const val BEAT_STALE_MS = 2_500L
         const val CONNECT_TIMEOUT_MS = 500
         const val ACCEPT_ACK_BYTE = 0x06
+        const val PUBLIC_READY_WAIT_MS = 5_000L
         const val TAIL_PREFACE_BYTE = 0x01
         const val ACCEPT_ACK_MS = 300
         const val TAILNET_WATCH_MS = 10_000L

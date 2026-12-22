@@ -27,6 +27,7 @@ class VScreenApp : Application() {
         RateNotice.init(this)
         StrongConfirm.init(this)
         StrongConfirm.migrateIfNeeded(this, com.kilon.agentvscreen.api.Tokens.list.value)
+        Tailnet.init(this)
         PublicAccess.init(this)
         com.kilon.agentvscreen.core.TaskLog.init(this)
         com.kilon.agentvscreen.api.EventHub.init(this)

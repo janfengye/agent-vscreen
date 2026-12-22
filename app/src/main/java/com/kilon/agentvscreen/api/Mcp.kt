@@ -37,7 +37,7 @@ internal object Mcp {
 
     private fun typedTools(): List<JSONObject> = CommandSpec.commands.filterNot { it.hidden }.map { c ->
         JSONObject().put("name", PREFIX + c.name)
-            .put("description", c.description)
+            .put("description", c.toolDescription)
             .put("inputSchema", CommandSpec.inputSchema(c))
             .put("annotations", McpProtocol.toolAnnotations(c))
     }
@@ -129,8 +129,15 @@ internal object Mcp {
         return when (method) {
             "initialize" -> {
                 val want = p.optString("protocolVersion")
+                val chosen = if (want in VERSIONS) want else VERSIONS.first()
+                val ci = p.optJSONObject("clientInfo")
+                val clientLabel = ci?.let {
+                    listOfNotNull(it.optString("name").takeIf { s -> s.isNotBlank() }, it.optString("version").takeIf { s -> s.isNotBlank() })
+                        .joinToString("/")
+                }?.takeIf { it.isNotBlank() } ?: r.headers["user-agent"]?.take(48)
+                McpDiag.recordHandshake(if (r.viaPublic) "public" else "local", chosen, clientLabel)
                 result(id, JSONObject()
-                    .put("protocolVersion", if (want in VERSIONS) want else VERSIONS.first())
+                    .put("protocolVersion", chosen)
                     .put("capabilities", JSONObject().put("tools", JSONObject().put("listChanged", false)))
                     .put("serverInfo", JSONObject().put("name", "agent-vscreen").put("version", BuildConfig.VERSION_NAME))
                     .put("instructions", McpProtocol.serverInstructions()))
@@ -144,7 +151,15 @@ internal object Mcp {
                 val reqId = p.optJSONObject("_meta")?.optString("requestId")?.trim()?.takeIf { it.isNotEmpty() }?.take(64)
                 val (res, replayed) = server.runFor(r, argv, session, reqId, onStep)
                 onAfterSend?.invoke(res.afterSend)
-                result(id, toolResult(server, res, replayed, session))
+                val out = toolResult(server, res, replayed, session)
+                McpDiag.recordToolReply(
+                    via = if (r.viaPublic) "public" else "local",
+                    protocol = r.headers["mcp-protocol-version"]?.takeIf { it.isNotBlank() } ?: "legacy",
+                    tool = p.optString("name").ifBlank { argv.firstOrNull() ?: "?" },
+                    content = out.optJSONArray("content"),
+                    isError = out.optBoolean("isError"),
+                )
+                result(id, out)
             }
             "resources/list" -> result(id, JSONObject().put("resources", JSONArray()))
             "prompts/list" -> result(id, JSONObject().put("prompts", JSONArray()))
@@ -184,4 +199,76 @@ internal object Mcp {
 
     private fun result(id: Any, r: JSONObject) = McpProtocol.jsonRpcResult(id, r)
     private fun error(id: Any?, code: Int, msg: String) = McpProtocol.jsonRpcError(id, code, msg)
+}
+
+/**
+ * Passive ring buffer of recent MCP handshakes and `tools/call` content-block shapes (block types & byte sizes only;
+ * never screen text or base64 data) so diagnostics prove whether `type: "image"` blocks were actually sent on the wire.
+ */
+internal object McpDiag {
+    private const val MAX = 16
+    private val fmt = java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.ROOT)
+    private val lock = Any()
+    private val handshakes = ArrayDeque<String>()
+    private val replies = ArrayDeque<String>()
+
+    fun recordHandshake(via: String, protocol: String, client: String?) {
+        val who = client?.let { com.kilon.agentvscreen.host.LogDigest.scrub(it).take(48) } ?: "-"
+        val line = "${fmt.format(java.util.Date())} [$via] proto=$protocol client=$who"
+        synchronized(lock) {
+            if (handshakes.size >= 6) handshakes.removeFirst()
+            handshakes.addLast(line)
+        }
+    }
+
+    fun recordToolReply(via: String, protocol: String, tool: String, content: JSONArray?, isError: Boolean) {
+        val blocks = buildList {
+            if (content != null) {
+                for (i in 0 until content.length()) {
+                    val o = content.optJSONObject(i) ?: continue
+                    val type = o.optString("type", "?")
+                    when (type) {
+                        "image" -> {
+                            val mime = o.optString("mimeType", "image/*")
+                            val b64Len = o.optString("data").length
+                            val rawBytes = (b64Len * 3L) / 4L
+                            add("$mime(${formatBytes(rawBytes)})")
+                        }
+                        "text" -> add("text(${formatBytes(o.optString("text").toByteArray(Charsets.UTF_8).size.toLong())})")
+                        else -> add(type)
+                    }
+                }
+            }
+        }.ifEmpty { listOf("empty") }.joinToString(", ")
+        val err = if (isError) " ERROR" else ""
+        val line = "${fmt.format(java.util.Date())} [$via/$protocol] $tool -> [$blocks]$err"
+        synchronized(lock) {
+            if (replies.size >= MAX) replies.removeFirst()
+            replies.addLast(line)
+        }
+    }
+
+    private fun formatBytes(b: Long): String = when {
+        b >= 1024 -> String.format(java.util.Locale.ROOT, "%.1fKiB", b / 1024.0)
+        else -> "${b}B"
+    }
+
+    fun summary(maxReplies: Int = 10): String = synchronized(lock) {
+        if (handshakes.isEmpty() && replies.isEmpty()) return ""
+        buildString {
+            if (handshakes.isNotEmpty()) {
+                appendLine("handshakes:")
+                handshakes.forEach { appendLine("  $it") }
+            }
+            if (replies.isNotEmpty()) {
+                appendLine("recent tools/call replies:")
+                replies.takeLast(maxReplies).forEach { appendLine("  $it") }
+            }
+        }.trimEnd()
+    }
+
+    internal fun resetForTest() = synchronized(lock) {
+        handshakes.clear()
+        replies.clear()
+    }
 }

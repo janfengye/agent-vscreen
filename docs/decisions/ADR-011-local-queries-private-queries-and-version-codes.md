@@ -1,7 +1,7 @@
-# ADR-011: Saved Queries, Private Queries and the 2.1.0 versionCode Plan
+# ADR-011: Result Field Reads and the 2.1.0 versionCode Plan (Saved/Private Queries Superseded)
 
-- **Status**: Accepted
-- **Scope**: `cmd/ResultField.kt`, `cmd/FieldRead.kt`, `cmd/VScreenAsk.kt`, `api/PrivateQueries.kt`, `api/Mcp.kt`, `ui/ScreenRequest.kt`, `ui/FieldSelection.kt`, `ui/TeachReview.kt`, `ui/FullscreenActivity.kt`, `ui/QuerySheet.kt`, `ui/Automation.kt`, `ui/Connect.kt`, `ui/Overview.kt`, `host/Updates.kt`, `app/build.gradle.kts`
+- **Status**: Partially Superseded in `2.1.0-beta3` (decisions #1, #4, #5 retained; Saved Queries `QuerySheet` and Private Queries `PrivateQueries` removed in `2.1.0-beta3` in favor of unified routines, visual icon library, and smart teach storyboards)
+- **Scope**: `cmd/ResultField.kt`, `cmd/FieldRead.kt`, `cmd/VScreenAsk.kt`, `ui/FieldSelection.kt`, `host/Updates.kt`, `app/build.gradle.kts`
 
 ## Context
 2.1.0 was tried in three unpublished alphas (versionCode 96–98): `ask --field` / `look --field`, routines saved as on-device queries, and a public MCP pairing limited to one numeric query. A review found reads that could match the wrong row, a waiting request nobody was told about, a grant without the usual strong confirmation, an 800 ms UI loop, a journal error that disabled the feature for good, new terms that did not match 2.0.x, and an update order in which the beta channel offered alphas.

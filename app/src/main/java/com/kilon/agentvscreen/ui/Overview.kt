@@ -8,6 +8,7 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Block
 
 import androidx.compose.material.icons.filled.Bolt
+import androidx.compose.material.icons.filled.Close
 
 import androidx.compose.material.icons.filled.Fullscreen
 
@@ -329,15 +330,22 @@ private fun StageActions(s: BackgroundOperation.State, live: Boolean, open: () -
         }, "vscreen-manual-open").apply { isDaemon = true }.start()
     }
     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        val appCtx = ctx.applicationContext
         if (off) { RoundAction(Icons.Filled.PowerSettingsNew, tr(S.overview_turn_on), c.primary) { power() }; return@Row }
         // 1.4.2: the user opens an app on the screen themselves (no agent needed) when nothing runs on it.
         if (!live) RoundAction(Icons.Filled.Apps, tr(S.overview_open_app), c.primary) { picking = true }
-        RoundAction(Icons.Filled.PanTool, tr(S.fullscreen_activity_take_over), c.primary, enabled = live && !s.userStopped) {
+        if (live) RoundAction(Icons.Filled.PanTool, tr(S.fullscreen_activity_take_over), c.primary, enabled = !s.userStopped) {
             s.ownerSessionId?.let { BackgroundOperation.beginTakeover(it) }; open()
         }
         if (s.userStopped) RoundAction(Icons.Filled.PlayArrow, tr(S.overview_resume_agent), c.primary) { BackgroundOperation.userResume() }
-        else RoundAction(Icons.Filled.Stop, tr(S.connect_stop), Palette.stopped, enabled = live) { BackgroundOperation.userStop() }
+        else if (live) RoundAction(Icons.Filled.Stop, tr(S.connect_stop), Palette.stopped) { BackgroundOperation.userStop() }
         if (s.displayId != null && !live) RoundAction(Icons.Filled.Fullscreen, tr(S.overview_view), c.primary) { open() }
+        if (s.displayId != null) RoundAction(Icons.Filled.Close, tr(S.overview_release), c.onSurfaceVariantSummary) {
+            Thread({
+                ServiceControl.endRun(appCtx, "home release")
+                host.say(tr(S.overview_screen_released))
+            }, "vscreen-home-release").apply { isDaemon = true }.start()
+        }
     }
 }
 
@@ -364,7 +372,21 @@ private fun StatusPill(text: String, mode: Mode, home: Home, folded: () -> Float
         verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.size(8.dp).clip(CircleShape).background(dot))
         Spacer(Modifier.width(8.dp))
-        Text(text, fontSize = 13.sp, color = c.onSurfaceVariantSummary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(
+            text,
+            fontSize = 13.sp,
+            lineHeight = 15.sp,
+            color = c.onSurfaceVariantSummary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            style = androidx.compose.ui.text.TextStyle(
+                platformStyle = androidx.compose.ui.text.PlatformTextStyle(includeFontPadding = false),
+                lineHeightStyle = androidx.compose.ui.text.style.LineHeightStyle(
+                    alignment = androidx.compose.ui.text.style.LineHeightStyle.Alignment.Center,
+                    trim = androidx.compose.ui.text.style.LineHeightStyle.Trim.Both,
+                ),
+            ),
+        )
     }
 }
 
@@ -553,10 +575,18 @@ private fun NeedsGroup() {
                 val owner = s.ownerSessionId ?: w.owner
                 val holder = com.kilon.agentvscreen.api.Agents.nameOfSession(owner)
                 val left = com.kilon.agentvscreen.api.Turns.leftMs(owner)
-                NeedCard(tr(S.overview_is_waiting_for_the_background, who),
+                NeedCard(
+                    tr(S.overview_is_waiting_for_the_background, who),
                     tr(S.overview_is_using_the_background_screen, holder) + (left?.let { tr(S.overview_it_gives_way_within_min, (it + 59_999) / 60_000, who) }
                         ?: tr(S.overview_the_background_screen_is_released)),
-                    if (left != null) tr(S.overview_prioritize, who) else null, { Thread { com.kilon.agentvscreen.api.Turns.finish(owner) }.start() })
+                    tr(S.overview_prioritize, who),
+                    {
+                        Thread({
+                            BackgroundOperation.releaseOwnerForHandover(owner)
+                            host.say(tr(S.overview_handed_screen_to, who))
+                        }, "vscreen-handover").apply { isDaemon = true }.start()
+                    },
+                )
             }
         }
     }

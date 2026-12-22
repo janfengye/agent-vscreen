@@ -713,20 +713,15 @@ class V200Beta3Test {
         assertTrue("recap lists current page clickables: $recap", recap.contains("现在 P6") && recap.contains("断开连接"))
         assertTrue("recap includes failure code: $recap", recap.contains("NO_CHANGE"))
 
-        // Two-layer guide: core guide <= 1500 tokens in BOTH ZH and EN, and all 8 topics exist
-        I18n.choice = I18n.Lang.ZH
-        val zhGuide = AgentGuide.guide()
-        val zhTokens = Meter.of(zhGuide, emptyList()).estTokens
-        assertTrue("ZH core guide must be <= 1500 tokens, got $zhTokens", zhTokens <= AgentGuide.CORE_GUIDE_MAX_TOKENS)
-        assertTrue("ZH core guide leads with until rule", zhGuide.contains("每个动作都写 `until`"))
-        assertTrue("ZH core guide includes 3.11 guidance", zhGuide.contains("短回复是程序的判断"))
-
-        I18n.choice = I18n.Lang.EN
-        val enGuide = AgentGuide.guide()
-        val enTokens = Meter.of(enGuide, emptyList()).estTokens
-        assertTrue("EN core guide must be <= 1500 tokens, got $enTokens", enTokens <= AgentGuide.CORE_GUIDE_MAX_TOKENS)
-        assertTrue("EN core guide leads with until rule", enGuide.contains("Write `until` on every action"))
-        assertTrue("EN core guide includes 3.11 guidance", enGuide.contains("Short replies are the phone's judgment"))
+        // Two-layer guide: canonical English core guide <= 1500 tokens regardless of UI language, and all 8 topics exist
+        for (lang in listOf(I18n.Lang.ZH, I18n.Lang.EN)) {
+            I18n.choice = lang
+            val guide = AgentGuide.guide()
+            val tokens = Meter.of(guide, emptyList()).estTokens
+            assertTrue("($lang) core guide must be <= 1500 tokens, got $tokens", tokens <= AgentGuide.CORE_GUIDE_MAX_TOKENS)
+            assertTrue("($lang) core guide leads with until rule", guide.contains("Write `until` on every action"))
+            assertTrue("($lang) core guide includes 3.11 guidance", guide.contains("Short replies are the phone's judgment"))
+        }
 
         assertEquals(
             listOf("gesture", "wait", "teach", "schedule", "keep", "screen", "safety", "codes"),

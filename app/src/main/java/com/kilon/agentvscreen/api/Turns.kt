@@ -108,6 +108,47 @@ object Turns {
         BackgroundOperation.onTaskFinished(sid)
     }
 
+    /**
+     * Force-end [sid]'s turn immediately even if a command is still marked in-flight (e.g. user clicked
+     * "Prioritize another agent" or "Release screen" from the app UI).
+     */
+    fun forceFinish(sid: String) {
+        if (sid.isEmpty()) return
+        synchronized(this) {
+            enders.remove(sid)?.let { main.removeCallbacks(it) }
+            inFlight.remove(sid)
+            BackgroundOperation.commandsInFlight = inFlight.values.sum()
+            active.remove(sid)
+            quietSince.remove(sid)
+            doneAsked.remove(sid)
+            turns.remove(sid)
+        }
+        com.kilon.agentvscreen.cmd.PageBook.clear(sid)
+        com.kilon.agentvscreen.cmd.Loud.clear(sid)
+        BackgroundOperation.onTaskFinished(sid)
+    }
+
+    /** End every active/in-flight turn immediately (service turned off / stopAndRelease). */
+    fun finishAll() {
+        val all = synchronized(this) {
+            val sids = (active + inFlight.keys + enders.keys + quietSince.keys).toList()
+            enders.values.forEach { main.removeCallbacks(it) }
+            enders.clear()
+            inFlight.clear()
+            active.clear()
+            quietSince.clear()
+            doneAsked.clear()
+            turns.clear()
+            BackgroundOperation.commandsInFlight = 0
+            sids
+        }
+        all.forEach { sid ->
+            com.kilon.agentvscreen.cmd.PageBook.clear(sid)
+            com.kilon.agentvscreen.cmd.Loud.clear(sid)
+            BackgroundOperation.onTaskFinished(sid)
+        }
+    }
+
     /** For BUSY: is the owner running a command, or how long until its quiet window ends. */
     fun describe(sid: String): String = synchronized(this) {
         val running = inFlight[sid] ?: 0

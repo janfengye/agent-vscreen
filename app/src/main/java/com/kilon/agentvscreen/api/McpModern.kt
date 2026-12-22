@@ -76,7 +76,9 @@ internal object McpModern {
         val p = m.optJSONObject("params") ?: JSONObject()
 
         return when (method) {
-            "server/discover" -> McpProtocol.jsonRpcResult(
+            "server/discover" -> {
+                McpDiag.recordHandshake(if (r.viaPublic) "public" else "local", McpProtocol.MODERN_VERSION, r.headers["user-agent"]?.take(48))
+                McpProtocol.jsonRpcResult(
                 id,
                 JSONObject()
                     .put("supportedVersions", JSONArray(McpProtocol.SUPPORTED_VERSIONS))
@@ -98,6 +100,7 @@ internal object McpModern {
                     .put("ttlMs", McpProtocol.CACHE_TTL_MS)
                     .put("cacheScope", McpProtocol.CACHE_SCOPE_PUBLIC),
             )
+            }
             "ping" -> McpProtocol.jsonRpcResult(id, JSONObject().put("resultType", "complete"))
             "tools/list" -> McpProtocol.jsonRpcResult(
                 id,
@@ -124,6 +127,13 @@ internal object McpModern {
                 if (canWrap && replayed) wrapped = McpTasks.maybeWrap(server, r, argv, session, res, epoch, true, generation)
                 wrapped?.let { return McpProtocol.jsonRpcResult(id, it) }
                 val tr = Mcp.toolResult(server, res, replayed, session).put("resultType", "complete")
+                McpDiag.recordToolReply(
+                    via = if (r.viaPublic) "public" else "local",
+                    protocol = McpProtocol.MODERN_VERSION,
+                    tool = p.optString("name").ifBlank { argv.firstOrNull() ?: "?" },
+                    content = tr.optJSONArray("content"),
+                    isError = tr.optBoolean("isError"),
+                )
                 McpProtocol.jsonRpcResult(id, tr)
             }
             "tasks/get" -> McpTasks.handleGet(server, r, id, p) { srv, res, rep, sess -> Mcp.toolResult(srv, res, rep, sess) }

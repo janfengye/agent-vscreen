@@ -169,7 +169,7 @@ object Tailnet {
         val s = _status.value
         return when {
             ApiConfig.tailnetMode != Mode.BUILTIN -> Phase.OFF
-            !HostService.isAlive -> Phase.SERVICE_OFF
+            !HostService.isAlive && !gateHosted -> Phase.SERVICE_OFF
             s.loggedIn && s.connecting -> Phase.STARTING
             s.loggedIn && !s.linkUp -> Phase.UNSTABLE
             // 1.3 beta7: the saved login is kept while the server cannot be reached (not "log in again").
@@ -215,8 +215,39 @@ object Tailnet {
             })
     }
 
-    /** Random per process: only our own child knows it, so no app on the phone can pose as a tailnet peer. */
-    val secret: String = ByteArray(24).also { SecureRandom().nextBytes(it) }.joinToString("") { "%02x".format(it) }
+    private const val K_GATE_SECRET = "gate_tailnet_secret"
+    @Volatile private var secretPrefs: android.content.SharedPreferences? = null
+    @Volatile private var processSecret: String = newSecret()
+    @Volatile private var persistedSecret: String? = null
+
+    private fun newSecret(): String = ByteArray(24).also { SecureRandom().nextBytes(it) }.joinToString("") { "%02x".format(it) }
+
+    fun init(ctx: Context) {
+        val p = ctx.applicationContext.getSharedPreferences("agent_vscreen_tailnet", Context.MODE_PRIVATE)
+        secretPrefs = p
+        persistedSecret = p.getString(K_GATE_SECRET, null)?.takeIf { it.isNotBlank() }
+    }
+
+    /** Shared bridge secret: persisted only while Gate-hosted On-Demand Tailscale is active so cold wakes match. */
+    val secret: String get() = persistedSecret ?: processSecret
+
+    private fun ensureGateSecret(ctx: Context): String {
+        val p = secretPrefs ?: ctx.applicationContext.getSharedPreferences("agent_vscreen_tailnet", Context.MODE_PRIVATE).also { secretPrefs = it }
+        val existing = persistedSecret ?: p.getString(K_GATE_SECRET, null)?.takeIf { it.isNotBlank() }
+        if (existing != null) {
+            persistedSecret = existing
+            return existing
+        }
+        val fresh = newSecret()
+        persistedSecret = fresh
+        p.edit().putString(K_GATE_SECRET, fresh).apply()
+        return fresh
+    }
+
+    private fun clearGateSecret() {
+        persistedSecret = null
+        secretPrefs?.edit()?.remove(K_GATE_SECRET)?.apply()
+    }
 
     /** The user went to the background settings (kept for callers; nothing is counted here any more). */
     fun resetSilences() {}
@@ -263,10 +294,20 @@ object Tailnet {
         _funnelChecking.value = checking
     }
 
-    /** 2.0.0-beta8 (B1): ask running `tsbridge` to check HTTPS / Funnel ACL / port 443 via LocalAPI + QueryFeature. */
+    /** 2.0.0-beta8 (B1): ask running `tsbridge` (App or Gate hosted) to check HTTPS / Funnel ACL / port 443. */
     fun requestFunnelCheck(): Boolean {
-        val w = stdin ?: return false
         val seq = funnelCheckSeq.incrementAndGet()
+        if (gateHosted) {
+            _funnelChecking.value = true
+            runGateIo {
+                val ok = com.kilon.agentvscreen.core.VScreenRemoteDisplay
+                    .gateTunnelCommand(com.kilon.agentvscreen.core.GateTunnels.SLOT_TAILNET, "stdin:funnel-check $seq")
+                    .getOrDefault(false)
+                if (!ok) _funnelChecking.value = false
+            }
+            return true
+        }
+        val w = stdin ?: return false
         _funnelChecking.value = true
         return runCatching {
             synchronized(w) {
@@ -280,9 +321,19 @@ object Tailnet {
         }
     }
 
+    /** Single-threaded off-main executor for Gate tunnel IPC so UI/HostService never blocks the main looper. */
+    private val gateIo = java.util.concurrent.Executors.newSingleThreadExecutor { r ->
+        Thread(r, "vscreen-tailnet-io").apply { isDaemon = true }
+    }
+
+    private fun runGateIo(block: () -> Unit) {
+        gateIo.execute { runCatching(block) }
+    }
+
     @Volatile private var proc: Process? = null
     @Volatile private var stdin: OutputStreamWriter? = null
     @Volatile private var wanted = false
+    @Volatile var gateHosted = false; private set
     @Volatile private var restarts = 0
     /**
      * 1.3 beta6: which supervisor owns the node. Before, a stop followed quickly by a start (the service restarted,
@@ -305,29 +356,208 @@ object Tailnet {
         if (wanted && target != 0 && target != port) { AppLogger.info(TAG, "local port now $port (was $target): restarting the bridge"); restart(ctx.applicationContext) }
     }
 
+    /** True when built-in Tailscale should be supervised inside privileged Gate (On-Demand remote wake). */
+    fun shouldUseGate(ctx: Context): Boolean =
+        ServiceControl.now(ctx) == ServiceControl.State.HIDDEN &&
+            ApiConfig.tailnetMode == Mode.BUILTIN &&
+            Privileged.isReady() &&
+            CloseBehavior.wantsGateBuiltinTailnet(ctx)
+
     @Synchronized fun sync(ctx: Context) {
         if (ThermalGuard.locked) return
-        if (ApiConfig.tailnetMode == Mode.BUILTIN) start(ctx.applicationContext)
-        else {
-            if (PublicAccess.enabled && PublicAccess.channel == PublicAccess.Channel.TAILSCALE) PublicAccess.disable(ctx.applicationContext, "tailnet_mode_${ApiConfig.tailnetMode.key}")
-            stop("mode ${ApiConfig.tailnetMode}")
+        val app = ctx.applicationContext
+        if (ApiConfig.tailnetMode == Mode.BUILTIN) {
+            if (shouldUseGate(app)) {
+                startInGate(app)
+            } else if (gateHosted || persistedSecret != null) {
+                // Hand back sequentially off the main thread so Gate stops BEFORE App-hosted bridge starts.
+                val g = ++gen
+                wanted = true
+                runGateIo {
+                    handBackFromGate(app)
+                    synchronized(this) {
+                        if (wanted && gen == g && ApiConfig.tailnetMode == Mode.BUILTIN && !shouldUseGate(app)) {
+                            start(app)
+                        }
+                    }
+                }
+            } else {
+                start(app)
+            }
+        } else {
+            if (PublicAccess.enabled && PublicAccess.channel == PublicAccess.Channel.TAILSCALE) PublicAccess.disable(app, "tailnet_mode_${ApiConfig.tailnetMode.key}")
+            stop("mode ${ApiConfig.tailnetMode}", stopGate = gateHosted || persistedSecret != null)
         }
+    }
+
+    /** Called when HostService stops: keep Gate-hosted Tailscale running during On-Demand sleep, else tear down. */
+    @Synchronized fun onServiceDestroyed(ctx: Context, mode: ServiceControl.State) {
+        val app = ctx.applicationContext
+        if (mode == ServiceControl.State.HIDDEN && gateHosted && CloseBehavior.wantsGateBuiltinTailnet(app)) {
+            // Leave Gate's libtsbridge.so running across sleep; only stop App-side poller thread.
+            wanted = false
+            gen++
+            supervisor?.interrupt(); supervisor = null
+            AppLogger.info(TAG, "on demand sleep: keeping Gate-hosted Tailscale alive")
+            return
+        }
+        stop("service destroyed", stopGate = (mode == ServiceControl.State.BLOCKED || !CloseBehavior.wantsGateBuiltinTailnet(app)))
+    }
+
+    @Synchronized private fun stopLocalOnly() {
+        com.kilon.agentvscreen.host.quiet("Tailnet:stop-local") { stdin?.apply { write("quit\n"); flush() } }
+        stdin = null
+        proc?.let { p ->
+            Thread { if (!runCatching { p.waitFor(3, java.util.concurrent.TimeUnit.SECONDS) }.getOrDefault(false)) runCatching { p.destroyForcibly() } }
+                .apply { isDaemon = true }.start()
+        }
+        proc = null
+        supervisor?.interrupt(); supervisor = null
+    }
+
+    @Synchronized private fun handBackFromGate(ctx: Context) {
+        pullStateFromGate(ctx)
+        runCatching {
+            com.kilon.agentvscreen.core.VScreenRemoteDisplay.gateTunnelCommand(
+                com.kilon.agentvscreen.core.GateTunnels.SLOT_TAILNET, "stop",
+            )
+        }
+        gateHosted = false
+        clearGateSecret()
+    }
+
+    private fun stateKey(control: String? = ApiConfig.tailnetControlUrl): String =
+        if (control == null) "tailscale" else "tailscale-" + java.security.MessageDigest.getInstance("SHA-256")
+            .digest(control.lowercase().toByteArray()).take(6).joinToString("") { "%02x".format(it) }
+
+    private fun pushStateToGate(ctx: Context) {
+        val dir = stateDir(ctx)
+        val f = File(dir, "tailscaled.state")
+        if (!f.isFile || f.length() <= 0L) return
+        val raw = runCatching { f.readBytes() }.getOrNull() ?: return
+        val payload = JSONObject()
+            .put("b64", java.util.Base64.getEncoder().encodeToString(raw))
+            .put("mtime", f.lastModified())
+            .toString()
+        runCatching {
+            com.kilon.agentvscreen.core.VScreenRemoteDisplay.gateTunnelStatePush(ctx.filesDir.absolutePath, stateKey(), payload)
+        }
+    }
+
+    private fun pullStateFromGate(ctx: Context) {
+        val rawJson = runCatching {
+            com.kilon.agentvscreen.core.VScreenRemoteDisplay.gateTunnelStatePull(ctx.filesDir.absolutePath, stateKey()).getOrNull()
+        }.getOrNull()?.takeIf { it.isNotBlank() } ?: return
+        val obj = runCatching { JSONObject(rawJson) }.getOrNull() ?: return
+        val b64 = obj.optString("b64").takeIf { it.isNotEmpty() } ?: return
+        val mtime = obj.optLong("mtime", 0L)
+        val bytes = runCatching { java.util.Base64.getDecoder().decode(b64) }.getOrNull() ?: return
+        val dir = stateDir(ctx).apply { mkdirs() }
+        val dst = File(dir, "tailscaled.state")
+        if (dst.isFile && dst.lastModified() >= mtime) return
+        runCatching {
+            dst.writeBytes(bytes)
+            if (mtime > 0L) dst.setLastModified(mtime)
+        }
+    }
+
+    @Synchronized private fun startInGate(ctx: Context) {
+        stopLocalOnly()
+        wanted = true
+        gateHosted = true
+        val g = ++gen
+        supervisor = Thread({
+            val bin = binary(ctx)
+            if (!bin.canExecute()) {
+                _status.value = Status(state = "Error", error = tr(S.tailnet_built_in_tailscale_component_missing, bin))
+                return@Thread
+            }
+            pushStateToGate(ctx)
+            val local = HostService.server?.boundPort?.takeIf { it > 0 } ?: ApiConfig.port
+            target = local
+            val sec = ensureGateSecret(ctx)
+            val env = JSONObject()
+                .put("TSB_DIR", stateDir(ctx).absolutePath)
+                .put("TSB_HOSTNAME", ApiConfig.tailnetHostname)
+                .put("TSB_PORT", ApiConfig.port.toString())
+                .put("TSB_TARGET", "127.0.0.1:$local")
+                .put("TSB_SECRET", sec)
+                .put("TSB_DNS", dnsServers(ctx).joinToString(","))
+            ApiConfig.tailnetControlUrl?.let { env.put("TSB_CONTROL_URL", it) }
+            ApiConfig.tailnetAuthKey?.let { env.put("TSB_AUTHKEY", it) }
+            if (PublicAccess.enabled && PublicAccess.channel == PublicAccess.Channel.TAILSCALE && ApiConfig.tailnetControlUrl == null) {
+                val pubPort = PublicAccess.gatePublicListenPort(ctx) ?: PublicAccess.boundPort
+                env.put("TSB_FUNNEL", "1")
+                env.put("TSB_PUBLIC_TARGET", "127.0.0.1:$pubPort")
+                env.put("TSB_PUBLIC_SECRET", PublicAccess.ensureGateSecret(ctx))
+            }
+            val started = com.kilon.agentvscreen.core.VScreenRemoteDisplay.gateTunnelStart(
+                slot = com.kilon.agentvscreen.core.GateTunnels.SLOT_TAILNET,
+                binPath = bin.absolutePath,
+                appFilesDir = ctx.filesDir.absolutePath,
+                stateKey = stateKey(),
+                argsJson = "[]",
+                envJson = env.toString(),
+                metricsPort = 0,
+            ).getOrNull()
+            if (started == null || !started.first) {
+                AppLogger.warning(TAG, "Gate-hosted Tailscale failed (${started?.second ?: "unavailable"}); falling back to app")
+                gateHosted = false
+                if (wanted && g == gen) supervise(ctx, g)
+                return@Thread
+            }
+            AppLogger.info(TAG, "Gate-hosted Tailscale active (host=${ApiConfig.tailnetHostname}, target=127.0.0.1:$local)")
+            while (wanted && g == gen && gateHosted) {
+                val raw = com.kilon.agentvscreen.core.VScreenRemoteDisplay
+                    .gateTunnelStatusIfConnected(com.kilon.agentvscreen.core.GateTunnels.SLOT_TAILNET)
+                if (raw != null) {
+                    runCatching {
+                        val snap = JSONObject(raw)
+                        snap.optString("funnel_check_json").takeIf { it.isNotBlank() }?.let { fc ->
+                            _funnelCheck.value = parseFunnelCheck(JSONObject(fc))
+                            _funnelChecking.value = false
+                        }
+                        val sj = snap.optString("status_json").takeIf { it.isNotBlank() }
+                        if (sj != null) {
+                            applyBridgeStatus(ctx, JSONObject(sj), g)
+                        } else {
+                            val run = snap.optBoolean("running", false)
+                            val err = snap.optString("error").takeIf { it.isNotBlank() }
+                            _status.value = _status.value.copy(running = run, state = if (err != null) "Error" else if (run) "Starting" else "Stopped", error = err)
+                        }
+                    }
+                }
+                try { Thread.sleep(2_000L) } catch (_: InterruptedException) { break }
+            }
+        }, "vscreen-tailnet-gate").apply { isDaemon = true; start() }
     }
 
     @Synchronized private fun start(ctx: Context) {
         wanted = true
+        gateHosted = false
         if (supervisor?.isAlive == true) return
         val g = ++gen
         supervisor = Thread({ supervise(ctx, g) }, "vscreen-tailnet").apply { isDaemon = true; start() }
     }
 
-    @Synchronized fun stop(why: String) {
-        if (wanted || proc != null) AppLogger.info(TAG, "stop: $why")
+    @Synchronized fun stop(why: String, stopGate: Boolean = false) {
+        val hadGate = gateHosted || persistedSecret != null
+        if (wanted || proc != null || (stopGate && hadGate)) AppLogger.info(TAG, "stop: $why (stopGate=$stopGate)")
         wanted = false
         gen++
-        com.kilon.agentvscreen.host.quiet("Tailnet:98") { stdin?.apply { write("quit\n"); flush() } }
-        proc?.let { p -> Thread { if (!runCatching { p.waitFor(3, java.util.concurrent.TimeUnit.SECONDS) }.getOrDefault(false)) runCatching { p.destroyForcibly() } }.apply { isDaemon = true }.start() }
-        supervisor?.interrupt(); supervisor = null
+        stopLocalOnly()
+        if (stopGate) {
+            val needIpc = hadGate || com.kilon.agentvscreen.core.VScreenRemoteDisplay.isConnected()
+            gateHosted = false
+            clearGateSecret()
+            if (needIpc) {
+                runGateIo {
+                    com.kilon.agentvscreen.core.VScreenRemoteDisplay.gateTunnelCommand(
+                        com.kilon.agentvscreen.core.GateTunnels.SLOT_TAILNET, "stop",
+                    )
+                }
+            }
+        }
         _status.value = Status()
         _funnelCheck.value = null
         _funnelChecking.value = false
@@ -336,23 +566,55 @@ object Tailnet {
 
     /** Sign out of the tailnet (the node stays listed in the admin console until removed there). */
     fun logout(ctx: Context? = null) {
-        ctx?.let {
-            if (PublicAccess.enabled) PublicAccess.disable(it.applicationContext, "tailnet_logout")
-            forget(it)
+        val app = ctx?.applicationContext
+        val wipeKey = if (app != null) stateKey() else null
+        if (app != null) {
+            if (PublicAccess.enabled) PublicAccess.disable(app, "tailnet_logout")
+            forget(app)
         }
+        val wasGate = gateHosted
+        val hadGate = wasGate || persistedSecret != null
+        clearGateSecret()
         _funnelCheck.value = null
         _funnelChecking.value = false
-        runCatching { stdin?.apply { write("logout\n"); flush() } }
+        if (app != null && (hadGate || com.kilon.agentvscreen.core.VScreenRemoteDisplay.isConnected()) && wipeKey != null) {
+            runGateIo {
+                com.kilon.agentvscreen.core.VScreenRemoteDisplay.gateTunnelStateWipe(app.filesDir.absolutePath, wipeKey)
+                if (wasGate) {
+                    com.kilon.agentvscreen.core.VScreenRemoteDisplay.gateTunnelCommand(
+                        com.kilon.agentvscreen.core.GateTunnels.SLOT_TAILNET, "stdin:logout",
+                    )
+                }
+            }
+        } else if (wasGate) {
+            runGateIo {
+                com.kilon.agentvscreen.core.VScreenRemoteDisplay.gateTunnelCommand(
+                    com.kilon.agentvscreen.core.GateTunnels.SLOT_TAILNET, "stdin:logout",
+                )
+            }
+        } else {
+            runCatching { stdin?.apply { write("logout\n"); flush() } }
+        }
     }
 
     /** 1.1.7: ask the control server for a fresh login link (the bridge also does this by itself every 20 s). */
-    fun login() { runCatching { stdin?.apply { write("login\n"); flush() } } }
+    fun login() {
+        if (gateHosted) {
+            runGateIo {
+                com.kilon.agentvscreen.core.VScreenRemoteDisplay.gateTunnelCommand(
+                    com.kilon.agentvscreen.core.GateTunnels.SLOT_TAILNET, "stdin:login",
+                )
+            }
+        } else {
+            runCatching { stdin?.apply { write("login\n"); flush() } }
+        }
+    }
 
     /** 2.0.4: the agent port changed: a running node restarts so it listens on the new port (TSB_PORT is read at start). */
     fun portChanged(ctx: Context) { if (wanted) restart(ctx.applicationContext) }
 
     /** Restart now, e.g. with a new auth key or control server. */
-    fun restart(ctx: Context) { stop("restart"); sync(ctx) }
+    fun restart(ctx: Context) { stop("restart", stopGate = true); sync(ctx) }
 
     /**
      * 1.1.8: one state directory per control server. A node's identity (its keys and login) belongs to the server it
@@ -461,48 +723,7 @@ object Tailnet {
                 _funnelChecking.value = false
                 return@forEachLine
             }
-            val st = Status(
-                running = true,
-                state = o.optString("state", "Unknown"),
-                authUrl = o.optString("auth_url").takeIf { it.isNotBlank() },
-                ip = o.optString("ip").takeIf { it.isNotBlank() },
-                dnsName = o.optString("dns_name").takeIf { it.isNotBlank() },
-                tailnet = o.optString("tailnet").takeIf { it.isNotBlank() },
-                user = o.optString("user").takeIf { it.isNotBlank() },
-                peers = o.optInt("peers"), online = o.optInt("online"),
-                error = o.optString("error").takeIf { it.isNotBlank() },
-                lastPeer = o.optString("last_peer").takeIf { it.isNotBlank() },
-                waitingS = o.optInt("waiting_s"),
-                health = o.optString("health").takeIf { it.isNotBlank() },
-                control = o.optString("control").takeIf { it.isNotBlank() },
-                loginError = o.optString("login_error").takeIf { it.isNotBlank() },
-                keyExpiry = o.optLong("key_expiry") * 1000L,
-                linkAgeS = o.optInt("link_age_s"),
-                controlOk = o.optBoolean("control_ok", true), relayOk = o.optBoolean("relay_ok", true),
-                relay = o.optString("relay").takeIf { it.isNotBlank() }, flaps = o.optInt("flaps"),
-                problem = o.optString("problem").takeIf { it.isNotBlank() }, downS = o.optInt("down_s"),
-                connecting = o.optBoolean("connecting"),
-                funnel = o.optString("funnel").takeIf { it.isNotBlank() },
-                funnelReason = o.optString("reason").takeIf { it.isNotBlank() },
-            )
-            var funnelChangedTo: String? = null
-            var funnelChanged = false
-            synchronized(this) {
-                if (g != gen) return@forEachLine
-                if (st.linkUp) waitingSince = 0L else if (waitingSince == 0L) waitingSince = android.os.SystemClock.elapsedRealtime()
-                if (st.loggedIn && st.linkUp != _status.value.linkUp && _status.value.loggedIn)
-                    AppLogger.info(TAG, (if (st.linkUp) "link up (relay ${st.relay})" else "link down: ${st.problem ?: "relay ${st.relay}"}") +
-                        AppFront.awayMs().let { if (it > 0) ", app in background ${it / 1000}s" else ", app in front" })
-                if (st.loggedIn) remember(ctx, st)
-                if (st.state != _status.value.state) AppLogger.info(TAG, "state ${st.state}${st.ip?.let { " $it" } ?: ""}${st.error?.let { " ($it)" } ?: ""}")
-                if (st.loggedIn && ApiConfig.tailnetAuthKey != null) ApiConfig.tailnetAuthKey = null
-                if (st.funnel != _status.value.funnel) {
-                    funnelChanged = true
-                    funnelChangedTo = st.funnel
-                }
-                _status.value = st
-            }
-            if (funnelChanged) PublicAccess.onFunnelStateChanged(ctx, funnelChangedTo)
+            applyBridgeStatus(ctx, o, g)
         }
         val code = runCatching { p.waitFor() }.getOrDefault(-1)
         AppLogger.info(TAG, "bridge exited with code $code" + (if (g != gen) " (replaced)" else if (!wanted) " (stopped)" else ""))
@@ -513,6 +734,51 @@ object Tailnet {
             _status.value = _status.value.copy(running = false, state = if (wanted) "Restarting" else "Stopped",
                 error = if (code != 0 && wanted) tr(S.tailnet_built_in_tailscale_exited, code) else null)
         }
+    }
+
+    private fun applyBridgeStatus(ctx: Context, o: JSONObject, g: Int) {
+        val st = Status(
+            running = true,
+            state = o.optString("state", "Unknown"),
+            authUrl = o.optString("auth_url").takeIf { it.isNotBlank() },
+            ip = o.optString("ip").takeIf { it.isNotBlank() },
+            dnsName = o.optString("dns_name").takeIf { it.isNotBlank() },
+            tailnet = o.optString("tailnet").takeIf { it.isNotBlank() },
+            user = o.optString("user").takeIf { it.isNotBlank() },
+            peers = o.optInt("peers"), online = o.optInt("online"),
+            error = o.optString("error").takeIf { it.isNotBlank() },
+            lastPeer = o.optString("last_peer").takeIf { it.isNotBlank() },
+            waitingS = o.optInt("waiting_s"),
+            health = o.optString("health").takeIf { it.isNotBlank() },
+            control = o.optString("control").takeIf { it.isNotBlank() },
+            loginError = o.optString("login_error").takeIf { it.isNotBlank() },
+            keyExpiry = o.optLong("key_expiry") * 1000L,
+            linkAgeS = o.optInt("link_age_s"),
+            controlOk = o.optBoolean("control_ok", true), relayOk = o.optBoolean("relay_ok", true),
+            relay = o.optString("relay").takeIf { it.isNotBlank() }, flaps = o.optInt("flaps"),
+            problem = o.optString("problem").takeIf { it.isNotBlank() }, downS = o.optInt("down_s"),
+            connecting = o.optBoolean("connecting"),
+            funnel = o.optString("funnel").takeIf { it.isNotBlank() },
+            funnelReason = o.optString("reason").takeIf { it.isNotBlank() },
+        )
+        var funnelChangedTo: String? = null
+        var funnelChanged = false
+        synchronized(this) {
+            if (g != gen) return
+            if (st.linkUp) waitingSince = 0L else if (waitingSince == 0L) waitingSince = android.os.SystemClock.elapsedRealtime()
+            if (st.loggedIn && st.linkUp != _status.value.linkUp && _status.value.loggedIn)
+                AppLogger.info(TAG, (if (st.linkUp) "link up (relay ${st.relay})" else "link down: ${st.problem ?: "relay ${st.relay}"}") +
+                    AppFront.awayMs().let { if (it > 0) ", app in background ${it / 1000}s" else ", app in front" })
+            if (st.loggedIn) remember(ctx, st)
+            if (st.state != _status.value.state) AppLogger.info(TAG, "state ${st.state}${st.ip?.let { " $it" } ?: ""}${st.error?.let { " ($it)" } ?: ""}")
+            if (st.loggedIn && ApiConfig.tailnetAuthKey != null) ApiConfig.tailnetAuthKey = null
+            if (st.funnel != _status.value.funnel) {
+                funnelChanged = true
+                funnelChangedTo = st.funnel
+            }
+            _status.value = st
+        }
+        if (funnelChanged) PublicAccess.onFunnelStateChanged(ctx, funnelChangedTo)
     }
 
     /** The phone's resolvers: Android has no /etc/resolv.conf for the Go resolver. */

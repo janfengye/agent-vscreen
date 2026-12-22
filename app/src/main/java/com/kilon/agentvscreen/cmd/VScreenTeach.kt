@@ -1113,17 +1113,22 @@ internal fun VScreenOffloadHandler.teachCmd(sid: String?, args: OffloadArgs): Na
         (st.optString("activity").takeIf { it.isNotEmpty() && it != "null" }?.substringAfterLast('.') ?: r.optString("app")) +
             (if (words.isNotEmpty()) tr(S.vscreen_notes_a_page_showing, words.joinToString("」「"), words.joinToString("\", \"")) else "")
     }
-    val next = trPair("【示教后必做闭环】1. 先对照示教分镜拼图里的「起点」检查并复位初始状态（如计算器先点 AC 清零、清掉旧输入），跑一遍 act \"$use\" 并对照拼图「结束」帧验收效果；" +
-            "2. 把只对本次成立的值改通用：换参数（tap {1}）或通配（*关键字*），纯图标先用 note icon <名> x1,y1,x2,y2 存图再改成 tap icon:<名>；在段首用 try/if 守护脏初始态（如 try { tap AC }），易卡处补 until，关键转折可插 check \"对照拼图第N步确认...\" 供中间复核；" +
-            "3. 用 note save $seg \"整段步骤\" 存回修缮版，再用 note \"经验说明\" 记下关键前置条件（如重进是否保留上次状态），最后复跑确认。note show $seg 可随时重看步骤与拼图。",
-        "[Required post-teach loop] 1. Check [Now] against the storyboard's Start tile, reset any leftover state (e.g. tap AC on calculator, clear old input), run act \"$use\" once, and verify against the End tile. " +
-            "2. Generalise what only held for this run: turn values into blanks (tap {1}) or wildcards (*keyword*), save textless icons via `note icon <name> x1,y1,x2,y2` and rewrite coordinates to `tap icon:<name>`, guard dirty initial states with try/if (e.g. try { tap AC }), add until conditions, and insert `check \"verify against storyboard step N\"` at critical transitions. " +
-            "3. Save back with `note save $seg \"<all steps>\"`, record app gotchas with `note \"<lesson>\"`, and run once more to confirm. `note show $seg` displays steps and storyboard.")
+    val next = "[Post-teach loop] 1. Check [Now] against the storyboard's Start tile. Only when the flow is safe to repeat (NEVER re-execute payments, sends, submissions, or irreversible actions just to test), reset any leftover state outside the segment first (since start verification runs before segment steps; on NOT_AT_START reset outside first, then run use), run `act \"$use\"` once, and verify against the End tile. " +
+        "2. Generalise run-specific literals into `{1}` blanks or `*wildcards*`, save textless icons with `note icon <name> x1,y1,x2,y2` and rewrite coordinates to `tap icon:<name>`, add `try`/`if` inside the segment for secondary leftover state after start checks pass, add `until` conditions, and insert `check \"verify against storyboard step N\"` at critical transitions. " +
+        "3. Save back with `note save $seg \"<all steps>\"`, record app gotchas with `note \"<lesson>\"`, and re-verify when safe to repeat. `note show $seg` displays steps and storyboard."
     data.put("next", next)
     if (repeat) data.put("again", false).put("note", tr(S.vscreen_teach_this_segment_was_already_given))
     if (said.isNotEmpty()) data.put("said", org.json.JSONArray(said))
-    data.put("message", heardLine + (if (repeat) tr(S.vscreen_teach_this_teach_already_has_its) else "") + trPair("用户演示完并存成了段「$seg」（${r.optString("app")}）。照做：act \"$use\"" + (if (n > 0) "（按顺序填 $n 个参数，是用户当时输入的字的位置）" else "") + "。步骤：${r.optString("steps")}" + (pic?.let { "。示教关键步骤缩略图（数字是步骤序号，红圈是点的位置）：$it" } ?: ""),
-        "The user showed it and saved it as segment \"$seg\" (${r.optString("app")}). Run it: act \"$use\"" + (if (n > 0) " (fill $n values in order: where the user typed)" else "") + ". Steps: ${r.optString("steps")}" + (pic?.let { ". Thumbnails of the key steps (numbers are step numbers, red rings are taps): $it" } ?: "")) + "\n" + next)
+    data.put(
+        "message",
+        heardLine +
+            (if (repeat) tr(S.vscreen_teach_this_teach_already_has_its) else "") +
+            "The user demonstrated and saved segment \"$seg\" (${r.optString("app")}). Run it: `act \"$use\"`" +
+            (if (n > 0) " (fill $n values in order where the user typed)" else "") +
+            ". Steps: ${r.optString("steps")}" +
+            (pic?.let { ". Storyboard thumbnails (Start, numbered red-ring taps, progress, End): $it" } ?: "") +
+            ". Follow this result's `next` field to verify (when safe to repeat) and refine before treating the segment as ready.",
+    )
     return ok(args, data)
 }
 

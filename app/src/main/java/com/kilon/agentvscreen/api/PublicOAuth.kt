@@ -220,8 +220,10 @@ object PublicOAuth {
 
     private data class AuthCodeRecord(
         val clientId: String,
-        val tokenId: String,
-        val grantId: String,
+        val clientName: String,
+        val level: String,
+        val sourceDisplay: String?,
+        val approvedBy: String,
         val redirectUri: String,
         val codeChallenge: String,
         val resource: String,
@@ -1298,8 +1300,6 @@ object PublicOAuth {
         // 2.0.0-beta8 (feedback 2): the pairing card picks a level; the OAuth scope follows from it, capped by what the client asked.
         val level = Tokens.levelOf(rawLevel)?.takeIf { "operate" in pairing.selectableScopes && it in Tokens.PUBLIC_LEVELS } ?: Tokens.LOOK
         val safeScope = Tokens.scopeOfLevel(level).let { if (it == "look") "look" else "operate" }
-        var tokenId: String? = null
-        var grantId: String? = null
         val ok = synchronized(lock) {
             pruneExpiredLocked(now)
             val expired = monoAt(now) - pairing.createdAt >= PAIRING_TTL_MS &&
@@ -1309,31 +1309,19 @@ object PublicOAuth {
                 return@synchronized false
             }
             val client = clients[pairing.clientId] ?: return@synchronized false
-            // Always mint a dedicated public token & GrantRecord per approved pairing so two installations
-            // sharing a CIMD client_id URL (or re-pairings) never share task ownership, permission level,
-            // or revocation blast radius.
-            val created = Tokens.createPublic(client.clientName, safeScope)
-            Tokens.setLevel(created.id, level)
-            val tok = Tokens.byId(created.id) ?: created
-            val gid = "grant_" + randomHex(12)
-            grants[gid] = GrantRecord(
-                grantId = gid,
-                clientId = pairing.clientId,
-                tokenId = tok.id,
-                issuedScope = safeScope,
-                createdAt = now,
-                sourceDisplay = pairing.sourceDisplay,
-            )
-            tokenId = tok.id
-            grantId = gid
             deniesBySource.remove(pairing.sourceBucket)
 
+            // Defer minting the persistent public Token & GrantRecord until POST /oauth/token actually exchanges
+            // this one-time code with a valid PKCE verifier. If the client callback fails (e.g. account_banned,
+            // network error, user closed tab), no zombie "connected agent" entry is left behind in the app.
             val rawCode = randomToken()
             val codeHash = Tokens.sha256(rawCode)
             authCodes[codeHash] = AuthCodeRecord(
                 clientId = pairing.clientId,
-                tokenId = tok.id,
-                grantId = gid,
+                clientName = client.clientName,
+                level = level,
+                sourceDisplay = pairing.sourceDisplay,
+                approvedBy = by,
                 redirectUri = pairing.redirectUri,
                 codeChallenge = pairing.codeChallenge,
                 resource = pairing.resource,
@@ -1343,14 +1331,10 @@ object PublicOAuth {
             if (pairing.isDevice) pairing.deviceAuthCode = rawCode
             else pairing.redirectLocation = buildRedirectUrl(pairing.redirectUri, rawCode, pairing.state, pairing.issuer)
             pairing.status = "approved"
-            saveLocked()
             true
         }
-        val tid = tokenId
-        val gid = grantId
-        if (ok && tid != null && gid != null) {
-            StrongConfirm.recordPublicPairingApproval(tid, "public:${pairing.clientId}", safeScope, by)
-            Audit.security("public_pairing_approved", "client=${pairing.clientId} grant=$gid token=$tid scope=$safeScope")
+        if (ok) {
+            Audit.security("public_pairing_approved", "client=${pairing.clientId} scope=$safeScope (awaiting token exchange)")
             onPairingApprovedHook()
         }
     }
@@ -1485,11 +1469,14 @@ object PublicOAuth {
         if (resource != null && !matchesResource(resource, expectedRes)) {
             return oauthError(400, "invalid_target", "resource mismatch")
         }
-        val tok = Tokens.byId(rec.tokenId)?.takeIf { it.publicOnly }
-            ?: return oauthError(400, "invalid_grant", "Client token was revoked")
 
         // The credential remembers the pairing's scope as its upper bound; what it may do now is [effectiveScope].
         val issuedScope = if (rec.grantedScope == "operate") "operate" else "look"
+        // Mint dedicated public Token & GrantRecord now that the client proved PKCE and exchanged the auth code.
+        val created = Tokens.createPublic(rec.clientName, issuedScope)
+        Tokens.setLevel(created.id, rec.level)
+        val tok = Tokens.byId(created.id) ?: created
+        val gid = "grant_" + randomHex(12)
         val grantedScope = effectiveScope(issuedScope, tok)
         val rawAccess = randomToken()
         val rawRefresh = randomToken()
@@ -1498,13 +1485,21 @@ object PublicOAuth {
 
         synchronized(lock) {
             pruneExpiredLocked(now)
+            grants[gid] = GrantRecord(
+                grantId = gid,
+                clientId = rec.clientId,
+                tokenId = tok.id,
+                issuedScope = issuedScope,
+                createdAt = now,
+                sourceDisplay = rec.sourceDisplay,
+            )
             accessTokens[accessHash] = AccessTokenRecord(
                 tokenId = tok.id,
                 clientId = rec.clientId,
                 expiresAt = now + ACCESS_TOKEN_TTL_MS,
                 resource = expectedRes,
                 scope = issuedScope,
-                grantId = rec.grantId,
+                grantId = gid,
             )
             knownTokenClients[accessHash] = rec.clientId
             refreshTokens[refreshHash] = RefreshTokenRecord(
@@ -1514,11 +1509,12 @@ object PublicOAuth {
                 resource = expectedRes,
                 scope = issuedScope,
                 retired = false,
-                grantId = rec.grantId,
+                grantId = gid,
             )
             saveLocked()
         }
-        Audit.security("public_token_issued", "client=${rec.clientId} grant=${rec.grantId} token=${tok.id} scope=$grantedScope")
+        StrongConfirm.recordPublicPairingApproval(tok.id, "public:${rec.clientId}", issuedScope, rec.approvedBy)
+        Audit.security("public_token_issued", "client=${rec.clientId} grant=$gid token=${tok.id} scope=$grantedScope")
 
         return ApiServer.Resp.json(
             JSONObject()
@@ -1721,7 +1717,6 @@ object PublicOAuth {
             if (accessTokens.entries.removeAll { it.value.tokenId == tokenId }) changed = true
             if (refreshTokens.entries.removeAll { it.value.tokenId == tokenId }) changed = true
             refreshGrace.entries.removeAll { it.value.tokenId == tokenId }
-            if (authCodes.entries.removeAll { it.value.tokenId == tokenId }) changed = true
             // Remove legacy non-CIMD DCR client registration ONLY if no sibling grants remain;
             // keep shared CIMD metadata intact so other installations sharing that client_id are unaffected.
             clients.values.filter { it.tokenId == tokenId }.forEach { affectedClientIds += it.clientId }
@@ -1746,7 +1741,6 @@ object PublicOAuth {
         accessTokens.entries.removeAll { it.value.grantId == grantId || it.value.tokenId == tokenId }
         refreshTokens.entries.removeAll { it.value.grantId == grantId || it.value.tokenId == tokenId }
         refreshGrace.entries.removeAll { it.value.grantId == grantId || it.value.tokenId == tokenId }
-        authCodes.entries.removeAll { it.value.grantId == grantId || it.value.tokenId == tokenId }
     }
 
     fun revokeAll() {

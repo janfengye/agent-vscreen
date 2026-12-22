@@ -493,7 +493,6 @@ fun DiagPage() {
         Group(tr(S.records_report_a_problem)) {
             ArrowPreference(
                 title = tr(S.records_report_on_github),
-                summary = tr(S.records_opens_a_new_issue_with),
                 startAction = { SettingsIconBadge(Icons.Outlined.BugReport) },
                 onClick = { nav.go(Route.Feedback) },
             )
@@ -521,7 +520,6 @@ fun DiagPage() {
         Group(tr(S.feedback_diag_tools_section)) {
             ArrowPreference(
                 title = tr(S.records_copy_diagnostics),
-                summary = tr(S.records_version_setup_state_and_recent),
                 startAction = { SettingsIconBadge(Icons.Outlined.ContentCopy) },
                 onClick = { collectDiagnostics { host.copy(tr(S.records_diagnostics), redacted(it)) } },
             )
@@ -545,7 +543,7 @@ fun DiagPage() {
             )
             ArrowPreference(
                 title = tr(S.records_run_ocr_test),
-                summary = tr(if (testingOcr) S.records_ocr_test_running else S.records_ocr_test_explicit),
+                summary = if (testingOcr) tr(S.records_ocr_test_running) else null,
                 startAction = { SettingsIconBadge(Icons.Outlined.DocumentScanner) },
                 onClick = { runOcrTest() },
             )

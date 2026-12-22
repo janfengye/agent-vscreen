@@ -2,6 +2,16 @@
 
 Full release history follows newest first. See also [GitHub Releases](https://github.com/kilolonion/agent-vscreen/releases) and [中文版本记录](CHANGELOG.zh-CN.md).
 
+## 2.1.0-beta4 (versionCode 113)
+
+Privileged Gate On-Demand wake for Built-in Tailscale & Public MCP (#145), manual agent-turn release & standby reset, deferred Public OAuth grant creation & MCP wire diagnostics, redesigned Help page, and canonical English agent prompts with transport-aware progressive disclosure.
+
+- **On-Demand Built-in Tailscale & Public MCP wake via Gate (#145).** Added two independent On-Demand wake toggles under Settings › General › Running & close behavior; the privileged Gate (protocol 26) allowlist-hosts `libtsbridge.so` / `libcloudflared.so` (with SELinux staging fallback, `tailscaled.state` Binder sync, and strict `APP / GATE` single-owner switching) to wake the sleeping app on remote or cloud requests.
+- **Manual agent release, standby reset, and pill alignment.** Added manual turn-release/handover controls on Home and agent screens; stopping and returning to Always On atomically resets turns, open task entries, pending prompts, and overlay dock/mini state; fixed status-pill optical vertical alignment.
+- **Deferred Public OAuth grant creation & `McpDiag` wire diagnostics.** Public OAuth creates token and grant records only after a verified `POST /oauth/token` PKCE exchange (eliminating orphan pairings when client callbacks fail); diagnostics record recent MCP handshakes and `content` block types/byte sizes.
+- **Help page redesign & Settings declutter.** Replaced the wall-of-text Help page with 3 quick-action tiles, 4 grouped sections, and Miuix bottom sheets with direct setting jumps; updated stale help copy and trimmed redundant secondary labels.
+- **Canonical English agent prompts & transport-aware progressive disclosure.** Removed the agent-reply-language setting and unified all agent prompts, command specs, codes, and API/MCP/CLI replies to English; added compact MCP `toolDescription` contracts for `act`/`note`/`teach`/`ask`, conditional MCP `guide` loading, deduplicated `teach` replies with safe-repeat and `NOT_AT_START` bounds, `changed = 113` ability refreshes for `ask`/`teach`/`notes`, remote HTTP `AgentNews` URL/signing preservation, and updated `vscreen.sh`, `API.md`, `docs/TASKS.md`, and ADRs.
+
 ## 2.1.0-beta3 (versionCode 112)
 
 First public 2.1.0 pre-release: unified native light-purple Miuix design, Hide from Recents & per-entry close policies (#145), guided diagnostics & local auto-triage, visual icon library & smart teach storyboards, and hardened system-Tailscale On-Demand wake (PR #144).

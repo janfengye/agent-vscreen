@@ -1,21 +1,17 @@
 package com.kilon.agentvscreen.api
 
-import com.kilon.agentvscreen.S
-import com.kilon.agentvscreen.trPair
 import com.kilon.agentvscreen.BuildConfig
-import com.kilon.agentvscreen.tr
+import com.kilon.agentvscreen.Changes
 
 /**
- * 1.3 beta4: an agent keeps what it learned about vscreen in its own memory or skill, and after an app update that
- * note can be out of date. Every agent (token) confirms the version its note is for with `remembered`; while that is
- * older than the app, the agent's next command carries a short notice: what changed for agents since its version,
- * and how to refresh its note. The same for the shell, MCP and HTTP (it is in the command output), so no client needs
- * anything of its own. The app shows the user which version each agent's note is for.
+ * Keeps each agent's saved L0 memory note synchronized after app updates.
  *
- * Only what changes how an agent should work is news, not every fix: it is written beside the ability it changes.
+ * Every agent (token) confirms the version its note is for with `remembered`. While that version is older than the
+ * running app, the next eligible command carries a concise English notice with changed abilities/items and, when
+ * abilities changed, the full replacement L0 note tailored to the caller's transport and locality.
  */
 object AgentNews {
-    /** Version code → name, for "your note is from …" (a table of names, not of news). */
+    /** Version code -> name, for "your note is from ..." (older releases before [Changes.releases]). */
     private val NAMES: Map<Int, String> = mapOf(
         15 to "1.3.0-beta2",
         17 to "1.3.0-beta4",
@@ -71,49 +67,56 @@ object AgentNews {
         68 to "2.0.0-beta11",
     )
 
-    /**
-     * 1.4.0-beta2: what changed for agents since [since] comes from the ability table: each ability that changed after
-     * that version brings its own news line (Abilities.Ability.news). No list to keep by hand beside the table.
-     */
-    fun since(since: Int): List<Abilities.Ability> = Abilities.changedSince(since).filter { it.changed <= BuildConfig.VERSION_CODE }
+    fun since(since: Int): List<Abilities.Ability> =
+        Abilities.changedSince(since).filter { it.changed <= BuildConfig.VERSION_CODE }
 
     fun nameOf(code: Int): String =
-        com.kilon.agentvscreen.Changes.versionNameOf(code)
+        Changes.versionNameOf(code)
             ?: NAMES.filterKeys { it <= code }.maxByOrNull { it.key }?.value
-            ?: tr(S.agent_news_an_earlier_version)
+            ?: "an earlier version"
 
     /**
-     * The notice, or null when this agent's note is current or it saw the notice a moment ago.
+     * Returns the update notice, or null when this agent's note is current or it was just nudged.
      *
-     * 2.0.0-beta8 (H): pulls agent-facing changelog entries from the unified [com.kilon.agentvscreen.Changes] table
-     * alongside any changed [Abilities] entries.
+     * For remote HTTP agents (`local = false`), [AgentGuide.memoryFor] is called with `base = null, remote = true`
+     * so their saved Tailscale URL and request-signing rules are never overwritten with localhost defaults.
      */
-    fun notice(tokenId: String, freshStretch: Boolean, via: Abilities.Via = Abilities.Via.CLI, local: Boolean = true): String? {
+    fun notice(
+        tokenId: String,
+        freshStretch: Boolean,
+        via: Abilities.Via = Abilities.Via.CLI,
+        local: Boolean = true,
+    ): String? {
         val ack = AgentLedger.ackVersion(tokenId)
         if (ack >= BuildConfig.VERSION_CODE) return null
         val abilities = since(ack)
-        val changeItems = com.kilon.agentvscreen.Changes.agentItemsSince(ack, BuildConfig.VERSION_CODE)
+        val changeItems = Changes.agentItemsSince(ack, BuildConfig.VERSION_CODE)
         if (abilities.isEmpty() && changeItems.isEmpty()) return null
         if (!AgentLedger.nudgeDue(tokenId, freshStretch)) return null
         val lines = buildList {
-            changeItems.forEach { (_, item) -> add("- ${item.title}${tr(S.agent_guide_colon)}${item.detail}") }
+            changeItems.forEach { (_, item) -> add("- ${item.enTitle}: ${item.enDetail}") }
             abilities.mapNotNull { a -> a.news.takeIf { it.isNotEmpty() }?.let { "- $it" } }.forEach { add(it) }
         }
-        val was = if (ack <= 0) tr(S.agent_news_the_version_your_note_is) else tr(S.agent_news_your_note_is_from, nameOf(ack))
-        val remembered = if (via == Abilities.Via.CLI) "vscreen remembered \"<存在哪里>\"" else "remembered <存在哪里>"
-        val rememberedEn = if (via == Abilities.Via.CLI) "vscreen remembered \"<where>\"" else "remembered <where>"
+        val was = if (ack <= 0) "the version your note is for is unknown" else "your note is from ${nameOf(ack)}"
+        val remembered = when (via) {
+            Abilities.Via.CLI -> "`vscreen remembered \"<where>\"`"
+            Abilities.Via.MCP -> "call `vscreen` with `command=\"remembered <where>\"`"
+            Abilities.Via.HTTP -> "send `{\"cmd\": \"remembered <where>\"}`"
+        }
         val memBase = if (local) ApiConfig.baseUrl else null
-        return trPair(
-            "【Agent-VScreen 已更新到 ${BuildConfig.VERSION_NAME}，$was】\n" +
-                (if (lines.isNotEmpty()) "用法上的变化：\n${lines.joinToString("\n")}\n" else "") +
-                (if (abilities.isNotEmpty()) "能力有新增或变化（${abilities.joinToString("、") { it.id }}）。请把你长期记忆或 skill 里关于 Agent-VScreen 的说明整段换成下面这段（原样保存，不要改写成摘要）：\n「${AgentGuide.memoryFor(via, memBase)}」\n"
-                    else "请执行 guide 重读一遍用法，按需更新你记下的说明。\n") +
-                "存好后执行 $remembered，之后不再提醒。\n",
-            "[Agent-VScreen was updated to ${BuildConfig.VERSION_NAME}; $was]\n" +
-                (if (lines.isNotEmpty()) "Changes in use:\n${lines.joinToString("\n")}\n" else "") +
-                (if (abilities.isNotEmpty()) "Abilities were added or changed (${abilities.joinToString(", ") { it.id }}). Replace what your long-term memory or skill says about Agent-VScreen with the note below, whole (save it as it is, not as a summary):\n\"${AgentGuide.memoryFor(via, memBase)}\"\n"
-                    else "Run guide to read the usage again and update your note as needed.\n") +
-                "When saved, run $rememberedEn; the notice then stops.\n",
-        )
+        val body = if (abilities.isNotEmpty()) {
+            "Abilities were added or changed (${abilities.joinToString(", ") { it.id }}). Replace what your long-term memory or skill says about Agent-VScreen with the note below, whole (save it as it is, not as a summary):\n\"${AgentGuide.memoryFor(via, memBase, remote = !local)}\"\n"
+        } else {
+            val reread = when (via) {
+                Abilities.Via.CLI -> "Run `vscreen guide`"
+                Abilities.Via.MCP -> "Call `vscreen` with `command=\"guide\"`"
+                Abilities.Via.HTTP -> "Send `{\"cmd\": \"guide\"}`"
+            }
+            "$reread to read the usage again and update your note as needed.\n"
+        }
+        return "[Agent-VScreen was updated to ${BuildConfig.VERSION_NAME}; $was]\n" +
+            (if (lines.isNotEmpty()) "Changes in use:\n${lines.joinToString("\n")}\n" else "") +
+            body +
+            "When saved, $remembered; the notice then stops.\n"
     }
 }

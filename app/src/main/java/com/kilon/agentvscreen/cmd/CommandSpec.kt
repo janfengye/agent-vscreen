@@ -1,71 +1,71 @@
 package com.kilon.agentvscreen.cmd
 
 import com.kilon.agentvscreen.S
-import com.kilon.agentvscreen.trPair
-import com.kilon.agentvscreen.I18n
 import com.kilon.agentvscreen.tr
 import org.json.JSONArray
 import org.json.JSONObject
 
 /**
- * 1.2: the one table every vscreen command is declared in. The option check, the argument parser, the help text, the
- * MCP tool schemas and the command reference in API.md are all generated from it, so they cannot drift apart
- * (before 1.2 the option list was scraped from the Chinese help text with a regex).
+ * Single canonical English command table for CLI parsing, help text, MCP tool schemas/descriptions, and `docs/REFERENCE.md`.
  *
- * A command says: its positional syntax, its options (switch / value / duration), what it needs from the caller's
- * token ([Scope]), whether it works on the screen (then it runs in the screen queue, one at a time) and whether it may
- * run as a background task (`--async`).
+ * Progressive disclosure separation:
+ *  - [summary]: one-line synopsis for CLI `quickHelp()`.
+ *  - [toolDescription]: compact execution contract for MCP `tools/list` (uses [mcp] when supplied for heavy tools,
+ *    otherwise falls back to [description]).
+ *  - [body] / [help]: full L2 on-demand reference (`help <cmd>`, `help all`, `docs/REFERENCE.md`).
  */
 internal object CommandSpec {
     enum class Kind { SWITCH, VALUE, DURATION }
 
     /** What a token must be allowed to do. LOOK ⊂ OPERATE ⊂ SYSTEM. */
-    enum class Scope(val key: String) { LOOK("look"), OPERATE("operate"), SYSTEM("system");
-        companion object { fun of(s: String?): Scope? = values().firstOrNull { it.key == s } } }
+    enum class Scope(val key: String) {
+        LOOK("look"), OPERATE("operate"), SYSTEM("system");
+        companion object { fun of(s: String?): Scope? = values().firstOrNull { it.key == s } }
+    }
 
-    class Opt(val name: String, val kind: Kind, private val argZh: String?, private val argEn: String?, private val zh: String, private val en: String,
-              /** Still accepted so old callers do not break, but not shown in help. */
-              val deprecated: Boolean = false,
-              /** Option may be supplied multiple times (MCP JSON Schema allows string or string[]). */
-              val repeatable: Boolean = false) {
-        val arg: String? get() = if (kind == Kind.SWITCH) null else trPair(argZh ?: "值", argEn ?: "value")
-        val text: String get() = trPair(zh, en)
+    class Opt(
+        val name: String,
+        val kind: Kind,
+        private val argName: String?,
+        val text: String,
+        /** Still accepted so old callers do not break, but omitted from help and MCP schemas. */
+        val deprecated: Boolean = false,
+        /** Option may be supplied multiple times (MCP JSON Schema allows string or string[]). */
+        val repeatable: Boolean = false,
+    ) {
+        val arg: String? get() = if (kind == Kind.SWITCH) null else (argName ?: "value")
         fun usage(): String = "--$name" + (arg?.let { " <$it>" } ?: "")
     }
 
-    class Cmd(val name: String, private val posZh: String, private val posEn: String,
-              private val zh: List<String>, private val en: List<String>,
-              val opts: List<Opt> = emptyList(), val scope: Scope = Scope.OPERATE,
-              /** Works on the background screen: runs in the screen queue, one command at a time. */
-              val screen: Boolean = true,
-              /** May take long: `--async` returns a task id at once. */
-              val long: Boolean = false,
-              /** One line for the MCP tool list. */
-              private val sumZh: String = "", private val sumEn: String = "",
-              /**
-               * 1.2.0-beta2: what THIS call needs, when it differs from [scope] (act without action steps only looks;
-               * stop --force and handoff in reach beyond the background screen). Null = [scope].
-               */
-              val scopeOf: ((OffloadArgs) -> Scope)? = null,
-              private val scopeNoteZh: String = "", private val scopeNoteEn: String = "",
-              /**
-               * 2.0.0-beta11 (review): the lowest level that may call it and whether it changes anything are two things.
-               * `elevate` is callable while looking only (else a viewer could never ask), yet it notifies the phone and
-               * may change the agent's table, so it is not read-only.
-               */
-              val sideEffects: Boolean = false,
-              /** 2.0.0-beta16 (Item 2): kept for CLI compatibility, omitted from MCP tools/list and help command lists. */
-              val hidden: Boolean = false) {
-        /** For MCP's readOnlyHint: callable while looking only and changes nothing. */
+    class Cmd(
+        val name: String,
+        val positional: String,
+        val body: List<String>,
+        val opts: List<Opt> = emptyList(),
+        val scope: Scope = Scope.OPERATE,
+        /** Works on the background screen: runs in the screen queue, one command at a time. */
+        val screen: Boolean = true,
+        /** May take long: `--async` returns a task id at once. */
+        val long: Boolean = false,
+        /** One-line synopsis for `quickHelp` and fallback description prefix. */
+        private val sum: String = "",
+        /** Optional compact L1.5 execution contract for MCP `tools/list` (heavy commands). */
+        private val mcp: String = "",
+        /** Per-call scope when it differs from [scope]. Null = [scope]. */
+        val scopeOf: ((OffloadArgs) -> Scope)? = null,
+        val scopeNote: String = "",
+        /** True when a LOOK-callable command still triggers user-visible side effects (e.g. `elevate`). */
+        val sideEffects: Boolean = false,
+        /** Kept for CLI compatibility, omitted from MCP `tools/list` and help command lists. */
+        val hidden: Boolean = false,
+    ) {
+        /** For MCP `readOnlyHint`: callable while looking only and changes nothing. */
         val readOnly: Boolean get() = scope == Scope.LOOK && !sideEffects
-        val scopeNote: String get() = trPair(scopeNoteZh, scopeNoteEn)
         fun scopeFor(args: OffloadArgs): Scope = scopeOf?.invoke(args) ?: scope
-        val positional: String get() = trPair(posZh, posEn)
-        val body: List<String> get() = if (I18n.en) en else zh
-        val summary: String get() = trPair(sumZh, sumEn).ifEmpty { body.firstOrNull().orEmpty() }
-        /** 2.0.0-beta16 (Item 2): full description for MCP tools; prepends summary only when a distinct summary is set. */
+        val summary: String get() = sum.ifEmpty { body.firstOrNull().orEmpty() }
+
+        /** Full L2 description (`summary` + `body`). */
         val description: String get() {
-            val sum = trPair(sumZh, sumEn)
             val bodyText = body.joinToString("\n")
             return when {
                 sum.isEmpty() || body.firstOrNull() == sum -> bodyText
@@ -73,17 +73,21 @@ internal object CommandSpec {
                 else -> "$sum\n$bodyText"
             }
         }
-        /** Every option the command takes (its own, `--async` when it may run as a task). */
+
+        /** Compact L1.5 description for MCP `tools/list`. */
+        val toolDescription: String get() = mcp.ifEmpty { description }
+
+        /** Every option the command takes (its own, plus `--async` when [long]). */
         val allOpts: List<Opt> get() = if (long) opts + ASYNC else opts
         fun usageLine(): String = (name + " " + positional).trim() + allOpts.filter { !it.deprecated }.joinToString("") { " [${it.usage()}]" }
         fun help(): List<String> = buildList {
             add("  " + usageLine())
             body.forEach { add("        $it") }
-            allOpts.filter { !it.deprecated }.forEach { add("        ${it.usage()}${tr(S.agent_guide_colon)}${it.text}") }
+            allOpts.filter { !it.deprecated }.forEach { add("        ${it.usage()}: ${it.text}") }
         }
     }
 
-    /** An act that only looks: no steps or only waits, and nothing kept, saved, held, or rule-driven. */
+    /** An `act` that only looks: no steps or only waits, and nothing kept, saved, held, or rule-driven. */
     private fun looksOnly(a: OffloadArgs): Boolean {
         if (a.get("keep") != null || a.get("save") != null || a.hasFlag("hold") || a.getAll("on").isNotEmpty()) return false
         val body = a.positional.joinToString(" ").trim()
@@ -91,67 +95,52 @@ internal object CommandSpec {
         return runCatching { Steps.parseAll(body).all { it.kind == StepKind.WAIT || it.kind == StepKind.SLEEP } }.getOrDefault(false)
     }
 
-    private val ASYNC = Opt("async", Kind.SWITCH, null, null,
-        "不等它做完：马上返回任务号，之后 task <号> 取结果（长操作、怕连接超时时用）", "do not wait for it: returns a task id at once, fetch the result later with task <id> (for long operations or short connection timeouts)")
+    private val ASYNC = Opt(
+        "async", Kind.SWITCH, null,
+        "do not wait for it: returns a task id at once, fetch the result later with task <id> (for long operations or short connection timeouts)",
+    )
 
     val commands: List<Cmd> = listOf(
-        Cmd("launch", "<应用名|包名>", "<app name|package>",
-            listOf("打开应用（找不到就 apps 关键词）。默认按应用调整副屏；--keep 切回原页且不重建。",
-                "返回四段；【做了什么】里还会列出你以前给这个应用记的 note、存的段、前置/收尾步骤。"),
-            listOf("open an app (if not found, apps <keyword>). By default the screen fits the app; --keep switches to the existing page without rebuilding.",
-                "Returns four blocks; [Done] also lists the notes, saved segments and before/after steps you kept for this app."),
-            listOf(Opt("landscape", Kind.SWITCH, null, null, "副屏按横屏建", "build the screen in landscape"),
-                Opt("portrait", Kind.SWITCH, null, null, "副屏按竖屏建", "build the screen in portrait"),
-                Opt("restart", Kind.SWITCH, null, null, "冷启动（先结束应用）", "cold start (stops the app first)"),
-                Opt("asked", Kind.SWITCH, null, null, "用户正在主屏用这个应用时，已经问过用户并得到同意", "the user is using this app on the main screen and has agreed when asked"),
-                Opt("keep", Kind.SWITCH, null, null, "副屏保持现在的方向和尺寸：不重建、不按应用调整（应用没在上面时也一样）；已经有它的页面就切回原页面。不能和 --landscape/--portrait/--restart 一起用",
-                    "keep the screen's orientation and size as they are: no rebuild and no fitting it to the app (also when the app is not on it yet); an existing page of it is brought back. Not with --landscape/--portrait/--restart")),
-            long = true, sumZh = "打开应用并返回现在的画面", sumEn = "open an app and return the screen now"),
-        Cmd("act", "[\"步骤; 步骤; …\"]", "[\"step; step; …\"]",
-            listOf("做一段操作（最多 40 步，用 ; 或换行分开），返回四段。不带步骤 = 看一眼（等画面稳定，最多 3 秒）。",
-                "步骤：",
-                "  tap 目标 | press 目标 [时长，如 1.2s；纯数字是毫秒] | swipe x1 y1 x2 y2 [时长] | drag x1 y1 x2 y2 [x3 y3 …] [时长]",
-                "  闭环手势（按着边看边松手）：press 目标 hold until <条件> [最长]（默认 5s，上限 10s）| drag x1 y1 x2 y2 […] [时长] hold until <条件> [最长] | drag x1 y1 x2 y2 seek until <条件> [最长]（两点直线小步移动，默认 15s，上限 30s）；手势里的 text:/gone: 必须带 in x1,y1,x2,y2；不做 swipe … until，翻找用 repeat { swipe … } until text:…",
-                "  scroll up|down|left|right [#N | x y] | type 文字 | type+ 文字（追加） | type \"文字\" slow [200ms]（逐字输入） | key 键名 | key ctrl+a（组合键：ctrl/shift/alt + 键） | back | enter",
-                "  输入：type 任何文字（中文、emoji 都行）由手机选方式：无障碍写入 → ASCII 按键 → 剪贴板粘贴（手机以系统 shell 身份写剪贴板并恢复原内容，与谁在前台、屏幕亮不亮无关）。不要用你自己的剪贴板、adb input，也不要让用户切前台或保持亮屏。type 替换框里原有的字，type+ 追加。框里显示了字但应用没收到（提交说为空）：type \"文字\" paste（走应用自己的粘贴）；ASCII 也可 type \"文字\" keys（按键）；type \"文字\" a11y 只用无障碍",
-                "  wait <条件> [or <条件>] [最长时长] | wait 2s | use 段名",
-                "  目标 = x y | #N（上次【现在】列表里的编号）| 画面上的字（先找完全一样的，再找包含的；只写一个数＝点画面上的这个数字）",
-                "  字里可写 *（任意字，整段字要对上：*蓝牙* 含蓝牙，共*条 以共开头以条结尾），text:/gone: 条件也一样；字@N = 从上往下第 N 处（@-1 最后一处）；字 +dx,+dy = 字旁边那一点（图标、开关）；坐标可写屏幕比例 50% 80%（换屏幕尺寸也点同一处）",
-                "  流程：try 一步 | try { 几步 }（没找到、没达到预期就跳过接着做）| if <条件> [最长] { … } [else { … } | else 一步]（看现在的画面，默认等 1.5s）| repeat 3 { … } | repeat [最多次数，最多 50] { … } until <条件>（每轮后看，默认最多 10 次，上限 50 次）。括号里可以换行、可以嵌套",
-                "  键名：back enter tab del space esc search menu up down left right paste copy cut page_up page_down，或数字 keycode（没有 home：副屏没有桌面）",
-                "每个动作后可加 until <条件> [or <条件>] [最长时长，默认 5s]（until text: 的字要是动作后才会新出现的字，动作前已在画面上的字不算）；没写就等画面稳定（最多 3 秒；画面只剩循环小动画也算稳定）；这次等待结束后（稳定了或到时间）画面和动作前一样时，再看最多 1.5 秒（type、编辑键和 --fast 的中间步骤不看），时刻从动作完成算起：变了就等它稳定，说“画面在动作 X 后才变化，Y 时稳定”（或“等到 Y 还在变”）；其间满足 --stop 条件就停在这一步，后面不做，不给 NO_CHANGE；仍没变才说“画面没有变化”（NO_CHANGE，只表示这段时间里没检测到变化）。",
-                "条件：text:字（动作后新出现的字；* 可以一个字也不配，9* 也匹配 9%）| gone:字 | change[:x1,y1,x2,y2] | still[:区域]（完全不动）| stable（稳定，容许循环小动画）| color:x,y=#RRGGBB[~容差] | app:包名或界面名",
-                "一步没达到预期，这段就停在这一步，后面的不做，结果是失败（退出码 1，outcome=missed/refused）：",
-                "  until 到时间没等到；字画面上找不到；同样的字有好几处（AMBIGUOUS，会列出每一处的坐标，改用坐标）；#N 的元素已经不在原位（STALE_ELEMENT）；",
-                "  type 没有获得焦点的输入框、或输入后框里没有你的字。type 前先点输入框，【现在】里它标“可输入 有焦点”。",
-                "支付按钮（付款、提交订单、转账）、用户设为“每次确认”的应用，以及这个 agent 的权限表里设为“问我”的类别（不可撤销操作、敏感操作等）：手机上会弹出确认，用户允许后才会执行；设为“不允许”的类别直接返回 SCOPE_DENIED（最多等 60 秒；没答复是 CONFIRM_PENDING，告诉用户去手机上允许，再重发）。",
-                "例：act \"tap 搜索; type 耳机; key enter until text:综合\"",
-                "    act \"drag 300 900 800 900\" --watch 2s",
-                "    act \"drag 200 1500 540 600 hold until color:540,600=#4CAF50 2s\"",
-                "    act \"drag 100 800 980 800 seek until text:70 in 400,600,700,700\"",
-                "    act \"press 540 1600 hold until text:9* in 300,1400,800,1500 8s\"",
-                "    act --on \"text:限时优惠 => tap 980,420\" \"tap 确定 until text:已确定\"",
-                "    act --on \"text:点我 => tap 点我 x3\" --watch 10s",
-                "    act \"tap 开始 until text:进行中\" --hold",
-                "    act --stop \"text:到货\" --keep notify --for 2h"),
-            listOf("do a stretch of steps (up to 40, separated by ; or newlines), returns four blocks. No steps = take a look (waits for the picture to settle, up to 3 s).",
+        Cmd(
+            name = "launch",
+            positional = "<app name|package>",
+            body = listOf(
+                "open an app (if not found, apps <keyword>). By default the screen fits the app; --keep switches to the existing page without rebuilding.",
+                "Returns four blocks; [Done] also lists the notes, saved segments, saved icons and before/after steps kept for this app.",
+            ),
+            opts = listOf(
+                Opt("landscape", Kind.SWITCH, null, "build the screen in landscape"),
+                Opt("portrait", Kind.SWITCH, null, "build the screen in portrait"),
+                Opt("restart", Kind.SWITCH, null, "cold start (stops the app first)"),
+                Opt("asked", Kind.SWITCH, null, "the user is using this app on the main screen and has agreed when asked"),
+                Opt("keep", Kind.SWITCH, null, "keep the screen's orientation and size as they are: no rebuild and no fitting it to the app (also when the app is not on it yet); an existing page of it is brought back. Not with --landscape/--portrait/--restart"),
+            ),
+            long = true,
+            sum = "open an app and return the screen now",
+        ),
+        Cmd(
+            name = "act",
+            positional = "[\"step; step; …\"]",
+            body = listOf(
+                "do a stretch of steps (up to 40, separated by ; or newlines), returns four blocks. No steps = take a look (waits for the picture to settle, up to 3 s).",
                 "steps:",
                 "  tap <target> | press <target> [duration, e.g. 1.2s; a bare number is ms] | swipe x1 y1 x2 y2 [duration] | drag x1 y1 x2 y2 [x3 y3 …] [duration]",
                 "  closed-loop gestures (judge while holding): press <target> hold until <cond> [max] (default 5s, max 10s) | drag x1 y1 x2 y2 […] [duration] hold until <cond> [max] | drag x1 y1 x2 y2 seek until <cond> [max] (2-point line in small steps, default 15s, max 30s); text:/gone: inside hold/seek must include in x1,y1,x2,y2; no swipe … until — use repeat { swipe … } until text:…",
                 "  scroll up|down|left|right [#N | x y] | type <text> | type+ <text> (append) | type \"<text>\" slow [200ms] (one character at a time) | key <name> | key ctrl+a (shortcut: ctrl/shift/alt + key) | back | enter",
-                "  Typing: type any text (Chinese, emoji too); the phone picks the way: accessibility write → keys for ASCII → clipboard paste (the phone writes the clipboard as the system shell and puts the user's clip back, whatever is in front and whether the screen is on). Do not use your own clipboard or adb input, and do not ask the user to bring an app to the front or keep the screen on. type replaces what the box holds, type+ appends. The box shows the text but the app did not take it (submit says empty): type \"<text>\" paste (the app's own paste); for ASCII also type \"<text>\" keys (key events); type \"<text>\" a11y uses accessibility only",
-                "  wait <condition> [or <condition>] [max duration] | wait 2s | use <segment>",
-                "  target = x y | #N (number in the last [Now] list) | text on the screen (exact match first, then contains; a single number = tap that number on the screen)",
+                "  Typing: type any text (Chinese, emoji too); the phone picks the way: accessibility write -> keys for ASCII -> clipboard paste (the phone writes the clipboard as the system shell and restores the user's clip, whatever is in front and whether the screen is on). Do not use your own clipboard or adb input, and do not ask the user to bring an app to the front or keep the screen on. type replaces what the box holds, type+ appends. If the box shows the text but the app did not accept it (submit says empty): type \"<text>\" paste (the app's own paste); for ASCII also type \"<text>\" keys; type \"<text>\" a11y uses accessibility only",
+                "  wait <condition> [or <condition>] [max duration] | wait 2s | use <segment> [values…] [from N] | check \"<what to look at>\" [unless <condition>] (pauses with CHECKPOINT and storyboard so you can inspect and continue via use … from N)",
+                "  target = x y | #N (number in the last [Now] list) | icon:<name> (visual icon saved with note icon; supports +dx,+dy) | text on the screen (exact match first, then contains; a single number = tap that number on the screen)",
                 "  words may hold * (any characters; the whole text must match: *Wi-Fi* holds Wi-Fi), in text:/gone: conditions too; words@N = the N-th place from the top (@-1 the last); words +dx,+dy = the point that far beside them (an icon, a switch); coordinates may be shares of the screen, 50% 80% (same place on any screen size)",
                 "  flow: try <step> | try { steps } (not found or not as expected: skip and go on) | if <condition> [max] { … } [else { … } | else <step>] (the screen as it is, waits up to 1.5 s by default) | repeat 3 { … } | repeat [at most, max 50] { … } until <condition> (checked after each round, default 10, max 50). Braces may span lines and nest",
                 "  keys: back enter tab del space esc search menu up down left right paste copy cut page_up page_down, or a numeric keycode (no home: the screen has no launcher)",
                 "After each action you may add until <condition> [or <condition>] [max duration, default 5s] (until text: must match text that newly appears after the action; text already on screen beforehand does not count); without it the picture is awaited to settle (up to 3 s; a picture left with only a small looping animation counts as settled); if after that wait (settled or timed out) it matches the picture before the action, it looks up to 1.5 s longer (not for type, edit keys or the in-between steps of --fast), timing from when the action finished: a change then is waited out and said as \"the screen changed late, X after the action, and settled at Y\" (or \"was still changing when time was up at Y\"); a --stop condition met meanwhile stops the stretch there, skips the rest and gives no NO_CHANGE; only a picture still unchanged is \"the screen did not change\" (NO_CHANGE: no change was seen in that time).",
-                "conditions: text:<word> (newly appearing after action; * may match zero chars: 9* also matches 9%) | gone:<word> | change[:x1,y1,x2,y2] | still[:region] (no motion at all) | stable (settled, small looping animation allowed) | color:x,y=#RRGGBB[~tolerance] | app:<package or screen name>",
+                "conditions: text:<word> (newly appearing after action; * may match zero chars: 9* also matches 9%) | gone:<word> | icon:<name> | gone:icon:<name> | change[:x1,y1,x2,y2] | still[:region] (no motion at all) | stable (settled, small looping animation allowed) | color:x,y=#RRGGBB[~tolerance] | app:<package or screen name>",
                 "A step that does not reach what it expects stops the stretch there, skips the rest, and the result is a failure (exit code 1, outcome=missed/refused):",
                 "  until timed out; text not found on the screen; the same text in several places (AMBIGUOUS, every place is listed with its point: use coordinates); the element of #N is no longer where it was (STALE_ELEMENT);",
                 "  type found no focused input box, or your text is not in the box afterwards. Tap the input box before type; in [Now] it is marked \"input focused\".",
                 "Buttons that actually spend money (pay, place order, transfer) and apps the user set to \"confirm every time\" (plus the classes this agent's permission table sets to \"Ask me\", such as irreversible or sensitive actions): the phone asks the user, and the step is done only after the user allows it; classes set to \"Not allowed\" return SCOPE_DENIED (waits up to 60 s; no answer is CONFIRM_PENDING: tell the user to allow it on the phone, then send again).",
                 "e.g. act \"tap Search; type headphones; key enter until text:All\"",
+                "     act \"tap icon:play until gone:icon:play\"",
                 "     act \"drag 300 900 800 900\" --watch 2s",
                 "     act \"drag 200 1500 540 600 hold until color:540,600=#4CAF50 2s\"",
                 "     act \"drag 100 800 980 800 seek until text:70 in 400,600,700,700\"",
@@ -159,168 +148,307 @@ internal object CommandSpec {
                 "     act --on \"text:Promo => tap 980,420\" \"tap OK until text:Done\"",
                 "     act --on \"text:Tap me => tap Tap me x3\" --watch 10s",
                 "     act \"tap Start until text:Running\" --hold",
-                "     act --stop \"text:In stock\" --keep notify --for 2h"),
-            listOf(Opt("stop", Kind.VALUE, "条件", "condition", "整段一直盯着，满足就停下，后面的步骤不做", "watched for the whole stretch; when met it stops and skips the rest"),
-                Opt("on", Kind.VALUE, "条件 => 一步", "cond => step", "短程规则（仅本次 act 生效，可写 1–3 条，不跨轮）：条件成立时执行一步（只允许 tap / key back / scroll / wait 时长，可选 x1–x3，默认 x1；条件不能是 stable / still；text: / gone: 连续 2 次独立读屏才触发，间隔 500ms；规则不能触发付款或“每次确认”应用）", "short-range rule for this act only (1–3 rules, never persisted): when cond holds, run one step (tap / key back / scroll / wait duration only; optional x1–x3, default x1; cond cannot be stable / still; text: / gone: requires 2 consecutive independent readings with 500ms cooldown; rules never auto-confirm payments or ask-every-time apps)", repeatable = true),
-                Opt("hold", Kind.SWITCH, null, null, "回复发出前暂停副屏前台应用并核实，下一条命令前自动恢复（最长 120 秒，仅 Android 14+；一直要就 note hold on）。注意：Android 15 起，暂停正在频繁刷新的应用时，系统可能直接结束它；暂停只对按帧计时的应用有效，按真实时钟计时的应用恢复后会直接跳过这段时间；暂停期间网络连接可能超时", "pause and verify the virtual screen's foreground app before sending the reply, resuming before the next command (max 120s, Android 14+ only; set default with note hold on). Note: starting on Android 15, pausing an actively refreshing app may cause the system to kill it; pausing only stops frame-timed apps (wall-clock apps skip ahead on resume) and active network connections may time out"),
-                Opt("watch", Kind.DURATION, "时长", "duration", "步骤做完再看这么久（会动的画面）", "keep looking this long after the steps (moving pictures)"),
-                Opt("fast", Kind.SWITCH, null, null, "只跳过动作之间的画面稳定等待（游戏、连续点击）；最后一步以及 repeat 内每轮的 until / 稳定等待仍会执行", "skip settle waits only between actions (games, rapid taps); the last step and each repeat iteration's until / settle wait still run"),
-                Opt("bare", Kind.SWITCH, null, null, "这一段不做这个应用记下的前置/收尾步骤", "this stretch skips the before/after steps kept for this app"),
-                Opt("human", Kind.SWITCH, null, null, "仿人节奏：每个动作前随机停 0.2–2.6 秒，点击在元素内略偏、按住和滑动的时长与位置有波动，打字分 1–3 个字一段（对节奏敏感的应用用；条件判断不变）。一直要就 note human on", "human pacing: a random 0.2–2.6 s pause before each action, taps slightly off-centre inside the element, varied hold and swipe lengths, typing 1–3 characters at a time (for apps sensitive to machine timing; conditions are unchanged). To keep it on: note human on"),
-                Opt("keep", Kind.VALUE, "notify|wake", "notify|wake", "本轮结束后继续盯 --stop 的条件，看到就通知用户（notify）或发一条事件给调用方（wake，用 events 取），然后结束；重启后还在", "after this turn keep watching the --stop condition; when seen, notify the user (notify) or send the caller an event (wake, fetched with events), then end; survives a restart"),
-                Opt("for", Kind.DURATION, "时长", "duration", "--keep 盯多久（默认 1 小时，最长 12 小时）", "how long --keep watches (default 1 hour, at most 12 hours)"),
-                Opt("save", Kind.VALUE, "名字", "name", "把这段步骤存成这个应用的段，以后 use 名字", "save these steps as a segment of this app, later: use <name>"),
-                Opt("full", Kind.SWITCH, null, null, "这次一定出完整回复；不带步骤时按上次 act 的时间窗重算【这段时间】并返回全屏图和全部元素", "always return a full reply this time; with no steps, replays the last act window with a full picture and all elements"),
-                Opt("paused", Kind.SWITCH, null, null, "= --bare", "= --bare", deprecated = true),
-                Opt("confirmed", Kind.SWITCH, null, null, "已不起作用：付费/不可撤销由用户在手机上确认", "no longer has any effect: payment / irreversible steps are confirmed by the user on the phone", deprecated = true)),
-            long = true, sumZh = "在副屏上做一段步骤（点、滑、输入、等待），返回现在的画面；不带步骤 = 看一眼",
-            sumEn = "run a stretch of steps on the screen (tap, swipe, type, wait) and return the screen now; no steps = look",
+                "     act --stop \"text:In stock\" --keep notify --for 2h",
+            ),
+            opts = listOf(
+                Opt("stop", Kind.VALUE, "condition", "watched for the whole stretch; when met it stops and skips the rest"),
+                Opt("on", Kind.VALUE, "cond => step", "short-range rule for this act only (1–3 rules, never persisted): when cond holds, run one step (tap / key back / scroll / wait duration only; optional x1–x3, default x1; cond cannot be stable / still; text: / gone: requires 2 consecutive independent readings with 500ms cooldown; rules never auto-confirm payments or ask-every-time apps)", repeatable = true),
+                Opt("hold", Kind.SWITCH, null, "pause and verify the virtual screen's foreground app before sending the reply, resuming before the next command (max 120s, Android 14+ only; set default with note hold on). Note: starting on Android 15, pausing an actively refreshing app may cause the system to kill it; pausing only stops frame-timed apps (wall-clock apps skip ahead on resume) and active network connections may time out"),
+                Opt("watch", Kind.DURATION, "duration", "keep looking this long after the steps (moving pictures)"),
+                Opt("fast", Kind.SWITCH, null, "skip settle waits only between actions (games, rapid taps); the last step and each repeat iteration's until / settle wait still run"),
+                Opt("bare", Kind.SWITCH, null, "this stretch skips the before/after steps kept for this app"),
+                Opt("human", Kind.SWITCH, null, "human pacing: a random 0.2–2.6 s pause before each action, taps slightly off-centre inside the element, varied hold and swipe lengths, typing 1–3 characters at a time (for apps sensitive to machine timing; conditions are unchanged). To keep it on: note human on"),
+                Opt("keep", Kind.VALUE, "notify|wake", "after this turn keep watching the --stop condition; when seen, notify the user (notify) or send the caller an event (wake, fetched with events), then end; survives a restart"),
+                Opt("for", Kind.DURATION, "duration", "how long --keep watches (default 1 hour, at most 12 hours)"),
+                Opt("save", Kind.VALUE, "name", "save these steps as a segment of this app, later: use <name>"),
+                Opt("full", Kind.SWITCH, null, "always return a full reply this time; with no steps, replays the last act window with a full picture and all elements"),
+                Opt("paused", Kind.SWITCH, null, "= --bare", deprecated = true),
+                Opt("confirmed", Kind.SWITCH, null, "no longer has any effect: payment / irreversible steps are confirmed by the user on the phone", deprecated = true),
+            ),
+            long = true,
+            sum = "run a stretch of steps on the screen (tap, swipe, type, wait) and return the screen now; no steps = look",
+            mcp = "Run steps on the background screen; args is ONE semicolon-separated step string (max 40 steps; omit args to look). " +
+                "Example: `tap Search until stable; type headphones until stable; key enter until text:All`. " +
+                "Targets: screen text (`*wild*`, `Text@N`, `Text +dx,+dy`), `#N`, coords/`%`, or saved `icon:<name>`. " +
+                "Write `until <cond>` on each action (`text:`, `gone:`, `icon:`, `gone:icon:`, `change`, `stable`, `app:`); failures stop and report `code`/`next`. " +
+                "Payments and Ask-me actions require confirmation on the phone. " +
+                "For closed-loop gestures, `try`/`if`/`repeat`, `check`, `use`, and key names, call `vscreen` with `command=\"help act\"`.",
             scopeOf = { a -> if (looksOnly(a)) Scope.LOOK else Scope.OPERATE },
-            scopeNoteZh = "不带步骤、或只有 wait 的 act 只需要 look", scopeNoteEn = "an act with no steps, or only wait steps, needs just look"),
-        Cmd("note", "[文字] | before \"<步骤>\" | after \"<步骤>\" | save <段名> \"<步骤>\" | show <段名> | human on|off | reply quiet|full | hold on|off | delete <编号|before|after|段名>", "[text] | before \"<steps>\" | after \"<steps>\" | save <segment> \"<steps>\" | show <segment> | human on|off | reply quiet|full | hold on|off | delete <number|before|after|segment>",
-            listOf("给当前应用记笔记（不带参数 = 列出笔记、段和前置/收尾步骤）。下次 launch 会列出来，并标明是谁、在应用哪个版本时记的。",
-                "before / after：每段 act 开始前先做 before 的步骤，做完、观察完再做 after 的步骤（--bare 跳过）。",
-                "例：会自己走的画面（游戏、播放器）记 before = 继续的步骤、after = 暂停的步骤，你思考时画面就停着；每次进页面都弹的窗记 before = 关掉它的步骤。",
-                "save：不执行，直接存下或改写一个段（示教存的段也一样），步骤写法和 act 相同，可以用 try / if / repeat、* 和 @N；note 列出的就是段的完整步骤。",
-                "human on：这个应用以后每段 act 都用仿人节奏（同 act --human）；off 关掉。",
-                "reply quiet|full：按当前 agent 保存默认回复模式（默认 quiet：符合预期时给短回复，full：每次都给完整回复），不需要先打开应用。",
-                "hold on|off：按当前 agent 保存默认是否开启 act --hold（默认 off，仅 Android 14+ 生效；Android 15 起，暂停正在频繁刷新的应用时，系统可能直接结束它），不需要先打开应用。"),
-            listOf("keep notes for the current app (no arguments = list notes, segments and before/after steps). The next launch lists them, with who wrote each and for which app version.",
+            scopeNote = "an act with no steps, or only wait steps, needs just look",
+        ),
+        Cmd(
+            name = "note",
+            positional = "[text] | icon <name> x1,y1,x2,y2 [desc] | before \"<steps>\" | after \"<steps>\" | save <segment> \"<steps>\" | show <segment> | human on|off | reply quiet|full | hold on|off | delete <number|before|after|segment|icon:name>",
+            body = listOf(
+                "keep notes for the current app (no arguments = list notes, segments, icons and before/after steps). The next launch lists them, with who wrote each and for which app version.",
+                "icon <name> x1,y1,x2,y2 [desc]: crop and save a textless visual icon for the current app (pair with ask --area when locating game or icon-only buttons). Matched icons appear in future [Now] element lists and work in tap/until/if icon:<name>; remove with note delete icon:<name>.",
                 "before / after: every act first does the before steps, and after acting and looking does the after steps (--bare skips them).",
                 "e.g. for a picture that moves by itself (a game, a player) keep before = the steps that resume and after = the steps that pause, so it stands still while you think; for a popup shown on every visit keep before = the steps that close it.",
-                "save: store or rewrite a segment without running it (taught lessons too); the steps are written as for act, with try / if / repeat, * and @N; note lists each segment's full steps.",
+                "save: store or rewrite a segment without running it (taught lessons too); the steps are written as for act, with try / if / repeat, check, icon:<name>, * and @N; note lists each segment's full steps.",
+                "show <segment>: display a saved segment's steps and its storyboard contact sheet when available.",
                 "human on: every act on this app uses human pacing from now on (as act --human); off turns it off.",
                 "reply quiet|full: save this agent's default reply mode (default quiet: short reply when expected; full: always return full four blocks); works without an open app.",
-                "hold on|off: save whether this agent enables act --hold by default (default off, Android 14+ only; starting on Android 15, pausing an actively refreshing app may cause the system to kill it); works without an open app."),
-            sumZh = "给当前应用记笔记、前置/收尾步骤，或设回复/暂停默认模式", sumEn = "keep notes and before/after steps for the current app, or set reply/hold defaults"),
-        Cmd("events", "", "",
-            listOf("取盯守（act --keep wake）看到条件时发来的事件。事件有序号，取走后在你下一次 events 时才删除（中途断了不会丢）。",
-                "这个会话没有正在运行的 --keep wake 盯守时不等，直接说明。"),
-            listOf("fetch events that watches (act --keep wake) sent when their condition was seen. Events are numbered and are deleted only at your next events call (nothing is lost if the connection drops in between).",
-                "Without a running --keep wake watch in this session it does not wait and says so."),
-            listOf(Opt("wait", Kind.DURATION, "时长", "duration", "没有事件时最多等这么久（默认不等，最长 120s）", "wait up to this long when there is none (default no wait, at most 120s)"),
-                Opt("again", Kind.SWITCH, null, null, "把上一次取走的那批再给一遍", "return the previously fetched batch again")),
-            scope = Scope.LOOK, screen = false),
-        Cmd("task", "[任务号] | cancel <任务号> | recap | runs", "[task id] | cancel <task id> | recap | runs",
-            listOf("查看用 --async 开始的任务：不带参数列出本会话的任务；带任务号返回它的状态，做完了就是它的完整结果；cancel 让它在下一步之前停下；runs 列出本会话近期执行的命令及其状态（只在内存里，App 重启后清空）；recap 返回本会话走过的页面和步骤摘要（不重新读屏，最多 600 字）。"),
-            listOf("look at tasks started with --async: no argument lists this session's tasks; with a task id it returns the state, and the full result once finished; cancel stops it before its next step; runs lists this session's recent commands and their state (kept in memory only, cleared when the app restarts); recap summarizes this session's pages and steps without re-reading the screen (at most 600 chars)."),
-            listOf(Opt("wait", Kind.DURATION, "时长", "duration", "任务没做完时最多等这么久（最长 120s）", "wait up to this long while the task is unfinished (at most 120s)")),
-            scope = Scope.LOOK, screen = false),
-        Cmd("tasks", "", "",
-            listOf("列出副屏上的应用任务（最前面的排第一）：包名、任务号、是不是前台。用来确认应用还在不在、有没有被系统挪走。停到停放屏（handoff park）的应用不在这里。"),
-            listOf("list the app tasks on the screen now (the front one first): package, task id and whether it is in front. Use it to see whether the app is still there. Apps parked with handoff park are not on this screen and are not listed."),
-            scope = Scope.LOOK),
-        Cmd("title", "[文字]", "[text]",
-            listOf("在悬浮窗上显示你正在做什么（最多 40 字，给用户看；不带文字 = 清除；这一轮结束时自动清除）。"),
-            listOf("show what you are doing on the floating window (up to 40 characters, for the user; no text = clear; cleared when this turn ends)."),
-            screen = false),
-        Cmd("permissions", "", "",
-            listOf("这个 agent 现在的权限：每类操作是允许、每次确认还是不允许，临时许可何时结束，哪些应用每次确认、禁止或只读，以及固定边界。任务开始前看一次，按它规划；用户问起时照此转告。手机在每条命令执行前按同一张表检查。"),
-            listOf("this agent's permissions now: whether each class of action is allowed, confirmed each time or not allowed, when temporary allows end, which apps confirm every time, are blocked or read-only, and the fixed limits. Read it once before a task and plan by it; pass it on when the user asks. The phone checks every command against the same table before it runs."),
-            scope = Scope.LOOK, screen = false, sumZh = "查看这个 agent 的权限设置", sumEn = "show this agent's permission settings"),
-        Cmd("elevate", "<类别|档位>", "<class|level>",
-            listOf("提前向用户申请更高的许可，写明原因：手机上弹出确认（通知 → 指纹），用户选择本轮任务内、今天内或永久。类别 caution/destroy/system/operate/rate，档位 careful/free/free_system。",
-                "临时许可到期自动收回；支付不能申请（每次付款都单独确认）。命令遇到“不允许”的类别时也会弹出同样的确认。"),
-            listOf("ask the user ahead for more permission, with your reason: the phone shows a confirmation (notification → fingerprint) and the user picks this turn, today or permanently. Classes caution/destroy/system/operate/rate, levels careful/free/free_system.",
-                "A temporary permission ends by itself; payments cannot be asked for (each payment is confirmed on its own). A command that meets a Not allowed class brings up the same confirmation."),
-            listOf(Opt("why", Kind.VALUE, "原因", "reason", "为什么需要（用户在确认卡上看到，最多 120 字）", "why you need it (shown on the card, up to 120 characters)"),
-                Opt("for", Kind.VALUE, "round|today|always", "round|today|always", "希望的范围（默认 round；用户可以改）", "the range you hope for (default round; the user may pick another)")),
-            scope = Scope.LOOK, screen = false, sumZh = "向用户申请临时或永久的更高许可（手机上指纹确认）", sumEn = "ask the user for temporary or permanent extra permission (fingerprint on the phone)", sideEffects = true),
-        Cmd("done", "", "",
-            listOf("这一轮做完了：副屏马上省电暂停、页面保留 10 分钟，别的会话可以接手（不 done 的话安静满 N 分钟自动结束，N 在 App 里设）。",
-                "服务为按需启动时：副屏约 20 秒后关闭，上面的应用一并关闭，随后服务停止；下一条命令自动启动服务，需要重新 launch。要留给用户看的页面先 handoff out。"),
-            listOf("this turn is finished: the screen pauses to save power at once, the page is kept 10 minutes, and other sessions can take over (without done, it ends after N quiet minutes, set in the app).",
-                "When the service runs on demand: the screen closes in about 20 seconds together with its apps, then the service stops; the next command starts it again and you launch again. Hand a page meant for the user to the main screen with handoff out first.")),
-        Cmd("keep", "| off <名字|all>", "| off <name|all>",
-            listOf("列出 / 停止本轮之后的盯守（用 act --stop … --keep 开始）。",
-                "另见 act --hold（两轮之间暂停应用）：Android 15 起，暂停正在频繁刷新的应用时，系统可能直接结束它。"),
-            listOf("list / stop watches that run after this turn (started with act --stop … --keep).",
-                "See also act --hold (pause between turns): starting on Android 15, pausing an actively refreshing app may cause the system to kill it."), screen = false),
-        Cmd("stop", "[包名]", "[package]",
-            listOf("关掉副屏上的应用。"),
-            listOf("close the app on the screen."),
-            listOf(Opt("force", Kind.SWITCH, null, null, "结束整个应用（主屏上的也会被结束）：手机上会请用户确认", "stop the whole app (also on the main screen): the phone asks the user to confirm")),
+                "hold on|off: save whether this agent enables act --hold by default (default off, Android 14+ only; starting on Android 15, pausing an actively refreshing app may cause the system to kill it); works without an open app.",
+            ),
+            sum = "keep notes, saved segments, visual icons, before/after steps, or reply/hold defaults",
+            mcp = "View or save shared notes, reusable segments, and textless visual icons for the current app (no args lists all). " +
+                "Use `save <name> \"<steps>\"` for segments, `icon <name> x1,y1,x2,y2 [desc]` to save a button icon for `tap`/`until`/`if` `icon:<name>` (`delete icon:<name>` removes it), `show <name>` for steps + storyboard, or `before`/`after`/`human`/`reply`/`hold`. " +
+                "Full reference: call `vscreen` with `command=\"help note\"`.",
+        ),
+        Cmd(
+            name = "events",
+            positional = "",
+            body = listOf(
+                "fetch events that watches (act --keep wake) sent when their condition was seen. Events are numbered and are deleted only at your next events call (nothing is lost if the connection drops in between).",
+                "Without a running --keep wake watch in this session it does not wait and says so.",
+            ),
+            opts = listOf(
+                Opt("wait", Kind.DURATION, "duration", "wait up to this long when there is none (default no wait, at most 120s)"),
+                Opt("again", Kind.SWITCH, null, "return the previously fetched batch again"),
+            ),
+            scope = Scope.LOOK,
+            screen = false,
+        ),
+        Cmd(
+            name = "task",
+            positional = "[task id] | cancel <task id> | recap | runs",
+            body = listOf(
+                "look at tasks started with --async: no argument lists this session's tasks; with a task id it returns the state, and the full result once finished; cancel stops it before its next step; runs lists this session's recent commands and their state (kept in memory only, cleared when the app restarts); recap summarizes this session's pages and steps without re-reading the screen (at most 600 chars).",
+            ),
+            opts = listOf(
+                Opt("wait", Kind.DURATION, "duration", "wait up to this long while the task is unfinished (at most 120s)"),
+            ),
+            scope = Scope.LOOK,
+            screen = false,
+        ),
+        Cmd(
+            name = "tasks",
+            positional = "",
+            body = listOf(
+                "list the app tasks on the screen now (the front one first): package, task id and whether it is in front. Use it to see whether the app is still there. Apps parked with handoff park are not on this screen and are not listed.",
+            ),
+            scope = Scope.LOOK,
+        ),
+        Cmd(
+            name = "title",
+            positional = "[text]",
+            body = listOf(
+                "show what you are doing on the floating window (up to 40 characters, for the user; no text = clear; cleared when this turn ends).",
+            ),
+            screen = false,
+        ),
+        Cmd(
+            name = "permissions",
+            positional = "",
+            body = listOf(
+                "this agent's permissions now: whether each class of action is allowed, confirmed each time or not allowed, when temporary allows end, which apps confirm every time, are blocked or read-only, and the fixed limits. Read it once before a task and plan by it; pass it on when the user asks. The phone checks every command against the same table before it runs.",
+            ),
+            scope = Scope.LOOK,
+            screen = false,
+            sum = "show this agent's permission settings",
+        ),
+        Cmd(
+            name = "elevate",
+            positional = "<class|level>",
+            body = listOf(
+                "ask the user ahead for more permission, with your reason: the phone shows a confirmation (notification -> fingerprint) and the user picks this turn, today or permanently. Classes caution/destroy/system/operate/rate, levels careful/free/free_system.",
+                "A temporary permission ends by itself; payments cannot be asked for (each payment is confirmed on its own). A command that meets a Not allowed class brings up the same confirmation.",
+            ),
+            opts = listOf(
+                Opt("why", Kind.VALUE, "reason", "why you need it (shown on the card, up to 120 characters)"),
+                Opt("for", Kind.VALUE, "round|today|always", "the range you hope for (default round; the user may pick another)"),
+            ),
+            scope = Scope.LOOK,
+            screen = false,
+            sum = "ask the user for temporary or permanent extra permission (fingerprint on the phone)",
+            sideEffects = true,
+        ),
+        Cmd(
+            name = "done",
+            positional = "",
+            body = listOf(
+                "this turn is finished: the screen pauses to save power at once, the page is kept 10 minutes, and other sessions can take over (without done, it ends after N quiet minutes, set in the app).",
+                "When the service runs on demand: the screen closes in about 20 seconds together with its apps, then the service stops; the next command starts it again and you launch again. Hand a page meant for the user to the main screen with handoff out first.",
+            ),
+        ),
+        Cmd(
+            name = "keep",
+            positional = "| off <name|all>",
+            body = listOf(
+                "list / stop watches that run after this turn (started with act --stop … --keep).",
+                "See also act --hold (pause between turns): starting on Android 15, pausing an actively refreshing app may cause the system to kill it.",
+            ),
+            screen = false,
+        ),
+        Cmd(
+            name = "stop",
+            positional = "[package]",
+            body = listOf("close the app on the screen."),
+            opts = listOf(
+                Opt("force", Kind.SWITCH, null, "stop the whole app (also on the main screen): the phone asks the user to confirm"),
+            ),
             scopeOf = { a -> if (a.hasFlag("force")) Scope.SYSTEM else Scope.OPERATE },
-            scopeNoteZh = "--force 需要 system", scopeNoteEn = "--force needs system"),
-        Cmd("release", "", "", listOf("立即释放副屏并关闭上面的应用，同时结束这一轮（不用再 done）。按需启动时，之后服务自动停止。"),
-            listOf("release the screen now and close its apps; this also ends the turn (no done needed). On demand, the service then stops by itself.")),
-        Cmd("handoff", "in [包名] | out [包名] | park <应用> | unpark <应用>", "in [package] | out [package] | park <app> | unpark <app>",
-            listOf("in：把用户主屏上的应用移到副屏接着做（返回四段；手机上会请用户确认）；out：交还到主屏，需要用户本人操作时用。",
-                "handoff park <应用>：把副屏任务移到隐藏的停放屏；handoff unpark <应用>：移回副屏前台。当前目标仍在停放时，look/act 返回 APP_PARKED。轮次结束、Stop 或用户接管时清理停放任务。"),
-            listOf("in: move the app from the user's main screen to the background screen and carry on (returns four blocks; the phone asks the user to confirm); out: hand it back to the main screen when the user must act.",
-                "handoff park <app>: move the app task to a hidden parking display; handoff unpark <app>: return it to the foreground. Look and act return APP_PARKED if the current target is still parked. Turn end, Stop or user takeover clears parked tasks."),
-            listOf(Opt("note", Kind.VALUE, "说明", "text", "out 时给用户的通知里写什么", "what the notification to the user says on out")),
+            scopeNote = "--force needs system",
+        ),
+        Cmd(
+            name = "release",
+            positional = "",
+            body = listOf("release the screen now and close its apps; this also ends the turn (no done needed). On demand, the service then stops by itself."),
+        ),
+        Cmd(
+            name = "handoff",
+            positional = "in [package] | out [package] | park <app> | unpark <app>",
+            body = listOf(
+                "in: move the app from the user's main screen to the background screen and carry on (returns four blocks; the phone asks the user to confirm); out: hand it back to the main screen when the user must act.",
+                "handoff park <app>: move the app task to a hidden parking display; handoff unpark <app>: return it to the foreground. Look and act return APP_PARKED if the current target is still parked. Turn end, Stop or user takeover clears parked tasks.",
+            ),
+            opts = listOf(
+                Opt("note", Kind.VALUE, "text", "what the notification to the user says on out"),
+            ),
             scopeOf = { a -> if (a.positional.firstOrNull()?.lowercase() == "in") Scope.SYSTEM else Scope.OPERATE },
-            scopeNoteZh = "in 需要 system", scopeNoteEn = "in needs system"),
-        // 1.4.0-beta13 (rainbow: agents can mute and unmute apps too, the same as the app's 应用静音 page).
-        Cmd("sound", "[list] | mute <应用> | unmute <应用> | plays <应用> on|off | screen on|off", "[list] | mute <app> | unmute <app> | plays <app> on|off | screen on|off",
-            listOf("应用静音：list 列出现在没声音的应用（谁静的）、手动静音的、在副屏里也出声的、副屏静音开没开；mute 让应用在所有屏幕上都不出声（直到 unmute）；unmute 恢复声音；plays 设这个应用在副屏里也出声；screen 开关副屏静音。已经在播放的声音要等应用重新播放才变。"),
-            listOf("app sound: list shows the apps silent now (and by whom), the ones muted by hand, the ones that keep sound on the screen, and whether screen muting is on; mute silences an app on every screen (until unmute); unmute gives its sound back; plays lets an app keep its sound on the screen; screen turns screen muting on or off. Sound already playing changes only when the app plays again."),
-            scope = Scope.SYSTEM, screen = false,
+            scopeNote = "in needs system",
+        ),
+        Cmd(
+            name = "sound",
+            positional = "[list] | mute <app> | unmute <app> | plays <app> on|off | screen on|off",
+            body = listOf(
+                "app sound: list shows the apps silent now (and by whom), the ones currently heard, the ones muted by hand, the ones that keep sound on the screen, and whether screen muting is on; mute silences an app on every screen (until unmute); unmute gives its sound back; plays lets an app keep its sound on the screen; screen turns screen muting on or off. Sound already playing changes only when the app plays again.",
+            ),
+            scope = Scope.SYSTEM,
+            screen = false,
             scopeOf = { a -> if ((a.positional.firstOrNull()?.lowercase() ?: "list") == "list") Scope.LOOK else Scope.SYSTEM },
-            scopeNoteZh = "list 只需 look", scopeNoteEn = "list needs look only"),
-        Cmd("ask", "\"<问题>\"", "\"<question>\"",
-            listOf("在手机上问用户（通知 + App 首页），等用户回答。默认 --point：用户在副屏的画面上点一下“你说的是哪个”，返回副屏坐标和那里的元素（#N）。说不清位置时用它，比文字描述准。",
-                "回答的是事实，不是许可：付款等仍按手机确认走。"),
-            listOf("ask the user on the phone (notification + the app's home page) and wait for the answer. Default --point: the user taps \"the one I mean\" on the screen's picture; you get the screen point and the element there (#N). Use it when a place is hard to put into words.",
-                "An answer is information, not permission: payments still need the phone's confirmation."),
-            listOf(Opt("point", Kind.SWITCH, null, null, "在画面上点一下（默认）", "tap once on the picture (default)"),
-                Opt("area", Kind.SWITCH, null, null, "在画面上框一块，返回框和框里的元素", "drag a box on the picture; returns the box and the elements in it"),
-                Opt("field", Kind.SWITCH, null, null, "圈选值、旁边或上下的标签和页面标识，确认后返回 field，可在同一会话中重读 10 分钟", "select a value, its label beside, above or below it, and a page marker. Confirm to return field for ten minutes of reads in this session"),
-                Opt("choose", Kind.VALUE, "甲|乙|丙", "A|B|C", "从 2–8 个选项里选一个", "choose one of 2–8 options"),
-                Opt("text", Kind.SWITCH, null, null, "写一句话回答", "answer with a line of text"),
-                Opt("wait", Kind.DURATION, "时长", "duration", "最多等多久（默认 50s，最长 5m；没答复是 ASK_PENDING，之后重发同一条 ask 取答案）", "how long to wait (default 50s, at most 5m; no answer is ASK_PENDING, send the same ask again later for the answer)")),
-            screen = false, long = true, sumZh = "在手机上问用户，让用户在副屏画面上点出你要找的东西", sumEn = "ask the user on the phone; the user can tap what you mean on the screen's picture"),
-        Cmd("teach", "\"<要演示什么>\"", "\"<what to show>\"",
-            listOf("请用户在副屏上亲手做一遍（示教）：手机上弹出请求，用户接管副屏操作、做完审阅，存成这个应用的一段。返回段名和步骤；之后 act \"use 段名 参数…\" 照做。用户输入的字默认变成参数 {1} {2}…，用的时候按顺序填。",
-                "适合说不清、反复失败、或用户自己更清楚怎么做的流程。先 launch 到要演示的应用，再把页面整理回起始的样子（清掉自己输入的字、计算结果、弹窗），看一眼确认再发。"),
-            listOf("ask the user to do it once on the background screen (a lesson): a request appears on the phone, the user takes over the screen, does it, reviews it, and it is saved as a segment of the app. Returns the segment name and steps; then act \"use <name> <values>…\" runs it. Words the user typed become blanks {1} {2}… by default, filled in order when used.",
-                "For flows that are hard to describe, keep failing, or the user knows better. launch the app to show first, put the page back where it starts (clear words you typed, a result, a dialog) and look once to check before sending."),
-            listOf(Opt("name", Kind.VALUE, "名字", "name", "建议的段名（用户可以改）", "suggested segment name (the user may change it)"),
-                Opt("wait", Kind.DURATION, "时长", "duration", "最多等多久（默认 50s，最长 5m；没做完是 ASK_PENDING，之后重发同一条 teach 取结果）", "how long to wait (default 50s, at most 5m; not done yet is ASK_PENDING, send the same teach again later for the result)"),
-                Opt("again", Kind.SWITCH, null, null, "请用户重新演示一遍（不加时，同一条 teach 已有结果就原样返回，不会再问用户）", "ask the user to show it again (without it, a teach that already has a result returns that result and does not ask again)")),
-            screen = false, long = true, sumZh = "请用户在副屏上亲手演示一遍，存成可重放的一段", sumEn = "ask the user to show it once on the screen; saved as a segment you can replay"),
-        Cmd("schedule", "[\"时间\"] | off <名字|all>", "[\"when\"] | off <name|all>",
-            listOf("预约你会来用手机的时间（定时任务用）：每个窗口开始前 3 分钟拉起服务、检查所选的权限来源（Shizuku 或 Root）和连接，没准备好就通知用户，结果作为事件发给本会话。不带参数列出预约和现在是否就绪。",
-                "时间写法：\"07:00\"、\"07:00,19:30\"、\"weekdays 08:30\"、\"mon,wed,fri 21:00\"、\"every 2h from 08:00 to 22:00\"（间隔至少 30 分钟，最多 8 条）。"),
-            listOf("book the times you will use the phone (for timed tasks): 3 minutes before each window the service is started, and the selected permission source (Shizuku or root) and the connection are checked; the user is notified if it is not ready, and the result is sent to this session as an event. With no argument: the schedules and whether it is ready now.",
-                "Times: \"07:00\", \"07:00,19:30\", \"weekdays 08:30\", \"mon,wed,fri 21:00\", \"every 2h from 08:00 to 22:00\" (at least 30 minutes apart, at most 8 entries)."),
-            listOf(Opt("name", Kind.VALUE, "名字", "name", "预约的名字（同名会替换；默认 w1、w2…）", "the schedule's name (the same name replaces it; default w1, w2…)"),
-                Opt("for", Kind.DURATION, "时长", "duration", "每个窗口保持多久（默认 10m，最长 30m）", "how long each window stays up (default 10m, at most 30m)")),
-            screen = false, sumZh = "预约定时任务要用手机的时间，到点前拉起并检查", sumEn = "book when a timed task will use the phone; it is started and checked before each time"),
-        Cmd("status", "", "",
-            listOf("后台操作是否可用、副屏、权限、应用限制、正在盯守的条件、排队中的命令。"),
-            listOf("whether background operation works, the screen, permissions, app rules, watches running, commands in the queue."),
-            scope = Scope.LOOK, screen = false),
-        Cmd("apps", "[关键词]", "[keyword]", listOf("已安装应用和包名。"), listOf("installed apps and packages."), scope = Scope.LOOK, screen = false),
-        Cmd("spots", "[x1,y1,x2,y2]", "[x1,y1,x2,y2]",
-            listOf("本地按颜色找色块（不调模型），列出中心坐标和标注图。"), listOf("find color spots locally (no model), listing centers and a marked picture."),
-            listOf(Opt("color", Kind.VALUE, "#RRGGBB", "#RRGGBB", "只找这种颜色", "only this color")), scope = Scope.LOOK),
-        Cmd("look", "[x1,y1,x2,y2]", "[x1,y1,x2,y2]",
-            listOf("主动要图：不带参数是现在的画面；带区域是放大那一块；带 --last/--from/--count 是回看录像（每个动作前一张、圈出点的位置）。可以要更清楚、换排法、关掉标注、翻页。每次最多 8 张图、合计约 3 MB，多的用 --page 翻。"),
-            listOf("ask for pictures: no argument is the screen now; a region zooms into it; --last/--from/--count looks back at the recording (one frame before each action, touches circled). Ask for more detail, another layout, no marks, or the next page. At most 8 pictures, about 3 MB a reply; --page for more."),
-            lookOpts() + Opt("field", Kind.VALUE, "编号", "id", "用 ask --field 返回的 id 重读一项结果，不可和图片参数合用", "read one result using the id returned by ask --field. Use alone without picture options"), scope = Scope.LOOK),
-        Cmd("frames", "", "",
-            listOf("look --last … 的旧写法：回看录像，默认是上一次返回的【这段时间】。"),
-            listOf("old form of look --last …: look back at the recording, by default the [Meanwhile] of the last reply."),
-            lookOpts(), scope = Scope.LOOK, hidden = true),
-        Cmd("zoom", "x1,y1,x2,y2", "x1,y1,x2,y2",
-            listOf("look x1,y1,x2,y2 的旧写法：放大看一块区域（图边上标着副屏坐标）。"), listOf("old form of look x1,y1,x2,y2: zoom into a region (screen coordinates on the picture's edges)."),
-            listOf(Opt("scale", Kind.VALUE, "倍数", "factor", "放大倍数（默认按区域大小定）", "zoom factor (default follows the region size)"),
-                detailOpt, marksOpt), scope = Scope.LOOK, hidden = true),
-        Cmd("collect", "", "",
-            listOf("从当前位置往下一页页滚，收集每一条（一张卡片或一行列表算一条，去重）。上面还有内容时会说；--from-top 先回到顶部。"), listOf("scroll down page by page from here and collect every item (a card or list row is one item, deduplicated). Says when there is more above; --from-top goes to the top first."),
-            listOf(Opt("pages", Kind.VALUE, "页数", "count", "最多翻几页（默认 8，最多 40）", "pages to go through at most (default 8, at most 40)"),
-                Opt("from-top", Kind.SWITCH, null, null, "先滚回页面顶部再开始收集", "scroll back to the top of the page before collecting"),
-                Opt("until", Kind.VALUE, "文字", "text", "看到这段文字就停", "stop when this text is seen")), long = true),
-        Cmd("fix", "[code]", "[code]",
-            listOf("修复 status 里列出的问题，并把被留下静音的应用恢复声音；每项修完再检查一遍，fixed 是检查的结果。会改系统设置或在主屏打开设置页的步骤：手机上会请用户确认。"),
-            listOf("fix the problems listed in status and give sound back to apps left silent; each is checked again afterwards and fixed is that check. Steps that change system settings or open a settings page on the main screen: the phone asks the user to confirm."),
-            listOf(Opt("open", Kind.SWITCH, null, null, "需要用户手动处理时，在主屏打开对应页面", "when the user must act by hand, open the page on the main screen")), scope = Scope.SYSTEM, screen = false),
-        Cmd("diag", "", "",
-            listOf("导出一份诊断（版本、状态、最近的日志和被吞掉的异常；不含你输入的文字和截图），返回文本，出问题时交给开发者。"),
-            listOf("export a diagnostic bundle (versions, status, recent logs and swallowed exceptions; none of your typed text or screenshots) as text, to hand to the developer when something is wrong."),
-            scope = Scope.LOOK, screen = false),
+            scopeNote = "list needs look only",
+        ),
+        Cmd(
+            name = "ask",
+            positional = "\"<question>\"",
+            body = listOf(
+                "ask the user on the phone (notification + the app's home page) and wait for the answer. Default --point: the user taps \"the one I mean\" on the screen's picture; you get the screen point and the element there (#N). Use it when a place is hard to put into words.",
+                "An answer is information, not permission: payments still need the phone's confirmation.",
+            ),
+            opts = listOf(
+                Opt("point", Kind.SWITCH, null, "tap once on the picture (default)"),
+                Opt("area", Kind.SWITCH, null, "drag a box on the picture; returns the box and the elements in it"),
+                Opt("field", Kind.SWITCH, null, "let the user confirm one result (supports labeled values, unlabeled value regions, and top/bottom page markers) without returning a full screenshot; when field.id is returned, re-read it with look --field <id> in the same session and display for up to 10 minutes"),
+                Opt("choose", Kind.VALUE, "A|B|C", "choose one of 2–8 options"),
+                Opt("text", Kind.SWITCH, null, "answer with a line of text"),
+                Opt("wait", Kind.DURATION, "duration", "how long to wait (default 50s, at most 5m; no answer is ASK_PENDING, send the same ask again later for the answer)"),
+            ),
+            screen = false,
+            long = true,
+            sum = "ask the user on the phone; the user can tap what you mean on the screen's picture",
+            mcp = "Ask the user on the phone and wait for their reply. Default taps a point on the live screen; set `area` for a box, `field` to confirm one result (labeled or unlabeled region) for re-reading via `vscreen_look` (`field`), `choose` for 2–8 options, or `text` for a line. " +
+                "Answers are facts, not permission — payments still require phone confirmation.",
+        ),
+        Cmd(
+            name = "teach",
+            positional = "\"<what to show>\"",
+            body = listOf(
+                "ask the user to do it once on the background screen (a lesson): a request appears on the phone, the user takes over the screen, does it, reviews it, and it is saved as a segment of the app. Returns the segment name, steps, and a start-to-end storyboard contact sheet; then act \"use <name> <values>…\" runs it. Words the user typed become blanks {1} {2}… by default, and taps on saved icons record as tap icon:<name>.",
+                "For flows that are hard to describe, keep failing, or the user knows better. Launch the app first, reset the page to a clean starting state (clear typed text, leftover results, dialogs), and look once before sending. After receiving a lesson, follow the reply's next to verify safely and refine; if use returns NOT_AT_START, reset outside the segment first.",
+            ),
+            opts = listOf(
+                Opt("name", Kind.VALUE, "name", "suggested segment name (the user may change it)"),
+                Opt("wait", Kind.DURATION, "duration", "how long to wait (default 50s, at most 5m; not done yet is ASK_PENDING, send the same teach again later for the result)"),
+                Opt("again", Kind.SWITCH, null, "ask the user to show it again (without it, a teach that already has a result returns that result and does not ask again)"),
+            ),
+            screen = false,
+            long = true,
+            sum = "ask the user to show it once on the screen; saved as a segment you can replay",
+            mcp = "Ask the user to demonstrate a hard or failing flow once on the background screen. Launch the app and reset to a clean starting state before calling. " +
+                "Returns segment name, steps, and a start-to-end storyboard; follow the reply's `next` to verify (when safe to repeat) and refine, resetting outside the segment on `NOT_AT_START`. " +
+                "Full workflow: call `vscreen` with `command=\"help teach\"`.",
+        ),
+        Cmd(
+            name = "schedule",
+            positional = "[\"when\"] | off <name|all>",
+            body = listOf(
+                "book the times you will use the phone (for timed tasks): 3 minutes before each window the service is started, and the selected permission source (Shizuku or root) and the connection are checked; the user is notified if it is not ready, and the result is sent to this session as an event. With no argument: the schedules and whether it is ready now.",
+                "Times: \"07:00\", \"07:00,19:30\", \"weekdays 08:30\", \"mon,wed,fri 21:00\", \"every 2h from 08:00 to 22:00\" (at least 30 minutes apart, at most 8 entries).",
+            ),
+            opts = listOf(
+                Opt("name", Kind.VALUE, "name", "the schedule's name (the same name replaces it; default w1, w2…)"),
+                Opt("for", Kind.DURATION, "duration", "how long each window stays up (default 10m, at most 30m)"),
+            ),
+            screen = false,
+            sum = "book when a timed task will use the phone; it is started and checked before each time",
+        ),
+        Cmd(
+            name = "status",
+            positional = "",
+            body = listOf("whether background operation works, the screen, permissions, app rules, watches running, commands in the queue."),
+            scope = Scope.LOOK,
+            screen = false,
+        ),
+        Cmd(
+            name = "apps",
+            positional = "[keyword]",
+            body = listOf("installed apps and packages."),
+            scope = Scope.LOOK,
+            screen = false,
+        ),
+        Cmd(
+            name = "spots",
+            positional = "[x1,y1,x2,y2]",
+            body = listOf("find color spots locally (no model), listing centers and a marked picture."),
+            opts = listOf(Opt("color", Kind.VALUE, "#RRGGBB", "only this color")),
+            scope = Scope.LOOK,
+        ),
+        Cmd(
+            name = "look",
+            positional = "[x1,y1,x2,y2]",
+            body = listOf("ask for pictures: no argument is the screen now; a region zooms into it; --last/--from/--count looks back at the recording (one frame before each action, touches circled). Ask for more detail, another layout, no marks, or the next page. At most 8 pictures, about 3 MB a reply; --page for more."),
+            opts = lookOpts() + Opt("field", Kind.VALUE, "id", "re-read one confirmed result using the field.id returned by ask --field (valid up to 10 minutes in the same session and display); cannot be combined with picture, region or replay options"),
+            scope = Scope.LOOK,
+        ),
+        Cmd(
+            name = "frames",
+            positional = "",
+            body = listOf("old form of look --last …: look back at the recording, by default the [Meanwhile] of the last reply."),
+            opts = lookOpts(),
+            scope = Scope.LOOK,
+            hidden = true,
+        ),
+        Cmd(
+            name = "zoom",
+            positional = "x1,y1,x2,y2",
+            body = listOf("old form of look x1,y1,x2,y2: zoom into a region (screen coordinates on the picture's edges)."),
+            opts = listOf(
+                Opt("scale", Kind.VALUE, "factor", "zoom factor (default follows the region size)"),
+                detailOpt,
+                marksOpt,
+            ),
+            scope = Scope.LOOK,
+            hidden = true,
+        ),
+        Cmd(
+            name = "collect",
+            positional = "",
+            body = listOf("scroll down page by page from here and collect every item (a card or list row is one item, deduplicated). Says when there is more above; --from-top goes to the top first."),
+            opts = listOf(
+                Opt("pages", Kind.VALUE, "count", "pages to go through at most (default 8, at most 40)"),
+                Opt("from-top", Kind.SWITCH, null, "scroll back to the top of the page before collecting"),
+                Opt("until", Kind.VALUE, "text", "stop when this text is seen"),
+            ),
+            long = true,
+        ),
+        Cmd(
+            name = "fix",
+            positional = "[code]",
+            body = listOf("fix the problems listed in status and give sound back to apps left silent; each is checked again afterwards and fixed is that check. Steps that change system settings or open a settings page on the main screen: the phone asks the user to confirm."),
+            opts = listOf(
+                Opt("open", Kind.SWITCH, null, "when the user must act by hand, open the page on the main screen"),
+            ),
+            scope = Scope.SYSTEM,
+            screen = false,
+        ),
+        Cmd(
+            name = "diag",
+            positional = "",
+            body = listOf("export a diagnostic bundle (versions, status, recent logs and swallowed exceptions; none of your typed text or screenshots) as text, to hand to the developer when something is wrong."),
+            scope = Scope.LOOK,
+            screen = false,
+        ),
     )
 
     private val byName: Map<String, Cmd> = commands.associateBy { it.name }
@@ -329,15 +457,6 @@ internal object CommandSpec {
     /** Words the transport answers itself (no screen, no table entry needed for options). */
     val TRANSPORT_WORDS = setOf("guide", "remembered", "help")
 
-    /**
-     * Commands that only read: state, or the picture already on the background display.
-     * When a session has no active turn, these do not start a new turn (no screen wake lock, no idle-release reset,
-     * no waking a sleeping display or phone: the reply says when the picture is from before it slept);
-     * when a turn is already active, they extend its quiet window as usual.
-     * 2.0.1-beta1 (test: under "wake when needed", one `look` after `done` lit the phone and held it on): reading the
-     * screen (`look`, `zoom`, `frames`, `spots`) is passive too. Commands that act or move things (`launch`, `act`,
-     * `collect`, `tasks`, `handoff`, etc.) always return false.
-     */
     private val PASSIVE_ACT_FLAGS: Set<String> = setOf("full") + OffloadOutput.OUTPUT_FLAGS
 
     internal fun isPassiveReadOnly(argv: List<String>): Boolean {
@@ -353,7 +472,6 @@ internal object CommandSpec {
                 a1 == null || a1 == "list"
             }
             "keep", "schedule" -> argv.drop(1).none { !it.startsWith("-") }
-            // 2.0.2-beta3 (#48): `act` with no steps only reads the screen again, like look.
             "act" -> argv.drop(1).all { a -> a.isBlank() || (a.startsWith("-") && a.trimStart('-').substringBefore('=') in PASSIVE_ACT_FLAGS) }
             else -> false
         }
@@ -378,48 +496,43 @@ internal object CommandSpec {
         append(head).append('\n')
         commands.filterNot { it.hidden }.forEach { c -> c.help().forEach { append(it).append('\n') } }
         append("  guide\n        ").append(tr(S.command_spec_the_one_page_quick_usage)).append('\n')
-        append("  help [all|codes|<").append(tr(S.command_spec_topic)).append(">|<").append(tr(S.command_spec_command)).append(">]\n        ").append(tr(S.command_spec_the_full_reference_the_code)).append('\n')
+        append("  help [all|codes|<topic>|<command>]\n        ").append(tr(S.command_spec_the_full_reference_the_code)).append('\n')
         append('\n').append(rules)
     }
 
-    /** `help` (short). */
     /** Commands kept only as old forms of another (listed once, at the end of the quick help). */
     internal val OLD_FORMS = mapOf("zoom" to "look x1,y1,x2,y2", "frames" to "look --last …")
 
-    /**
-     * `help` (short). 1.4.0-beta2: generated from the command table and the step / condition kinds, so a new command,
-     * option, step or condition is in it without anyone remembering to add a line.
-     */
+    /** `help` (short), generated from the command table and step/condition enums. */
     fun quickHelp(): String = buildString {
         append(tr(S.command_spec_vscreen_agent_vscreen_operate_apps)).append('\n')
         for (c in commands) {
             if (c.hidden || c.name in OLD_FORMS) continue
             val use = (c.name + " " + c.positional).trim()
-            append("  ").append(use.padEnd(24)).append("  ").append(c.summary.substringBefore(tr(S.command_spec_text)).trimEnd('.', '。')).append('\n')
+            append("  ").append(use.padEnd(24)).append("  ").append(c.summary.substringBefore(". ").trimEnd('.')).append('\n')
             if (c.name == "act") {
                 append(tr(S.command_spec_steps)).append(Steps.STEPS_HELP).append('\n')
                 append(tr(S.command_spec_target_x_y_n_number)).append(Steps.CONDS_HELP).append('\n')
                 append("        ").append(c.allOpts.filter { !it.deprecated }.joinToString("  ") { it.usage() }).append('\n')
             }
         }
-        append(tr(S.command_spec_old_forms)).append(OLD_FORMS.entries.joinToString(tr(S.agent_guide_sep)) { "${it.key} = ${it.value}" }).append('\n')
+        append(tr(S.command_spec_old_forms)).append(OLD_FORMS.entries.joinToString("; ") { "${it.key} = ${it.value}" }).append('\n')
         append(tr(S.command_spec_success_is_in_the_exit))
     }
 
     /** `help <command>`; null when there is no such command. */
     fun helpFor(name: String): String? = of(name)?.help()?.joinToString("\n")
 
-    // ── generated reference (API.md) and MCP schemas ─────────────────────────
+    // ── generated reference (docs/REFERENCE.md) and MCP schemas ──────────────
 
-    /** The command table as Markdown, for API.md (written by SpecDocTest when asked, checked by it otherwise). */
     fun markdown(): String = buildString {
         for (c in commands) {
             append("### `").append(c.usageLine()).append("`\n\n")
             c.body.forEach { l -> append(if (l.startsWith("  ") || l.startsWith("    ")) "    $l\n" else "$l\n") }
             val opts = c.allOpts.filter { !it.deprecated }
             if (opts.isNotEmpty()) { append("\n"); opts.forEach { append("- `").append(it.usage()).append("` ").append(it.text).append('\n') } }
-            append("\n").append(tr(S.command_spec_scope)).append(": `").append(c.scope.key).append("`")
-            if (c.scopeNote.isNotEmpty()) append(tr(S.command_spec_text_2)).append(c.scopeNote).append(tr(S.agent_guide_text_2))
+            append("\nscope: `").append(c.scope.key).append("`")
+            if (c.scopeNote.isNotEmpty()) append(" (").append(c.scopeNote).append(")")
             if (c.screen) append(tr(S.command_spec_runs_in_the_screen_queue))
             append("\n\n")
         }
@@ -466,7 +579,6 @@ internal object CommandSpec {
             .also { if (req.length() > 0) it.put("required", req) }
     }
 
-    /** The argv of a structured call (MCP typed tool / HTTP `{"command":"act","args":…,"options":{…}}`). */
     private fun singleTextArg(s: String): String {
         val t = s.trim()
         if (t.length >= 2 && ((t.startsWith('"') && t.endsWith('"') && '"' !in t.substring(1, t.length - 1)) ||
@@ -487,9 +599,6 @@ internal object CommandSpec {
         }
         if (options != null) for (o in c.allOpts) {
             val k = listOf(o.name, o.name.replace('-', '_')).firstOrNull { options.has(it) } ?: continue
-            // Losing a malformed field option changes the action: bare look requests a picture,
-            // and bare ask opens a point picker. Pass invalid values to normal option validation.
-            // An unset value as many MCP clients send it (null, "", "null", false) is no option at all.
             if (o.name == "field" && (c.name == "ask" || c.name == "look")) {
                 val input = options.opt(k)
                 val unset = input == null || input == org.json.JSONObject.NULL || input == false ||
@@ -519,17 +628,17 @@ internal object CommandSpec {
     }
 }
 
-
-private val detailOpt = CommandSpec.Opt("detail", CommandSpec.Kind.VALUE, "清晰度", "detail", "low、normal（默认）或 high", "low, normal (default) or high")
-private val marksOpt = CommandSpec.Opt("marks", CommandSpec.Kind.VALUE, "on|off", "on|off", "图上的标尺和点击圈（默认 on）", "ruler and touch circles on the picture (default on)")
+private val detailOpt = CommandSpec.Opt("detail", CommandSpec.Kind.VALUE, "detail", "low, normal (default) or high")
+private val marksOpt = CommandSpec.Opt("marks", CommandSpec.Kind.VALUE, "on|off", "ruler and touch circles on the picture (default on)")
 private fun lookOpts() = listOf(
-    CommandSpec.Opt("last", CommandSpec.Kind.DURATION, "时长", "duration", "最近这么久（如 30s、2m）", "this long up to now (e.g. 30s, 2m)"),
-    CommandSpec.Opt("from", CommandSpec.Kind.VALUE, "时间", "time", "从多久以前（20s）或钟点（14:03:10）开始", "start this long ago (20s) or at a clock time (14:03:10)"),
-    CommandSpec.Opt("to", CommandSpec.Kind.VALUE, "时间", "time", "到多久以前或钟点为止（默认现在）", "end this long ago or at a clock time (default now)"),
-    CommandSpec.Opt("count", CommandSpec.Kind.VALUE, "张数", "count", "最多几帧（默认 12，最多 96）", "at most this many frames (default 12, at most 96)"),
-    CommandSpec.Opt("every", CommandSpec.Kind.DURATION, "间隔", "interval", "按固定间隔取（如 0.5s），和上一张一样的不重复", "take one every interval (e.g. 0.5s), repeats left out"),
-    CommandSpec.Opt("page", CommandSpec.Kind.VALUE, "页", "page", "超过 8 张图时看第几页", "which page when there are more than 8 pictures"),
+    CommandSpec.Opt("last", CommandSpec.Kind.DURATION, "duration", "this long up to now (e.g. 30s, 2m)"),
+    CommandSpec.Opt("from", CommandSpec.Kind.VALUE, "time", "start this long ago (20s) or at a clock time (14:03:10)"),
+    CommandSpec.Opt("to", CommandSpec.Kind.VALUE, "time", "end this long ago or at a clock time (default now)"),
+    CommandSpec.Opt("count", CommandSpec.Kind.VALUE, "count", "at most this many frames (default 12, at most 96)"),
+    CommandSpec.Opt("every", CommandSpec.Kind.DURATION, "interval", "take one every interval (e.g. 0.5s), repeats left out"),
+    CommandSpec.Opt("page", CommandSpec.Kind.VALUE, "page", "which page when there are more than 8 pictures"),
     detailOpt,
-    CommandSpec.Opt("layout", CommandSpec.Kind.VALUE, "排法", "layout", "auto（默认）、single（一帧一张）、strip（一行 6 帧）或 3x4", "auto (default), single (one frame each), strip (6 in a row) or 3x4"),
+    CommandSpec.Opt("layout", CommandSpec.Kind.VALUE, "layout", "auto (default), single (one frame each), strip (6 in a row) or 3x4"),
     marksOpt,
-    CommandSpec.Opt("big", CommandSpec.Kind.SWITCH, null, null, "同 --detail high", "same as --detail high", deprecated = true))
+    CommandSpec.Opt("big", CommandSpec.Kind.SWITCH, null, "same as --detail high", deprecated = true),
+)

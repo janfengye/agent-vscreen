@@ -152,7 +152,7 @@ internal object McpProtocol {
         .put("idempotentHint", false)
         .put("openWorldHint", true)
 
-    fun serverInstructions(): String = tr(S.mcp_protocol_agent_vscreen_a_background_screen) + AgentGuide.guide().replace("`vscreen ", "`")
+    fun serverInstructions(): String = tr(S.mcp_protocol_agent_vscreen_a_background_screen) + AgentGuide.guide(Abilities.Via.MCP)
 
     fun jsonRpcResult(id: Any, r: JSONObject): JSONObject =
         JSONObject().put("jsonrpc", "2.0").put("id", id).put("result", r)

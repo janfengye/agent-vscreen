@@ -132,11 +132,17 @@ internal object VScreenRemoteDisplay {
         return Result.failure(ServiceFault(tr(id, *args), tech))
     }
 
-    /** A live service binder, binding (and waiting) if needed. Never on the main thread. */
+    /** A live service binder, binding (and waiting) if needed. Never blocks the main thread on Shizuku bind. */
     private fun service(): Result<IBinder> {
         if (Privileged.via == Privileged.Via.ROOT) return RootBackend.awaitBinder()
         shizukuBinder?.takeIf { it.isBinderAlive }?.let { lastBindError = null; return Result.success(it) }
         if (!ShizukuManager.isReady()) return failBind(S.vscreen_remote_display_shizuku_not_ready)
+        // Shizuku delivers ServiceConnection.onServiceConnected on the main looper; waiting on the main thread
+        // while holding [lock] deadlocks with any background bind and triggers a HostService ANR.
+        if (android.os.Looper.myLooper() == android.os.Looper.getMainLooper()) {
+            AppLogger.warning(TAG, "refusing blocking Shizuku UserService bind on main thread")
+            return failBind(S.vscreen_remote_display_connecting_to_the_screen_service)
+        }
         synchronized(lock) {
             shizukuBinder?.takeIf { it.isBinderAlive }?.let { lastBindError = null; return Result.success(it) }
             val l = CountDownLatch(1).also { latch = it }
@@ -512,6 +518,62 @@ internal object VScreenRemoteDisplay {
             it.writeInt(if (tailnetEnabled) 1 else 0)
             it.writeString(tailnetSecret)
         }) { it.readInt() to it.readString()?.takeIf { s -> s.isNotEmpty() } }
+
+    /** Configure Gate's public MCP loopback wake-forwarder (GATE op 8). */
+    fun gateConfigurePublic(listenPort: Int, internalPort: Int): Result<Int> =
+        call(VScreenDisplayService.GATE, {
+            it.writeInt(8)
+            it.writeInt(listenPort)
+            it.writeInt(internalPort)
+        }) { it.readInt() }
+
+    /** Stop Gate's public MCP loopback wake-forwarder (GATE op 9). */
+    fun gateStopPublic(): Result<Unit> = call(VScreenDisplayService.GATE, { it.writeInt(9) }) { }
+
+    /** Start or update a Gate-hosted tunnel daemon (`tailnet` or `public`, GATE op 10). */
+    fun gateTunnelStart(
+        slot: String,
+        binPath: String,
+        appFilesDir: String,
+        stateKey: String,
+        argsJson: String,
+        envJson: String,
+        metricsPort: Int = 0,
+    ): Result<Pair<Boolean, String?>> =
+        call(VScreenDisplayService.GATE, {
+            it.writeInt(10)
+            it.writeString(slot)
+            it.writeString(binPath)
+            it.writeString(appFilesDir)
+            it.writeString(stateKey)
+            it.writeString(argsJson)
+            it.writeString(envJson)
+            it.writeInt(metricsPort)
+        }) { (it.readInt() != 0) to it.readString()?.takeIf { s -> s.isNotEmpty() } }
+
+    /** Send a control command (`stop`, `stop_all`, `stdin:<line>`) to a Gate-hosted tunnel (GATE op 11). */
+    fun gateTunnelCommand(slot: String, cmd: String): Result<Boolean> =
+        call(VScreenDisplayService.GATE, {
+            it.writeInt(11)
+            it.writeString(slot)
+            it.writeString(cmd)
+        }) { it.readInt() != 0 }
+
+    /** Passively read Gate-hosted tunnel status JSON without binding/waking if disconnected (GATE op 12). */
+    fun gateTunnelStatusIfConnected(slot: String): String? {
+        if (binder?.isBinderAlive != true) return null
+        return call(VScreenDisplayService.GATE, { it.writeInt(12); it.writeString(slot) }) { it.readString().orEmpty() }.getOrNull()
+    }
+
+    /** Push/pull/wipe `tailscaled.state` for Gate-hosted built-in Tailscale (GATE op 13). */
+    fun gateTunnelStatePush(appFilesDir: String, stateKey: String, payloadJson: String): Result<Boolean> =
+        call(VScreenDisplayService.GATE, { it.writeInt(13); it.writeInt(0); it.writeString(appFilesDir); it.writeString(stateKey); it.writeString(payloadJson) }) { it.readInt() != 0 }
+
+    fun gateTunnelStatePull(appFilesDir: String, stateKey: String): Result<String> =
+        call(VScreenDisplayService.GATE, { it.writeInt(13); it.writeInt(1); it.writeString(appFilesDir); it.writeString(stateKey); it.writeString("") }) { it.readString().orEmpty() }
+
+    fun gateTunnelStateWipe(appFilesDir: String, stateKey: String): Result<Boolean> =
+        call(VScreenDisplayService.GATE, { it.writeInt(13); it.writeInt(2); it.writeString(appFilesDir); it.writeString(stateKey); it.writeString("") }) { it.readInt() != 0 }
 
     /** [gateStatus] only when the service is already connected (never binds or waits); null otherwise. */
     fun gateStatusIfConnected(): String? {

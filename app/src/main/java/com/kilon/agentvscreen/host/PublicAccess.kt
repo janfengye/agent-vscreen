@@ -40,6 +40,9 @@ object PublicAccess {
     private const val KEY_LAST_ACTIVITY = "last_activity_at"
     private const val KEY_RISK_CONSENT_VERSION = "risk_consent_version"
     private const val KEY_STRICT_PAIRING_WINDOW = "strict_pairing_window"
+    private const val KEY_GATE_SECRET = "gate_public_secret"
+    private const val GATE_PUBLIC_INTERNAL_BASE = 18795
+    private const val GATE_CF_INTERNAL_BASE = 18800
 
     /** Bump only when the risk disclosure text changes and requires re-acceptance. */
     const val RISK_CONSENT_VERSION = 2
@@ -168,6 +171,7 @@ object PublicAccess {
         val p = ctx.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         prefs = p
         _channel.value = Channel.of(p.getString(KEY_CHANNEL, null))
+        p.getString(KEY_GATE_SECRET, null)?.takeIf { it.isNotBlank() }?.let { secret = it }
         synchronized(pairingWindowLock) {
             clearPairingWindow()
             _strictPairingWindow.value = p.getBoolean(KEY_STRICT_PAIRING_WINDOW, false)
@@ -253,6 +257,93 @@ object PublicAccess {
     @Synchronized fun rotateSecret(): String {
         secret = newSecret()
         return secret
+    }
+
+    /** Ensure a persisted bridge secret for Gate-hosted Funnel/ngrok so cold On-Demand wakes match immediately. */
+    @Synchronized fun ensureGateSecret(ctx: Context): String {
+        val p = prefs ?: ctx.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).also { prefs = it }
+        val existing = p.getString(KEY_GATE_SECRET, null)?.takeIf { it.isNotBlank() }
+        if (existing != null) {
+            secret = existing
+            return existing
+        }
+        val fresh = newSecret()
+        secret = fresh
+        p.edit().putString(KEY_GATE_SECRET, fresh).apply()
+        return fresh
+    }
+
+    private fun clearGateSecret() {
+        prefs?.edit()?.remove(KEY_GATE_SECRET)?.apply()
+    }
+
+    /** True when Public MCP should stay wakeable across On-Demand sleep via privileged Gate. */
+    fun shouldUseGatePublic(ctx: Context): Boolean =
+        ServiceControl.now(ctx) == ServiceControl.State.HIDDEN &&
+            enabled &&
+            CloseBehavior.onDemandKeepPublicMcp(ctx) &&
+            Privileged.isReady()
+
+    /** Single-threaded off-main executor for Gate public forwarder/tunnel IPC (never blocks main looper). */
+    private val gateIo = java.util.concurrent.Executors.newSingleThreadExecutor { r ->
+        Thread(r, "vscreen-public-io").apply { isDaemon = true }
+    }
+    @Volatile private var gatePublicActive = false
+
+    private fun hasPersistedGateSecret(): Boolean =
+        prefs?.getString(KEY_GATE_SECRET, null)?.isNotBlank() == true
+
+    private fun stopGatePublicOffMain() {
+        val needIpc = gatePublicActive || hasPersistedGateSecret() || com.kilon.agentvscreen.core.VScreenRemoteDisplay.isConnected()
+        gatePublicActive = false
+        if (!needIpc) return
+        if (android.os.Looper.myLooper() == android.os.Looper.getMainLooper()) {
+            gateIo.execute { runCatching { com.kilon.agentvscreen.core.VScreenRemoteDisplay.gateStopPublic() } }
+        } else {
+            runCatching { com.kilon.agentvscreen.core.VScreenRemoteDisplay.gateStopPublic() }
+        }
+    }
+
+    /** Start/ensure internal [PublicServer] + Gate public wake-forwarder on [PublicServer.DEFAULT_PORT] (18785). */
+    @Synchronized fun gatePublicListenPort(ctx: Context): Int? {
+        if (!shouldUseGatePublic(ctx)) return null
+        val srv = ensureGateInternalServer(ctx.applicationContext)
+        val intPort = srv.boundPort.takeIf { it > 0 } ?: return null
+        val bound = com.kilon.agentvscreen.core.VScreenRemoteDisplay
+            .gateConfigurePublic(PublicServer.DEFAULT_PORT, intPort)
+            .getOrNull()?.takeIf { it > 0 } ?: return null
+        gatePublicActive = true
+        return bound
+    }
+
+    @Synchronized private fun ensureGateInternalServer(app: Context): PublicServer {
+        val existing = server
+        if (existing != null && existing.running && existing.boundPort in GATE_PUBLIC_INTERNAL_BASE until GATE_PUBLIC_INTERNAL_BASE + PublicServer.PORT_SPAN) {
+            return existing
+        }
+        stopServer()
+        val api = HostService.ensureServer(app)
+        val srv = PublicServer(app, api, gateInternal = true)
+        srv.start(GATE_PUBLIC_INTERNAL_BASE)
+        server = srv
+        return srv
+    }
+
+    @Synchronized private fun ensureGateCfOrigin(app: Context): Int? {
+        val existing = cfOrigin
+        if (existing != null && existing.running && existing.boundPort in GATE_CF_INTERNAL_BASE until GATE_CF_INTERNAL_BASE + PublicServer.PORT_SPAN) {
+            return existing.boundPort
+        }
+        stopCfOrigin()
+        val api = HostService.ensureServer(app)
+        val srv = PublicServer(app, api, cloudflareOrigin = true, gateInternal = true)
+        val p = srv.start(GATE_CF_INTERNAL_BASE)
+        if (p <= 0) {
+            AppLogger.warning(TAG, "Cloudflare Gate internal origin port failed to bind")
+            return null
+        }
+        cfOrigin = srv
+        return p
     }
 
     private fun newSecret(): String = ByteArray(32).also { rng.nextBytes(it) }.joinToString("") { "%02x".format(it) }
@@ -527,9 +618,37 @@ object PublicAccess {
 
     @Synchronized private fun stopCfOrigin() { cfOrigin?.stop(); cfOrigin = null }
 
-    /** Start the current channel's tunnel (and what it forwards to). */
+    /** Start the current channel's tunnel (App-hosted or Gate-hosted when On-Demand Public MCP wake is enabled). */
     private fun startTunnel(app: Context) {
         val t = channel.tunnel ?: return
+        if (shouldUseGatePublic(app)) {
+            if (android.os.Looper.myLooper() == android.os.Looper.getMainLooper()) {
+                gateIo.execute { runCatching { startTunnel(app) } }
+                return
+            }
+            if (t === Cloudflared) {
+                val intPort = ensureGateCfOrigin(app)
+                val bound = if (intPort != null) {
+                    com.kilon.agentvscreen.core.VScreenRemoteDisplay.gateConfigurePublic(Cloudflared.ORIGIN_PORT, intPort).getOrNull()
+                } else null
+                if (bound != null && bound > 0 && Cloudflared.startInGate(app)) {
+                    gatePublicActive = true
+                    AppLogger.info(TAG, "Cloudflare public MCP wake active on 127.0.0.1:$bound -> internal $intPort")
+                    return
+                }
+                stopGatePublicOffMain()
+                stopCfOrigin()
+            } else if (t === Ngrok) {
+                val listenPort = gatePublicListenPort(app)
+                if (listenPort != null && Ngrok.startInGate(app, listenPort)) {
+                    AppLogger.info(TAG, "ngrok public MCP wake active on 127.0.0.1:$listenPort -> internal ${server?.boundPort}")
+                    return
+                }
+                stopGatePublicOffMain()
+                stopServer()
+            }
+        }
+        stopGatePublicOffMain()
         ensureServer(app)
         if (t === Cloudflared) ensureCfOrigin(app)
         t.start(app)
@@ -577,11 +696,21 @@ object PublicAccess {
             return
         }
         if (enabled && ApiConfig.tailnetControlUrl == null && ApiConfig.tailnetMode == Tailnet.Mode.BUILTIN) {
-            ensureServer(app)
+            if (shouldUseGatePublic(app)) {
+                if (android.os.Looper.myLooper() == android.os.Looper.getMainLooper()) {
+                    gateIo.execute { runCatching { gatePublicListenPort(app) } }
+                } else {
+                    gatePublicListenPort(app)
+                }
+            } else {
+                stopGatePublicOffMain()
+                ensureServer(app)
+            }
             showOngoingNotification(app)
         } else {
             if (enabled) disable(app, "tailnet_unavailable")
             else {
+                stopGatePublicOffMain()
                 stopServer()
                 cancelOngoingNotification(app)
             }
@@ -589,9 +718,28 @@ object PublicAccess {
     }
 
     fun onServiceDestroyed(ctx: Context) {
-        stopTunnels("service destroyed")
+        val app = ctx.applicationContext
+        if (ServiceControl.now(app) == ServiceControl.State.HIDDEN && shouldUseGatePublic(app)) {
+            // Keep Gate's public wake-forwarder (18790 / 18785) and Gate-hosted tunnel alive across On-Demand sleep.
+            Cloudflared.pausePollerForSleep()
+            Ngrok.pausePollerForSleep()
+            stopCfOrigin()
+            stopServer()
+            cancelOngoingNotification(app)
+            AppLogger.info(TAG, "on demand sleep: keeping Gate public MCP wake alive (channel=${channel.key})")
+            return
+        }
+        stopAllIncludingGate(app, "service destroyed")
+    }
+
+    /** Unconditionally tear down both App-side and Gate-side public tunnels & forwarder (used on Off/BLOCKED/disable). */
+    fun stopAllIncludingGate(ctx: Context, why: String) {
+        val app = ctx.applicationContext
+        stopTunnels(why)
+        stopGatePublicOffMain()
         stopServer()
-        cancelOngoingNotification(ctx.applicationContext)
+        clearGateSecret()
+        cancelOngoingNotification(app)
     }
 
     /** Enable public MCP after warning + `Risk.PUBLIC_ENABLE` biometric/PIN confirmation (7.4). */
@@ -632,9 +780,7 @@ object PublicAccess {
         _enabled.value = false
         closePairingWindow()
         prefs?.edit()?.putBoolean(KEY_ENABLED, false)?.apply()
-        stopTunnels("disabled: $why")
-        stopServer()
-        cancelOngoingNotification(app)
+        stopAllIncludingGate(app, "disabled: $why")
         if (notifyIdle) showIdleClosedNotification(app)
         if (wasOn) {
             Audit.security("public_disabled", why)
@@ -815,6 +961,7 @@ object PublicAccess {
 
     internal fun resetForTests() {
         stopServer()
+        gatePublicActive = false
         _enabled.value = false
         savedConsentVersion = 0
         _riskConsentAccepted.value = false

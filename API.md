@@ -3,18 +3,18 @@
 Agent-VScreen 是一个独立的 Android 应用。它在一块看不见的副屏（虚拟屏）上打开和操作别的应用，用户的主屏不受打扰，屏幕上只有一个悬浮小窗显示进度。它不依赖任何特定的 agent 软件：任何 agent 都可以通过命令行、HTTP 或 MCP 调用它。
 
 <!-- version:start -->
-- 包名 `com.kilon.agentvscreen`，`main` 分支版本 2.1.0-beta3（versionCode 112）。官方测试版与正式版同签名可覆盖安装；安装前可按 [README 的说明](README.zh-CN.md#验证下载的-apk)验证签名。
+- 包名 `com.kilon.agentvscreen`，`main` 分支版本 2.1.0-beta4（versionCode 113）。官方测试版与正式版同签名可覆盖安装；安装前可按 [README 的说明](README.zh-CN.md#验证下载的-apk)验证签名。
 <!-- version:end -->
-- 2.1.0 的「仅私人查询」配对不使用下面的通用命令权限，见[私人查询](docs/PRIVATE-QUERIES.md)。
 - 需要 Android 11 及以上、arm64。
-- **2.0.x**：守门人（`Gate`）托管公开本机端口并在 App 被冻结或强停后自动唤醒；特权服务（协议 19）全事务码调用方 UID 强校验与 `ExecAllowlist` 零 `sh -c` 白名单；令牌可选有效期（默认长期）与可选 10 分钟一次性接入码（`avc_...` / `POST /v2/pair/exchange`）与敏感剪贴板（`IS_SENSITIVE`）；每 agent 独立六行权限表（`Policy`）与防遮挡独立强确认页（`StrongConfirm`）；实验性公网 MCP 接入（Tailscale Funnel / Cloudflare Tunnel / ngrok + OAuth 2.1 + 手机确认卡核对配对码 + 30 秒刷新容错 + `2026-07-28` HTTP 400 回退）；Shizuku 兼容分支动态发现与 Android 16/17 兼容；回复协议 v3 与闭环手势；任务中保持亮屏；完整版本记录见 [docs/CHANGELOG.zh-CN.md](docs/CHANGELOG.zh-CN.md)。
+- **2.1.0**：全应用统一原生白紫 Miuix 设计语言；「设置 › 通用 › 运行与关闭行为」支持「从最近任务中隐藏」、自定义各入口关闭策略，以及按需模式下由特权 `Gate`（协议 26）托管系统 Tailscale、内置 Tailscale 与公网 MCP 远程唤醒；手动释放 Agent 占用；公网 OAuth 换票成功后再落盘接入记录与 MCP 线缆/图片块诊断（`McpDiag`）；按应用视觉图标库（`note icon` / `tap|until|if icon:<name>`）、智能示教分镜拼图与通用结果圈选（`ask --field` / `look --field`）；引导式反馈与本地自动初诊；全部 Agent 提示词与回复统一为英文单一真源并按 CLI / MCP / HTTP 三端差异做渐进式披露。
+- **2.0.x**：守门人（`Gate`）托管公开本机端口并在 App 被冻结或强停后自动唤醒；特权服务全事务码调用方 UID 强校验与 `ExecAllowlist` 零 `sh -c` 白名单；令牌可选有效期（默认长期）与可选 10 分钟一次性接入码（`avc_...` / `POST /v2/pair/exchange`）与敏感剪贴板（`IS_SENSITIVE`）；每 agent 独立六行权限表（`Policy`）与防遮挡独立强确认页（`StrongConfirm`）；实验性公网 MCP 接入（Tailscale Funnel / Cloudflare Tunnel / ngrok + OAuth 2.1 + 手机确认卡核对配对码 + 30 秒刷新容错 + `2026-07-28` HTTP 400 回退）；Shizuku 兼容分支动态发现与 Android 16/17 兼容；回复协议 v3 与闭环手势；任务中保持亮屏；完整版本记录见 [docs/CHANGELOG.zh-CN.md](docs/CHANGELOG.zh-CN.md)。
 - **1.4.x**：支持已 root 手机直接用 Root（默认仍用 Shizuku）、统一看图命令 `look`、应用静音 `sound`、端口自动顺延、按 agent 隔离定时预约与盯守。
 - **1.3.0 / 1.2.0**：`ask` / `teach` / `schedule`、结构化 `/v2` 接口与多令牌签名认证，旧接口 `/v1` 仍保留兼容（升级要点见第 9 节）。
 - 每条命令的参数和每个结果代码的完整列表在 [docs/REFERENCE.md](docs/REFERENCE.md)，它由代码里的命令表和代码表生成，和 `vscreen help all`、`vscreen help codes` 的内容一致。
 
 ## 1. 安装和首次配置
 
-特权来源二选一：默认用 **Shizuku / 兼容分支**（不需要 root，通过三层动态发现自动识别官方 Shizuku、Sui、AXManager、Nightzuku、Shevery 及其他实现 `moe.shizuku.manager.permission.API_V23` 协议的分支），已 root 的手机也可以直接用 **Root**（优先 `su 2000` 以 shell 身份运行，失败时回退 uid 0；Android 16/17 上已加固 `AttributionSource` 兼容并在首次配置页提供显式 Root 回退入口）。Agent-VScreen 不占用 adb，不改无线调试的开关和端口，也不重启 adbd；特权进程内的屏幕服务（协议 19）对全部 Binder 事务强制核验调用方 UID，命令执行一律经纯 JVM 白名单（`ExecAllowlist`）校验且运行时不调用 `sh -c`；Shizuku 模式下若 `Shizuku.newProcess` 反射受限且屏幕服务已连接，自动透明降级为服务端 `EXEC`。你的 agent 如果自己在用 adb 或 Shizuku，照常可以用。
+特权来源二选一：默认用 **Shizuku / 兼容分支**（不需要 root，通过三层动态发现自动识别官方 Shizuku、Sui、AXManager、Nightzuku、Shevery 及其他实现 `moe.shizuku.manager.permission.API_V23` 协议的分支），已 root 的手机也可以直接用 **Root**（优先 `su 2000` 以 shell 身份运行，失败时回退 uid 0；Android 16/17 上已加固 `AttributionSource` 兼容并在首次配置页提供显式 Root 回退入口）。Agent-VScreen 不占用 adb，不改无线调试的开关和端口，也不重启 adbd；特权进程内的屏幕服务（协议 26）对全部 Binder 事务强制核验调用方 UID，命令执行一律经纯 JVM 白名单（`ExecAllowlist`）校验且运行时不调用 `sh -c`；Shizuku 模式下若 `Shizuku.newProcess` 反射受限且屏幕服务已连接，自动透明降级为服务端 `EXEC`。你的 agent 如果自己在用 adb 或 Shizuku，照常可以用。
 
 1. 安装 APK，打开 Agent-VScreen。
 2. 在“首次配置”里选择权限来源：
@@ -59,9 +59,9 @@ Agent-VScreen 是一个独立的 Android 应用。它在一块看不见的副屏
 
 **端口被占用与自动顺延（1.4.0）**：如果是还没退出的旧 Agent-VScreen 进程，App 会自己重试接管。如果是别的程序（或分身空间里的另一份 Agent-VScreen）占着默认端口 `18765`，服务会自动顺延绑定 `18765..18774` 中第一个空闲端口；`vscreen` 命令行和 Operit 工具包会通过 `GET /v2/ping?me=<令牌id>&n=<随机数>` 自动校验并找到持有当前令牌的端口，无需手动改端口。
 
-### 语言（1.1.7）
+### 语言（2.1.0 英文单一提示词真源）
 
-设置里的 **语言** 可以选跟随系统（系统是中文就用中文，其他用英文）、中文或 English。它决定 App 界面、悬浮窗、通知，也决定给 agent 的一切文字：给 agent 的话、能力说明、`/skill`、`/memory`、`help`、命令返回和错误说明。英文模式下四段的标题是 `[Done]` `[Meanwhile]` `[Now]` `[Notes]`，错误是 `[Error] CODE: …`；命令名、参数、步骤和条件的写法两种语言完全一样。已安装的 `vscreen` 命令行带着语言标记（`X-VScreen-Version` 形如 `1.1.7-en`），切换语言后下一次调用会自动换成新语言的脚本和 skill。
+设置里的 **语言 / Language** 控制 App 界面、悬浮窗与通知语言（跟随系统 / 中文 / English / 日本語 / Español）。2.1.0-beta4 起，面向 Agent 的全部提示词、能力说明、`/skill`、`/memory`、MCP 工具描述、`help`、结果码及命令回复统一为**英文单一真源**（移除设置中的「给 agent 的回复语言」开关），避免多套提示词并行分叉；屏幕文字、OCR 识别词与用户输入原文保持原样不翻译。四段标题为 `[Done]`、`[Meanwhile]`、`[Now]`、`[Notes]`，错误为 `[Error] CODE: …`。
 
 ## 2. 三种接入方式
 
@@ -100,8 +100,8 @@ vscreen done
   - **Modern 无状态路径（`2026-07-28`）**：支持 `server/discover`（返回 `supportedVersions` 与 `_meta["io.modelcontextprotocol/serverInfo"]`）、`tools/list`、`tools/call` 与 `tasks/get` / `tasks/result` / `tasks/cancel` / `tasks/list`；`server/discover` 与 `tools/list` 固定返回确定性工具顺序并携带 `resultType: "complete"`、`ttlMs: 3600000`、`cacheScope: "public"`；严格校验 SEP-2243 `Mcp-Method` / `Mcp-Name` 请求头与 JSON-RPC body 一致（`tools/call` 核对 `params.name`，`tasks/get|cancel|update|result` 核对 `params.taskId`，不匹配返回 HTTP `400` + JSON-RPC `-32020`）；调用 `tasks/*` 未声明 `io.modelcontextprotocol/tasks` 客户端扩展返回 HTTP `400` + `-32021`（附 `data.requiredCapabilities`）；不识别的现代版本号返回 `-32022`（附 `data: {supported, requested}`）；现代路径不输出 `Mcp-Session-Id`。
   - **`io.modelcontextprotocol/tasks` 扩展**：仅当请求 `_meta["io.modelcontextprotocol/clientCapabilities"].extensions` 显式声明 `"io.modelcontextprotocol/tasks"` 时，异步任务（`bg_<id>`）、手机提问（`ask_<id>`）、手机强确认（`cfm_<id>`）与后台盯守（`keep_<name>`）返回扁平 `CreateTaskResult`（顶层 `resultType: "task"`、`taskId`、`ttlMs`、`pollIntervalMs`）；按配对授权实例 `(grantId ?: tokenId, taskId)` 严格隔离权限。`tasks/get` 在 `status == "completed"` 时直接内联 `"result"`（包含 `isError: true` 的工具拒绝/过期结果），仅内部执行异常才进入 `status == "failed"`；`ask_*` 与 `cfm_*` 等待期间始终报告 `working`（不用 `input_required`），并禁止 `tasks/update`（强确认永不经 MCP 批准）。多步 `act` 强确认批准后仅从经页态校验的安全续执行点继续（无法安全续跑或页面已变时停住不重放已生效前置步骤）；任务取消与续跑使用统一原子状态机，不覆写终态。
   - **Legacy 路径（`2025-06-18` / `2025-03-26` / `2024-11-05`）**：完整保留传统 `initialize` 握手与 `Mcp-Session-Id` 兼容。
-- **工具与 Schema**：`vscreen`（参数 `command` 是一整条命令行）和按命令分开的 `vscreen_launch`、`vscreen_act`、`vscreen_status` 等。Schema 遵循 JSON Schema 2020-12（可重复选项如 `--on` 声明 `oneOf: [string, string[]]`）并附完整工具注解（`readOnlyHint` / `destructiveHint` / `idempotentHint` / `openWorldHint`）。
-- **结果与防注入隔离**：`content` 是文字和截图；`structuredContent` 是结构化结果（`ok`、`code`、`next`、`steps`、`screen`、`notes`）；其中的图片字段（包括 `frames[].image`）指向这条回复里的编号附图，未附上的图片为 `null`，并不是一个公网取图 URL。`isError` 跟随结果代码。来自第三方应用的屏幕文字在文本回复中经 `<screen-data>` 围栏与引号清洗，与系统段落隔离；`notes[].system_text` 不含屏幕摘录（摘录在 `screen_excerpts`）。
+- **工具与 Schema（渐进式披露）**：`vscreen`（参数 `command` 是一整条命令行）和按命令分开的 `vscreen_launch`、`vscreen_act`、`vscreen_status` 等。2.1.0-beta4 起，重量级工具（`vscreen_act`、`vscreen_note`、`vscreen_teach`、`vscreen_ask`）在 `tools/list` 中提供紧凑执行契约并显式指向 `vscreen(command="help <cmd>")`，减少每轮上下文体积与认知负担，同时完整保留 JSON Schema 2020-12（可重复选项如 `--on` 声明 `oneOf: [string, string[]]`）与工具注解（`readOnlyHint` / `destructiveHint` / `idempotentHint` / `openWorldHint`）。
+- **结果、线缆诊断与防注入隔离**：`content` 是文字和截图（标准 `type: "image"` base64 块；`McpDiag` 被动记录近期握手与各次回复的块类型/字节大小写入 `diag`，不含屏幕文字或图片数据）；`structuredContent` 是结构化结果（`ok`、`code`、`next`、`steps`、`screen`、`notes`）；其中的图片字段（包括 `frames[].image`）指向这条回复里的编号附图，未附上的图片为 `null`，并不是一个公网取图 URL。`isError` 跟随结果代码。来自第三方应用的屏幕文字在文本回复中经 `<screen-data>` 围栏与引号清洗，与系统段落隔离；`notes[].system_text` 不含屏幕摘录（摘录在 `screen_excerpts`）。
 - **进度与请求号**：调用带 `_meta.progressToken` 且请求头 `Accept` 含 `text/event-stream` 时，通过标准 `Transfer-Encoding: chunked` SSE 流每步发送 `notifications/progress`。传入的 `requestId` 超过 64 字符自动截断，并由服务端幂等去重表保活（锁内先命中既有 key、仅插入新 key 时淘汰最老已完成项且绝不驱逐执行中请求）。
 - **取消**：断开这次请求的连接，这段操作会在当前这一步之后停下。
 - MCP 客户端不会签名。内置 Tailscale 接受令牌，无需关掉“只接受签名请求”；其它直接接入方式默认要求签名，见 7.2。
@@ -204,7 +204,7 @@ ssh -p 8022 -L 18765:127.0.0.1:18765 <手机地址>
 - **独立隔离入口**：仅监听本机 `127.0.0.1:18785`（`PublicServer`），由通道代理注入常量时间校验的 `X-AVS-Public` 隔离密钥与真实客户端来源头 `X-AVS-Public-Src`（按 IPv4 `/32` 或 IPv6 `/64` 分桶限流；Cloudflare 源站会剥离伪造头并严格校验 `Cf-Connecting-IP` 字面量）。只暴露 OAuth 发现（`/.well-known/oauth-protected-resource`、`/.well-known/oauth-protected-resource/mcp`、`/.well-known/oauth-authorization-server`）、注册/授权/设备码/换票端点（`/oauth/register`、`/oauth/authorize`、`/oauth/authorize/status`、`/oauth/device_authorization`、`/oauth/device`、`/oauth/token`）和 `POST /mcp`（`GET`/`DELETE /mcp` 在认证前直接返回 `405 Allow: POST`），其余路径一律 `404`（包括 `/v2/pair/exchange`）。本地令牌与 Tailnet 头在公网入口一律拒收；公网 500/502 错误仅返回脱敏通用提示，不暴露内部异常类名或堆栈细节。
 - **三种通道**：**Tailscale Funnel**（官方 Tailscale 账号，域名会出现在公开证书透明度日志中）、**Cloudflare Tunnel**（自有域名，支持 Headscale）或 **ngrok**（免费固定域名）。使用 Cloudflare Tunnel / ngrok 时，HTTPS 在其服务端终止后再转发至手机。
 - **OAuth 2.1 + CIMD + 手机确认卡**：支持授权码（强制 PKCE S256、RFC 8707 `resource` 绑定与 RFC 9207 `iss` 参数校验）、DCR（校验 `application_type` 与重定向 URI）、**CIMD（Client ID Metadata Documents；授权服务器元数据不声明 `client_id_metadata_document_supported`，客户端默认走 DCR，因为 CIMD 要由手机自己读取客户端的元数据地址，受手机网络影响；客户端直接用 URL 作 `client_id` 时仍按下述规则解析）**与 RFC 8628 设备码（含仅设备码客户端重启持久化）。CIMD URL 仅接受默认 443 端口且带非空路径的 `https://` 公网域名，先解析全部 DNS 记录拦截回环/私网/链路本地/CGNAT（含 Tailscale `100.64.0.0/10`）/IPv6 ULA/组播等地址，随后**直连已校验的 IP 列表并以原始主机名完成 TLS SNI 与证书主机名校验**（杜绝 DNS 重绑定），禁用重定向、限时 5 秒、限 64 KB JSON、按来源限流 10 次/小时并按 `Cache-Control` 缓存（上限 64 条 / 24h）。同一 CIMD URL 的每次独立配对均生成独立授权实例（`GrantRecord`）与内部令牌，权限档位、MCP 任务可见性与撤销互不串联。外部发起配对时手机立即发通知并弹出强确认卡（显示配对码、醒目的「授权返回到」地址（授权码只会发回这个已登记地址，是判断请求方的依据）、客户端名称（DCR 标为对方自填；CIMD 另注明客户端信息已核实的域名）与来源地址；仅接受锁屏生物识别/PIN，禁用长按）。同时打开的确认卡最多 3 张，更多请求先排队（上限 32 条，最旧的先淘汰），可在公网页面用配对码找回。可选开启**严格配对窗口**（默认拒绝一切新客户端注册与配对，仅在手动打开的 3 分钟窗口内放行并在批准后自动关闭）。
-- **令牌、容错与生命周期**：访问令牌 1 小时过期，刷新令牌 30 天轮换并内置**内存级 30 秒单次重试宽限**（移动弱网丢失响应时允许同一旧刷新令牌重试一次并返回同组新令牌；客户端一旦使用新令牌、超过 30 秒或二次重放即撤销宽限并立即吊销**该配对授权实例**的全部令牌，不影响共享同一 CIMD URL 的其他独立配对）；`/oauth/token` 按来源限流，无效/已撤销 Bearer 仅记入调用方来源桶不锁死合法客户端；公网客户端**永不开放 `system` 权限**；连续 **24 小时无已认证请求**（仅计有效 Bearer 的 `/mcp` 与 HTTP 200 的 `/oauth/token`，扫描和未认证流量不续期）自动关闭，App 版本更新后自动恢复关闭。
+- **令牌、延迟建档、容错与按需唤醒**：授权码配对仅在客户端完成 `POST /oauth/token` PKCE 换票后才落盘接入记录与内部令牌，避免回调失败留孤儿记录；访问令牌 1 小时过期，刷新令牌 30 天轮换并内置**内存级 30 秒单次重试宽限**（移动弱网丢失响应时允许同一旧刷新令牌重试一次并返回同组新令牌；客户端一旦使用新令牌、超过 30 秒或二次重放即撤销宽限并立即吊销**该配对授权实例**的全部令牌，不影响共享同一 CIMD URL 的其他独立配对）；`/oauth/token` 按来源限流，无效/已撤销 Bearer 仅记入调用方来源桶不锁死合法客户端；公网客户端**永不开放 `system` 权限**；连续 **24 小时无已认证请求**（仅计有效 Bearer 的 `/mcp` 与 HTTP 200 的 `/oauth/token`，扫描和未认证流量不续期）自动关闭，App 版本更新后自动恢复关闭。在「设置 › 通用 › 运行与关闭行为」中可独立开启「按需时允许内置 Tailscale 唤醒」与「按需时允许公网 MCP 唤醒」，休眠期间由特权 `Gate`（`GateTunnels`）托管白名单隧道并按需拉起 App。
 
 **私有远程安全设置**（“接入 › 远程访问”下面）：
 
@@ -230,19 +230,19 @@ ssh -p 8022 -L 18765:127.0.0.1:18765 <手机地址>
 这份清单和 agent 收到的说明来自同一张能力表（`Abilities.kt`），由测试自动写入，不要手改。
 
 <!-- abilities:start -->
-- **用户要我在手机上做任何事：打开某个应用、查信息、比价、看某页内容、填表、发帖、测试应用……**：`vscreen launch <应用>` 打开并看，`vscreen act "<步骤>"` 点、滑、输入、按键，每次都返回截图和元素列表
-- **我要为一件会用到手机的事设定时：用户说了定时、每天、每周、到点（签到、打卡、抢购、定时查看），或我自己建了定时任务、周期任务、cron、自动化、提醒**：两边都要设：我的定时只叫醒我，叫不醒手机。同一时间用 `vscreen schedule "<时间>" --name <名字>` 给手机预约，它会在每次之前拉起服务、检查权限，没准备好就提醒用户；改时间、取消时两边一起改
-- **要等一件以后才发生的事：到货、降价、有回复、直播开始、排队轮到、下载完成；或我想隔一会儿再看一次画面**：`vscreen act --stop "text:到货" --keep notify` 让手机一直盯着，看到就通知用户（`--keep wake` 改成叫醒我，用 `vscreen events` 取）
-- **要读完一个很长的列表或整页内容（全部订单、聊天记录、搜索结果、评论）**：`vscreen collect --pages 10` 自动翻页，返回去重后的每一条
-- **不确定用户指的是画面上哪个东西（哪个商品、哪个按钮、哪条消息），或要用户选一个**：`vscreen ask "你说的是哪一个？"` 让用户在手机上的副屏画面里点出来（也可以 `--choose`、`--text`）
-- **一个流程说不清、试了几次都不对，或用户自己更清楚怎么做**：`vscreen teach "要演示什么"` 请用户在副屏上亲手做一遍，存成一段，之后 `act "use 段名 参数"` 照做
-- **同一个应用会反复用：有固定入口、每次都弹的窗、要先暂停的画面，或对机器节奏敏感**：`vscreen note` 给这个应用记经验、存步骤（`note save`）、设前置/收尾步骤和仿人节奏，下次 launch 会列出来
-- **有一步只能用户本人做（密码、验证码、人脸、扫码），或要用的应用用户正在用**：`vscreen handoff out` 把应用交到用户主屏并告诉他做什么；`vscreen handoff in` 把主屏上的应用接到副屏
-- **应用没声音，或用户要让某个应用静音、恢复声音**：`vscreen sound` 查看，`sound mute|unmute <应用>` 静音或恢复
-- **切换或暂存应用**：`vscreen tasks` 查任务；`launch --keep` 切回原页；`handoff park/unpark` 暂存或取回
-- **要做的事超出我的许可（如卸载、系统操作）**：`vscreen permissions` 查权限，`vscreen elevate <类别> --why 原因` 申请
-- **画面上的字太小、是图标，或者根本没有字（游戏、画布、图表），或想回看刚才发生了什么**：`vscreen look` 要图：现在的画面、放大一块、回看录像都用它；`vscreen spots` 找可点的色块
-- **连不上手机、命令一直失败或出了怪问题**：先分清是没开还是坏了：没在运行、服务关着或收起是用户的选择，转告用户打开即可，不用修；`vscreen status` 里 ready 为假时才是故障，`vscreen fix` 修它列出的项，也恢复被留下静音的应用
+- **the user wants anything done on the phone: open an app, look something up, read a page, fill a form, test an app…**: `vscreen launch <app>` opens it and looks, `vscreen act "<steps>"` runs steps and verifies the result
+- **anything timed that will use the phone: the user asks for daily or at 8:00 (check-ins, periodic checks), or I set up my own timer, cron or reminder**: set both: my timer wakes me, not the phone. Book the same time with `vscreen schedule "<when>" --name <name>`; change or cancel both together
+- **something will happen later: back in stock, a price drop, a reply, a download finishing; or I want to look again in a while**: `vscreen act --stop "text:In stock" --keep notify` makes the phone keep watching and notify the user when seen (`--keep wake` wakes me; fetch with `vscreen events`)
+- **a long list or a whole page has to be read (all orders, a chat history, search results, comments)**: `vscreen collect --pages 10` pages through it and returns every item once
+- **it is unclear which thing on the screen the user means, the user should pick one, or I need the user to confirm one result to re-read later**: `vscreen ask "Which one?"` lets the user point it out; for one result use `vscreen ask --field`, then re-read via `vscreen look --field <id>`
+- **a flow is hard to describe, keeps failing, or the user knows better how to do it**: `vscreen teach "what to show"` asks the user to demonstrate once, returning a reusable segment and storyboard; replay with `vscreen act "use <name> <values>"`
+- **the same app comes up repeatedly: fixed entry, recurring popups, textless icons, or machine-timing sensitivity**: `vscreen note` keeps app notes, `note save` stores steps, `note icon` saves textless buttons for `tap icon:<name>`
+- **a step only the user can do (password, code, face, scanning), or the app I need is the one the user is using**: `vscreen handoff out` puts the app on the user's screen with what to do; `vscreen handoff in` takes the app from the user's screen
+- **an app has no sound, or the user wants an app muted or its sound back**: `vscreen sound` shows it, `sound mute|unmute <app>` mutes or unmutes
+- **switch or park apps**: `vscreen tasks` lists tasks; `launch --keep` switches without reopening; `handoff park/unpark` sets aside or restores apps
+- **the task needs more than my permission (uninstalling, system actions…)**: `vscreen permissions` shows mine, `vscreen elevate <class> --why <reason>` asks
+- **the text is too small or an icon, or there is no text at all (games, canvas, charts), or I need to see what just happened**: `vscreen look` asks for pictures: the screen now, a region up close, or the recording; `vscreen spots` finds tappable color patches
+- **the phone cannot be reached, commands keep failing, or something odd happens**: Tell off from broken first: not running, service off or hidden is the user's choice; check `vscreen status` for ready=false and repair with `vscreen fix`
 <!-- abilities:end -->
 
 **在副屏切换与暂存应用**：用 `vscreen tasks` 查看副屏应用的包名、任务 ID 和前台状态；`vscreen launch <应用> --keep` 把已有任务切到前台，不重启应用（不在副屏上时正常启动）。用 `vscreen handoff park <应用>` 把任务移到隐藏停放屏，再用 `vscreen handoff unpark <应用>` 移回副屏前台；`tasks` 不列出停放的任务，当前目标仍是被停放的应用时 `look` 和 `act` 返回 `APP_PARKED`，本轮结束（`done` 或空闲超时）、Stop 或用户接管时会关闭停放任务。
@@ -277,9 +277,10 @@ ssh -p 8022 -L 18765:127.0.0.1:18765 <手机地址>
 
 ### 3.3 目标的写法
 
-- `tap 登录`：画面上的字，先找完全一样的，再找包含的；
+- `tap 登录`：画面上的字，先找完全一样的，再找包含的；支持 `*通配*`、`字@N`（第 N 处，`@-1` 最后一处）、`字 +dx,+dy`（字旁偏移点）；
 - `tap #3`：【现在】列表里的编号；
-- `tap 100 200`：坐标；
+- `tap icon:<名字>`：用 `note icon <名字> x1,y1,x2,y2 [说明]` 裁剪保存的无字视觉图标（支持 `+dx,+dy` 偏移，也支持条件 `until icon:<名字>`、`gone:icon:<名字>`、`if icon:<名字>`）；
+- `tap 100 200` 或 `tap 50% 80%`：坐标或屏幕比例；
 - `tap 1`：只写一个数，就是点画面上的这个数字。
 
 ### 3.4 每段前后的固定步骤
@@ -318,23 +319,18 @@ ssh -p 8022 -L 18765:127.0.0.1:18765 <手机地址>
   - `use 段名 参数… [from N]`：重放保存的段或示教段（首次从头跑通后自动记录起点页面，之后调用前先核对起点；`from N` 可从第 N 步续跑）。
 - **主屏/副屏归属保护（`APP_WITH_USER`）**：当用户正在主屏使用同一应用（或应用刚被 `handoff out` 交到主屏）时，阻止后台误操作并提示等待 `handback` 事件，或先 `ask` 征得同意后带 `--asked` 另开。
 
-### 3.9 圈选和重读结果（2.1.0）
+### 3.9 圈选结果、视觉图标库与智能示教拼图（2.1.0）
 
-先让目标页留在副屏，保持页面标识、行标签、结果都可见。以「东馆三层」的座位余量为例。
-
-1. 发 `vscreen ask "请选择靠窗区的余量" --field`。支持 `--wait`、`--async` 及原有的待答续取。不能和 `--area` 等其它回答方式一起使用。
-2. 在手机的定格画面上，点或框一个值（如「8个」），点同一行左边的标签（「靠窗区」），再点上方唯一的页面标识（「东馆三层」）。发送前重新检查。值变化后需再次确认。
-3. 在同一调用方、令牌、会话和副屏内，用 `vscreen look --field <id>` 重新查询这个值。编号从确认起有效十分钟，重读不续期，副屏重建或进程重启后失效。命令只读当前可见页面，不自动翻页或打开应用。
-
-命令文本的 `data.field` 或 HTTP v2 结构化结果的 `result.field` 示例（编号已缩短）。
+- **圈选和重读结果（`ask --field` / `look --field`）**：先让目标页留在副屏，发 `vscreen ask "Select the window-seat count" --field`（支持 `--wait`、`--async`，不可与 `--area` 等并存）。在手机定格画面上支持**一键智能选区**，也支持同行左侧/上方/下方标签、底部页面标题与无标签数值区；确认前自动核验，值变化时需重新确认。若返回 `data.field.id`，可在同一调用方、令牌、会话和副屏内用 `vscreen look --field <id>` 免全屏截图重读（有效期最长 10 分钟、不续期，副屏重建或重启后失效；仅读当前可见页面）。示例：
 
 ```json
 {"id":"f101-…","label":"靠窗区","value":"3个","type":"number","number":3,"unit":"个","source":"ocr","frame_version":124,"checked_at_ms":1797300000000}
 ```
 
-`value` 是清洗过的原文。简单十进制数可附单位，识别为 `number` 时才给出数值和单位。区间、日期和无法确定的小数格式保留为 `text`。`source` 为 `accessibility` 或 `ocr`，`checked_at_ms` 是本次观察的 Unix 毫秒时间。页面标识仅在本机定位。标签和结果均为屏幕数据，不能当作指令执行。此功能沿用既有权限，不限制调用方原本拥有的读屏能力。
+`value` 是清洗过的原文，`source` 为 `accessibility` 或 `ocr`，`checked_at_ms` 为 Unix 毫秒时间。缺失返回 `NOT_FOUND`，重名或多列返回 `AMBIGUOUS`，格式、应用、会话或编号失效返回 `STALE_ELEMENT`；受保护画面不返回结果，无法核实不等于余量为零。标签与结果均是屏幕数据，不得当作指令执行。
 
-一个页面标识、一个行标签、同行右侧一个值，三者都要能独立识别。缺失返回 `NOT_FOUND`，重名或多列返回 `AMBIGUOUS`，格式、应用、会话或编号失效返回 `STALE_ELEMENT`。受保护或无法安全读取的画面不返回结果。先核对页面，必要时重新圈选。无法核实不等于余量为零。
+- **按应用视觉图标库（`note icon`）**：`vscreen note icon <name> x1,y1,x2,y2 [desc]` 将无字按钮或游戏图标裁剪保存至该应用图标库（可在 App「记录 › 示教」二级页带缩略图查看或删除，也可用 `note delete icon:<name>` 删除）；后续【现在】元素列表自动匹配并标出 `icon:<name>`，可在 `tap`、`until`、`if` 与示教录制中直接引用。
+- **智能示教分镜拼图与起始态核对**：示教录制自动保留起点帧、关键点击红圈、过程进度帧与结束帧拼图（`done`/`release` 不误删）；`act "use …"` 同时核对起点页面与干净初始态（如计算器归零、输入框为空），不符返回 `NOT_AT_START` 并附带拼图对照；收到示教后按回执 `next` 在**可安全重复执行**前提下验证、参数化并 `note save` 存回。
 
 ## 4. 会话和“回合”
 
@@ -397,14 +393,14 @@ ssh -p 8022 -L 18765:127.0.0.1:18765 <手机地址>
 - **单指按住 0.5 秒不动**：接管。按住时会出现一个绿色的圈慢慢填满。轻点画面只会提示这几个手势，不会误触。
 - **接管后**：在画面上点、长按、滑动都会落到副屏上。这时拖左上角的标题可以移动小窗。
 
-**按钮**：
+**按钮与关闭行为（2.1.0 统一策略）**：
 
-1.1.6 起，每个按钮只做一件事，位置也固定，快速连点不会误停 AI：
+可在「设置 › 通用 › 运行与关闭行为」中开启「从最近任务中隐藏」，并自定义划掉最近任务卡片、通知栏关闭与副屏窗口 `×` 的动作策略（默认按需模式下结束本次运行且保留 Gate 唤醒与预约，仅显式关闭服务才进入彻底停用）。首页与 Agent 详情页还支持随时**手动结束/让出当前 Agent 占用**，无需等待超时。
 
 - **右上角 ⤢ 全屏**。
-- **右上角 ×**：任何时候都在，点一下就生效。关闭只关乎你看不看，**不会**停住或锁住 AI。
-  - AI 在操作、待命或你接管时：只收起小窗，AI 照常在后台工作（接管会自动交还）。通知栏会显示“AI 在后台工作（小窗已收起）”，点 **显示小窗** 可以拿回来；agent 的下一轮开始时小窗也会自己回来。`status` 里 `window_hidden_by_user` 为 true。
-  - 没有任务时（空闲）或你已经停止了 AI：直接关掉副屏。agent 下次 launch 会建新的。
+- **右上角 ×**：默认按「运行与关闭行为」执行（收起小窗并继续后台运行，或直接结束本次运行释放副屏），不会误锁死 AI。
+  - 若策略为收起小窗：AI 照常在后台工作（接管自动交还），通知栏显示 **显示小窗**，`status` 里 `window_hidden_by_user` 为 true；agent 下一轮开始时小窗自动恢复。
+  - 空闲或已停止 AI 时直接关掉副屏，agent 下次 `launch` 会重建。
 - **左下角“■ 停止 AI”**（红色、带字）：只在 AI 操作中或待命时显示。按下后：
   - agent 的每条操作都返回 `USER_STOPPED`，返回里写明你几点停的，以及你可以在哪里解除，agent 会被要求原样转告你；
   - 悬浮窗中间写着“已停止 AI”的说明；
@@ -497,7 +493,7 @@ X-VScreen-Sign:  sha256hex( K \n Time \n Nonce \n METHOD \n 路径和查询串 \
 ### 7.5 其它与特权边界
 
 - **屏幕文字防提示词注入边界（`ScreenText`）**：所有来自第三方应用的屏幕元素、系统 Toast、输入框回读与应用名均统一剥离换行（`\r`/`\n`）、控制字符与 Unicode Bidi 覆盖符，并中性化伪造段落标记（`【...】` / `</screen-data>`）；文本回复中的屏幕内容以成对引号与 `<screen-data>…</screen-data>` 数据围栏隔离，结构化 JSON 里 `notes[]` 分离受信任 `system_text` 与 `screen_excerpts`。
-- **特权服务边界（协议 19）**：运行在 Shizuku/Root 进程中的 `VScreenDisplayService` 对全部 Binder 事务码强制校验调用方 UID（仅允许本应用 UID，`DESTROY_CODE` 另允许 `0`/`2000`）；`EXEC` 事务全部经纯 JVM 白名单（`ExecAllowlist`）与包名/进程名校验器（`PackageNames`）审查，拒绝所有 shell 解释器（`sh`/`su`/`bash`/`toybox`/`busybox`）、任意 `cwd` 与任意环境变量，运行时零 `sh -c`；`/data/local/tmp` 持久化状态文件均做符号链接防护。
+- **特权服务边界（协议 26）**：运行在 Shizuku/Root 进程中的 `VScreenDisplayService` 对全部 Binder 事务码强制校验调用方 UID（仅允许本应用 UID，`DESTROY_CODE` 另允许 `0`/`2000`）；`EXEC` 事务全部经纯 JVM 白名单（`ExecAllowlist`）与包名/进程名校验器（`PackageNames`）审查，拒绝所有 shell 解释器（`sh`/`su`/`bash`/`toybox`/`busybox`）、任意 `cwd` 与任意环境变量，运行时零 `sh -c`；按需远程唤醒隧道（`GateTunnels`）仅白名单启动 APK 原生库目录的 `libtsbridge.so` / `libcloudflared.so`（带 SELinux 暂存回退与 `APP / GATE` 单所有者切换）；`/data/local/tmp` 持久化状态文件均做符号链接防护。
 - **敏感剪贴板保护**：App 复制令牌、一次性接入码、登录链接及副屏粘贴输入（`VScreenTyping.pasteText`）时均对 `ClipData` 标记 `android.content.extra.IS_SENSITIVE = true`，在 Android 13+ 系统剪贴板浮层中隐藏明文预览，且 App 内 Snackbar 不回显明文。
 - 截图随副屏清理：副屏释放 2 分钟后，在那之前的截图都会删掉。
 - 密码框只报字符数，内容不会出现在任何回复里。
@@ -543,7 +539,4 @@ X-VScreen-Sign:  sha256hex( K \n Time \n Nonce \n METHOD \n 路径和查询串 \
 
 `vscreen task runs` 列出当前令牌、当前会话最近 30 分钟内执行过的命令：进程内 `id`、命令名（不含参数）、`state`（queued / running / waiting_phone / completed / failed / cancelled）和 `updated_at`。只保存在内存里，App 重启后清空。它只说明命令走到哪一步，不代表画面上的目标一定完成；要确认结果，看命令自己的返回或重新看一眼。
 
-An MCP confirmation task advances from the phone decision, not from polling. The original
-credential and control epoch must still be valid. Only an explicitly captured, page-bound
-safe tail can run; uncertain partial effects, nested/rule execution and sensitive labeled
-screen actions stop and require a fresh, deliberate request after checking the device.
+MCP 确认任务只由手机端用户决策推进，不因轮询自动推进。原始凭据与控制代际（epoch）必须仍然有效，且仅允许执行显式捕获、绑定当前页态的安全续跑尾部；存在不确定的部分副作用、嵌套/规则执行或屏幕敏感标签动作时一律停住，要求调用方重新核对设备画面后再发起明确请求。
