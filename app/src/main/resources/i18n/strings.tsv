@@ -146,7 +146,6 @@ ask_activity_reselect	ui	重新选择	Reselect	選択し直す	Volver a seleccio
 ask_activity_screen_unavailable	ui	无法获取画面	Screen unavailable	画面を取得できません	Pantalla no disponible
 ask_activity_select_here	ui	选择此处	Select here	ここを選択	Seleccionar aquí
 ask_activity_send	ui	发送	Send	送信	Enviar
-ask_activity_session_left	ui	会话 {0} · 还剩 {1}	Session {0} · {1} left	セッション{0} · 残り{1}	Sesión {0} · quedan {1}
 ask_activity_tap_the_target_on_the	ui	点击画面中的目标位置	Tap the target on the screen	画面上の対象をタップ	Toca la posición del objetivo en la pantalla
 ask_activity_this_question_was_already_answered	ui	这个问题已经回答过或过期了	This question was already answered or has expired	この質問はすでに回答済みか期限切れです	Esta pregunta ya se respondió o ha caducado
 ask_activity_write_your_answer	ui	写下你的回答	Write your answer	回答を書いてください	Escribe tu respuesta
@@ -157,16 +156,16 @@ asks_asks_you	ui	「{0}」在问你	"{0}" asks you	「{0}」からの質問	«{0
 asks_discard	ui	丢弃	Discard	破棄	Descartar
 asks_discard_for_sure	ui	确定丢弃？	Discard for sure?	本当に破棄しますか？	¿Seguro que quieres descartar?
 asks_finish_the_current_routine_first	ui	先完成当前的示教	Finish the current routine first	先に進行中のお手本を終えてください	Termina primero la rutina actual
-asks_more	ui	 · 还有 {0} 个	 · {0} more	 · ほか{0}件	 · {0} más
 asks_more_count	ui	还有 {0} 个	+{0}	ほか{0}件	+{0}
 asks_needs_your_ok	ui	「{0}」要你确认	"{0}" needs your OK	「{0}」が OK の確認待ちです	«{0}» necesita tu confirmación
 asks_recorded_waiting_to_be_saved	ui	录好了 {0} 步，等你保存	{1} recorded, waiting to be saved	{1}を記録、保存待ち	{0} pasos grabados, pendientes de guardar
 asks_review_and_save	ui	去保存	Review and save	確認して保存	Revisar y guardar
 asks_select_a_location	ui	指出位置	Select a location	位置を指定	Indicar una posición
 asks_select_an_area	ui	框选区域	Select an area	範囲を選択	Seleccionar un área
+asks_session	ui	会话 {0}	Session {0}	セッション {0}	Sesión {0}
 asks_start_teaching	ui	开始示教	Start teaching	お手本を始める	Empezar a enseñar
-automation_a_habit_of_this_app	ui	这个应用的习惯	A habit of this app	このアプリの習慣	Un hábito de esta aplicación
 automation_add_a_time	ui	加一个时间	Add a time	時刻を追加	Añadir una hora
+automation_after	ui	收尾	After	実行後	Después
 automation_after_every_act	ui	每次最后做：{0}	After every act: {0}	毎回の act の後：{0}	Al final de cada act: {0}
 automation_agents_can_no_longer_replay	ui	agent 以后不能再用 use {0} 重放它。	Agents can no longer replay it with use {0}.	エージェントは use {0}で再実行できなくなります。	Los agentes ya no podrán reproducirla con use {0}.
 automation_agents_can_no_longer_replay_2	ui	⏎agent 以后不能再用 use 重放它们。	⏎Agents can no longer replay them with use.	⏎エージェントは use で再実行できなくなります。	⏎Los agentes ya no podrán reproducirlas con use.
@@ -176,6 +175,7 @@ automation_app_icons	ui	视觉图标	Visual icons	アイコン	Iconos visuales
 automation_app_notes	ui	笔记	Notes	メモ	Notas
 automation_app_routines	ui	已保存的示教	Routines	お手本	Rutinas
 automation_at_times	ui	按时间	At times	時々	Por hora
+automation_before	ui	前置	Before	実行前	Antes
 automation_before_every_act	ui	每次先做：{0}	Before every act: {0}	毎回の act の前：{0}	Al inicio de cada act: {0}
 automation_between	ui	时段	Between	間	Intervalo
 automation_cancel	ui	取消选择	Cancel	キャンセル	Cancelar
@@ -202,8 +202,8 @@ automation_delete_these_routines	ui	删除这 {0} 个示教？	Delete these {0} 
 automation_delete_this_schedule	ui	删除这个预约？	Delete this schedule?	この予約を削除しますか？	¿Eliminar esta programación?
 automation_edit_schedule	ui	调整预约	Edit schedule	予約を編集	Editar programación
 automation_every	ui	间隔	Every	毎	Cada
-automation_every_min	ui	每 {0} 分钟	Every {0} min	{0}分ごと	Cada {0} min
 automation_for	ui	（为 {0}）	 (for {0})	（{0}用）	 (para {0})
+automation_human	ui	拟人	Human pacing	人間らしい間隔	Ritmo humano
 automation_human_pacing	ui	用仿人节奏	Human pacing	人間らしいペース	Ritmo similar al humano
 automation_interval	ui	按间隔	Interval	間隔	Por intervalo
 automation_keep_ready_for	ui	每次保持	Keep ready for	準備を保つ時間	Mantener listo durante
@@ -340,7 +340,8 @@ close_behavior_note_btn_sleep	ui	按需休眠	Sleep	待機へ	Reposo
 close_behavior_note_btn_sleep_remote	ui	休眠（远程离线）	Sleep (remote off)	待機（遠隔オフ）	Reposo (remoto off)
 close_behavior_note_opt_auto_sub	ui	按需模式：结束本次唤醒；常开模式：切到按需休眠	On-Demand: ends run; Always-On: sleeps on demand	オンデマンド：今回を終了／常時オン：オンデマンド待機へ	Bajo demanda: finaliza; Siempre activo: reposo bajo demanda
 close_behavior_note_title	ui	通知栏关闭	Notification close	通知の閉じる	Cerrar desde notificación
-close_behavior_ondemand_gate_security_note	ui	Shizuku 模式下特权进程会同步内置 Tailscale 状态至 shell 目录（无需重登，与其他 Shizuku 应用共享 uid 2000 边界）；Root 模式直接读应用私有目录。切换「关闭」会立即全停。	Under Shizuku, Gate syncs built-in Tailscale state to a shell dir (no re-login; shares uid 2000 with Shizuku apps). Root uses private storage directly. Turning Off stops everything.	Shizuku 環境では内蔵 Tailscale 状態を shell 領域へ自動同期します（再ログイン不要・uid 2000 共有）。Root は専用領域を直接使用。「オフ」で全停止。	Con Shizuku, Gate sincroniza el estado de Tailscale en una carpeta shell (sin re-login; comparte uid 2000). Root usa almacenamiento privado. Apagar detiene todo.
+close_behavior_ondemand_gate_details	ui	Shizuku 模式下特权进程会同步内置 Tailscale 状态至 shell 目录（无需重登，与其他 Shizuku 应用共享 uid 2000 边界）；Root 模式直接读应用私有目录。切换「关闭」会立即全停。	Under Shizuku, Gate syncs built-in Tailscale state to a shell dir (no re-login; shares uid 2000 with Shizuku apps). Root uses private storage directly. Turning Off stops everything.	Shizuku 環境では内蔵 Tailscale 状態を shell 領域へ自動同期します（再ログイン不要・uid 2000 共有）。Root は専用領域を直接使用。「オフ」で全停止。	Con Shizuku, Gate sincroniza el estado de Tailscale en una carpeta shell (sin re-login; comparte uid 2000). Root usa almacenamiento privado. Apagar detiene todo.
+close_behavior_ondemand_gate_security_note	ui	其他获授权的 Shizuku 应用也可能读取 Tailscale 状态。	Other apps with Shizuku access may read Tailscale state.	Shizuku 権限を持つ他のアプリも Tailscale の状態を読み取れる場合があります。	Otras apps con acceso a Shizuku podrían leer el estado de Tailscale.
 close_behavior_ondemand_public_title	ui	按需保持公网 MCP 在线	Keep Public MCP wakeable	外部 MCP を待機維持	Mantener MCP público activo
 close_behavior_ondemand_tailnet_title	ui	按需保持 Tailscale 在线	Keep Tailscale wakeable	Tailscale を待機維持	Mantener Tailscale activo
 close_behavior_opt_end_run_sub	ui	关闭当前副屏；按需模式立刻休眠，保留下次唤起与预约	Closes screen & sleeps immediately in On-Demand; keeps wake & schedules	副画面を閉じます（オンデマンド時は即待機、起動待機と予約を維持）	Cierra la pantalla y reposa en Bajo demanda manteniendo horarios
@@ -407,28 +408,24 @@ command_spec_the_full_reference_the_code	agent		the full reference / the code ta
 command_spec_the_one_page_quick_usage	agent		the one-page quick usage.
 command_spec_vscreen_agent_vscreen_background_operati	agent		vscreen — Agent-VScreen background operation: operate other apps on an invisible background screen without taking the user's screen. You (the caller's model) look at the screenshots; the phone only reports facts.⏎Agents do not need adb or wireless debugging: Agent-VScreen uses Shizuku or root, whichever the user chose. Don't connect adb, set up wireless debugging or change adb keys. With no screen, just launch: one is created automatically.⏎⏎How to use it (one loop): look (the [Now] block and screenshot returned by launch / act) -> act (a short stretch of steps, with until on each action saying what you expect to see) -> check (is the result ok? what is in [Notes]?).⏎Put in one stretch only the steps you are sure can follow each other; where you cannot tell what the page will become, break there and look before acting.⏎⏎The four blocks returned (launch / act / handoff in):⏎  [Done]       what each step did, what was waited for and whether it came or time ran out, which stop condition fired (facts only)⏎  [Meanwhile]  from your last result until now (including your thinking time): text that appeared / disappeared / flashed, where the picture changed and for how long; a contact sheet when it changed⏎  [Now]        front screen, screen size, screenshot path (screen coordinates on the edges) and numbered elements: #N "text" (x,y) tappable/input/…; on the same page only new or changed elements are listed (numbers stay), act with no steps lists all⏎  [Notes]      every line starts with a code (help codes explains each code and what to do); "none" when there are none⏎Whether it worked is in ok / the exit code, no need to read the text for it: 0 = the whole stretch went as expected; 1 = it stopped at a step or was refused (code says why); 2 = the command was written wrong and nothing ran.⏎The JSON returned over HTTP / MCP has the same content structured: steps[] (each step's status), screen.elements[], notes[] (code + text).⏎⏎Commands:
 command_spec_vscreen_agent_vscreen_operate_apps	agent		vscreen — Agent-VScreen: operate apps on an invisible background screen without taking the user's screen (full guide: help all; one command: help act; codes: help codes)
-connect_1_address_you_add_it	ui	1 · 服务地址（填入客户端）	1 · Address (you add it to the client)	1 · アドレス（クライアントに追加します）	1 · Dirección (se añade al cliente)
 connect_1_day	ui	1 天	1 day	1日	1 día
-connect_2_setup_message	ui	2 · 接入消息	2 · Setup message	2 · 接続メッセージ	2 · Mensaje de configuración
 connect_30_days	ui	30 天	30 days	30日	30 días
 connect_7_days	ui	7 天	7 days	7日	7 días
 connect_a_cloud_client_s_level	ui	云端客户端的档位在手机上批准配对时选择，最高为“省心”。	A cloud client's level is chosen when you approve its pairing on the phone, up to Easy.	クラウドクライアントの権限レベルは、端末でペアリングを承認するときに選びます（最大「かんたん」）。	El nivel de un cliente en la nube se elige al aprobar su vinculación en el teléfono, hasta un máximo de «Sin preocupaciones».
-connect_a_vpn_on_this_phone	ui	手机上的 VPN 可能影响内置 Tailscale 的连接。如果一直连不上，可以尝试以下办法：	A VPN on this phone may affect the built-in Tailscale connection. If it keeps failing, try one of these options:	この端末の VPN が内蔵 Tailscale の接続に影響することがあります。失敗が続く場合は次のいずれかを試してください：	Una VPN en este teléfono puede afectar a la conexión de Tailscale integrado. Si sigue fallando, prueba una de estas opciones:
 connect_ability_note	ui	能力说明	Ability note	能力メモ	Nota de capacidades
 connect_ability_note_saved	ui	已保存能力说明	Ability note saved	機能メモを保存済み	Nota de capacidades guardada
 connect_account	ui	账号	Account	アカウント	Cuenta
+connect_ack_version	ui	已确认版本	Confirmed version	確認済みバージョン	Versión confirmada
 connect_actions_in_a_confirm_every	ui	在“每次确认”的应用中操作	Actions in a confirm-every-time app	毎回確認するアプリでの操作	Acciones en una aplicación con confirmación en cada uso
 connect_active_temporary_allowances	ui	有效的临时许可	Active temporary allowances	有効な一時許可	Permisos temporales activos
 connect_address	ui	地址	Address	アドレス	Dirección
 connect_advanced	ui	高级选项	Advanced	詳細	Avanzado
-connect_agents_that_can_edit_their	ui	支持修改 MCP 配置的 agent 会自动添加；网页客户端不添加配置，仅保存能力说明	Agents that can edit their MCP config add it automatically; web clients skip the config and only save the ability note	MCP 設定を変更できるエージェントは自動で追加します。Web クライアントは設定を追加せず、機能メモだけを保存します	Los agentes que pueden editar su configuración de MCP la añaden automáticamente; los clientes web omiten la configuración y solo guardan la nota de capacidades
 connect_another_device_last	ui	其它设备 · 最近 {0}	another device · last {0}	別の端末 · 最終{0}	Otro dispositivo · último {0}
 connect_another_vpn_is_active_on	ui	手机上正开着另一个 VPN	Another VPN is active on this phone	この端末で別の VPN がオンになっています	Hay otra VPN activa en este teléfono
-connect_at_the_top_of_the	ui	显示在首页顶部	At the top of the home page	ホームの上部	En la parte superior de la pantalla de inicio
+connect_approve_device	ui	在 {1} 批准「{0}」	Approve "{0}" at {1}	{1} で「{0}」を承認してください	Aprueba «{0}» en {1}
 connect_auth_key_optional	ui	auth key（可选）	Auth key (optional)	Auth key（任意）	Clave de autenticación (opcional)
 connect_blank_tailscale_s_own	ui	留空 = Tailscale 官方	Blank = Tailscale's own	空欄 = Tailscale 公式	En blanco = el de Tailscale
 connect_built_in_tailscale	ui	内置 Tailscale	Built-in Tailscale	内蔵 Tailscale	Tailscale integrado
-connect_built_in_tailscale_failed_retrying	ui	内置 Tailscale 出错，会自动重试	Built-in Tailscale failed, retrying automatically	内蔵 Tailscale が失敗しました。自動で再試行します	Error en Tailscale integrado, reintentando automáticamente
 connect_cannot_reach_the_control_server	ui	连不上控制服务器 {0}	Cannot reach the control server {0}	コントロールサーバー{0}に接続できません	No se puede conectar con el servidor de control {0}
 connect_cert	ui	申请证书中	Cert…	証明書…	Solicitando certificado…
 connect_changed	ui	已改	Changed	変更済み	Cambiado
@@ -436,25 +433,22 @@ connect_changed_2	ui	已修改 {0} 项	{0} changed	{0}件変更	{0} elementos mo
 connect_changed_3	ui	已改：{0}	Changed: {0}	変更：{0}	Cambiado: {0}
 connect_check_that_the_address_and	ui	请确认地址和端口跟你在 Tailscale App 里填的“登录服务器”完全一样，并且这台手机现在能打开它（浏览器打开 {0}/key?v=1 应该能看到一串字）。	Check that the address and port are exactly your login server in the Tailscale app, and that this phone can open it now ({0}/key?v=1 should show some text in a browser).	アドレスとポートが Tailscale アプリのログインサーバーと完全に一致しているか、この端末から今開けるか（ブラウザで{0}/key?v=1に何か文字が表示されるはず）を確認してください。	Comprueba que la dirección y el puerto coincidan exactamente con el servidor de inicio de sesión de la aplicación Tailscale, y que este teléfono pueda abrirlo ahora (en un navegador, {0}/key?v=1 debería mostrar algo de texto).
 connect_check_the_pairing_code_and	ui	核对配对码并批准	Check the pairing code and approve	ペアリングコードを確認して承認	Comprobar el código de vinculación y aprobar
-connect_cloud_mcp_clients_via_tailscale	ui	Claude、ChatGPT 等云端客户端，通过 Tailscale Funnel、Cloudflare Tunnel 或 ngrok 配对连接	Cloud MCP clients via Tailscale Funnel, Cloudflare Tunnel or ngrok with on-phone pairing	Tailscale Funnel、Cloudflare Tunnel、ngrok 経由のクラウド MCP クライアント（端末でペアリング）	Clientes MCP en la nube, como Claude o ChatGPT, mediante Tailscale Funnel, Cloudflare Tunnel o ngrok con vinculación en el teléfono
 connect_cloud_public_mcp	ui	云端（公网 MCP）	Cloud (Public MCP)	クラウド（公開 MCP）	En la nube (MCP público)
 connect_cloud_public_mcp_experimental	ui	云端（公网 MCP · 实验性）	Cloud (Public MCP · Experimental)	クラウド（公開 MCP · 試験的）	En la nube (MCP público · Experimental)
-connect_cloud_public_mcp_pairing_code	ui	云端（公网 MCP） · 配对码 {0}	Cloud (Public MCP) · pairing code {0}	クラウド（公開 MCP）· ペアリングコード{0}	En la nube (MCP público) · código de vinculación {0}
 connect_computer_or_another_phone_over	ui	电脑或其他手机，通过你的 Tailscale 网络	Computer or another phone over your own Tailscale network	自分の Tailscale ネットワーク経由のパソコンや別の端末	Ordenador u otro teléfono a través de tu red de Tailscale
 connect_confirm	ui	确认接入	Confirm	確認	Confirmar conexión
-connect_confirmation_resumes_when_it_ends	ui	到期自动恢复确认	Confirmation resumes when it ends	終了すると確認が再開されます	La confirmación se reanuda al terminar
 connect_connect	ui	接入 {0}（{1}）	Connect {0} ({1})	{0}を接続（{1}）	Conectar {0} ({1})
 connect_connect_a_new_agent	ui	接入新的 agent	Connect a new agent	新しいエージェントを接続	Conectar un agente nuevo
-connect_connect_tailscale_first_to_copy	ui	先连好 Tailscale，才能复制给其它设备的内容	Connect Tailscale first to copy what the other device needs	他の端末に渡す内容をコピーするには、先に Tailscale に接続してください	Conecta primero Tailscale para copiar lo que necesita el otro dispositivo
 connect_connected	ui	已经接入的 · {0}	Connected · {0}	接続済み · {0}	Conectados · {0}
 connect_connected_2	ui	已连接：{0}	Connected: {0}	接続済み：{0}	Conectado: {0}
 connect_connected_3	ui	已连接	Connected	接続済み	Conectado
-connect_connected_but_the_agent_has	ui	{0} 已连接，但 agent 未说明能力说明保存在哪里。新对话中它可能不知道可以使用本机：请再发一次接入消息，或把能力说明放入它的自定义指令。	Connected {0}, but the agent has not said where it saved the ability note. New conversations may not know they can use this phone: send the setup message again, or put the ability note in its custom instructions.	{0} に接続しましたが、エージェントは機能メモの保存先を伝えていません。新しい会話ではこの端末を使えることを知らない可能性があります。接続メッセージをもう一度送るか、機能メモをカスタム指示に入れてください。	{0} se conectó, pero el agente no indicó dónde guardó la nota de capacidades. Es posible que en conversaciones nuevas no sepa que puede usar este teléfono: vuelve a enviar el mensaje de configuración o añade la nota de capacidades a sus instrucciones personalizadas.
 connect_connected_through_the_tailscale_app	ui	已通过 Tailscale App 连接	Connected through the Tailscale app	Tailscale アプリ経由で接続済み	Conectado mediante la aplicación Tailscale
 connect_connected_to_tailscale	ui	已连接 Tailscale	Connected to Tailscale	Tailscale に接続済み	Conectado a Tailscale
 connect_connecting_to_tailscale	ui	正在连接 Tailscale…	Connecting to Tailscale…	Tailscale に接続中…	Conectando con Tailscale…
+connect_connection_details	ui	连接详情	Connection details	接続の詳細	Detalles de conexión
 connect_connection_methods	ui	连接方式	Connection methods	接続方法	Métodos de conexión
 connect_control_server	ui	控制服务器	Control server	コントロールサーバー	Servidor de control
+connect_control_unreachable	ui	控制服务器无响应 · {0} 秒	Control server unreachable for {0}s	制御サーバーが {0} 秒間応答していません	Servidor de control sin respuesta durante {0} s
 connect_copy	ui	复制	Copy	コピー	Copiar
 connect_copy_address	ui	复制地址	Copy address	アドレスをコピー	Copiar dirección
 connect_copy_login_link	ui	复制登录链接	Copy login link	ログインリンクをコピー	Copiar enlace de inicio de sesión
@@ -473,48 +467,34 @@ connect_dropped_times_in_10_minutes	ui	10 分钟内断线 {0} 次	Dropped {0} ti
 connect_e_g_general_assistant	ui	例如：通用助手（{0}）	e.g. General assistant ({0})	例：汎用アシスタント（{0}）	p. ej., Asistente general ({0})
 connect_each_server_keeps_its_own	ui	每个服务器的登录分开保存，换回原来的服务器不用重新登录。内置节点不接管手机上网，所以没有出口节点这一项。	Each server keeps its own login, so switching back needs no new login. The built-in node does not carry the phone's own traffic, so there is no exit node option.	サーバーごとにログインを保存するので、元に戻すときに再ログインは不要です。内蔵ノードは端末自身の通信を扱わないため、出口ノードの設定はありません。	Cada servidor guarda su propio inicio de sesión, por lo que al volver a uno anterior no hace falta iniciar sesión de nuevo. El nodo integrado no encamina el tráfico del teléfono, por lo que no hay opción de nodo de salida.
 connect_end_now	ui	现在结束	End now	今すぐ終了	Finalizar ahora
-connect_error	ui	出错原因：	Error: 	エラー：	Error: 
-connect_expires_after_one_use	ui	使用一次后失效	Expires after one use	1回使うと無効になります	Caduca tras un solo uso
+connect_end_turn	ui	结束占用	Release screen	画面を解放	Liberar pantalla
 connect_external_tailscale_app	ui	外部 Tailscale App	External Tailscale app	外部の Tailscale アプリ	Aplicación Tailscale externa
 connect_failed	ui	连接失败	Failed	失敗	Error de conexión
 connect_failed_2	ui	启动失败	Failed	失敗	Error al iniciar
 connect_find_per_app_proxy_app	ui	找“分应用代理”“应用分流”或“绕过的应用”	Find "per-app proxy", "app routing" or "bypassed apps"	「アプリ別プロキシ」「アプリのルーティング」「除外アプリ」を探す	Busca «proxy por aplicación», «enrutamiento por aplicación» o «aplicaciones omitidas»
-connect_for_agents_that_only_send	ui	给只会发 HTTP 请求的 agent	For agents that only send HTTP requests	HTTP リクエストだけを送るエージェント向け	Para agentes que solo envían solicitudes HTTP
-connect_for_clients_where_you_add	ui	适用于在网页中添加连接器的客户端（如 claude.ai）	For clients where you add a connector in their web settings (e.g. claude.ai)	Web 設定でコネクタを追加するクライアント向け（例：claude.ai）	Para clientes en los que se añade un conector en sus ajustes web (p. ej., claude.ai)
-connect_for_cloud_mcp_clients_tailscale	ui	供云端 MCP 客户端连接（Tailscale、Cloudflare 或 ngrok）	For cloud MCP clients (Tailscale, Cloudflare or ngrok)	クラウド MCP クライアント向け（Tailscale、Cloudflare、ngrok）	Para clientes MCP en la nube (Tailscale, Cloudflare o ngrok)
-connect_full_message	ui	完整消息	Full message	メッセージ全文	Mensaje completo
 connect_get_a_login_link_again	ui	重新获取登录链接	Get a login link again	ログインリンクを再取得	Obtener de nuevo el enlace de inicio de sesión
 connect_hide	ui	收起	Hide	隠す	Ocultar
 connect_high_action_rate	ui	高频操作	High action rate	高頻度の操作	Alta frecuencia de acciones
 connect_how_it_connects	ui	连接方式	How it connects	接続のしくみ	Método de conexión
-connect_how_to	ui	操作方法	How to	操作方法	Cómo hacerlo
-connect_in_your_vpn_proxy_app	ui	在 VPN / 代理 App 中将 Agent-VScreen 设为不经过 VPN	In your VPN / proxy app, set Agent-VScreen to bypass it	VPN / プロキシアプリで Agent-VScreen を対象外に設定	En la app de VPN o proxy, configura Agent-VScreen para que no pase por la VPN
-connect_includes_the_setup_code_10	ui	含接入码（10 分钟有效）	Includes the setup code (10 min)	接続コード付き（10分間有効）	Incluye el código de configuración (válido 10 min)
-connect_install_and_log_in_to	ui	在这台手机上装好并登录 Tailscale App，打开连接后 20 秒内自动生效。不想装 App 就选“内置”。	Install and log in to the Tailscale app on this phone; once it is connected this takes effect within 20 seconds. To skip the app, choose "Built-in".	この端末に Tailscale アプリをインストールしてログインしてください。接続されると20秒以内に有効になります。アプリを使わない場合は「内蔵」を選んでください。	Instala e inicia sesión en la app de Tailscale en este teléfono; al conectarse, se aplica en un plazo de 20 segundos. Para no usar la app, elige "Integrado".
+connect_how_to	ui	解决冲突	Resolve conflict	競合を解消	Resolver conflicto
 connect_install_command	ui	安装命令	Install command	インストールコマンド	Comando de instalación
 connect_instead_of_the_web_login	ui	代替网页登录	Instead of the web login	Web ログインの代わり	En lugar del inicio de sesión web
 connect_irreversible_actions	ui	不可撤销操作	Irreversible actions	取り消せない操作	Acciones irreversibles
 connect_it_connects_by_itself_turning	ui	关闭后将自动重连；再次开启可能再次断开	It connects by itself; turning the VPN on again may break it again	自動で接続されます。VPN を再びオンにするとまた切れることがあります	Se conecta automáticamente; volver a activar la VPN puede interrumpir la conexión de nuevo
-connect_it_dropped_times_in_10	ui	10 分钟内断了 {0} 次。	 It dropped {0} times in 10 minutes.	 10分間に{0}回切断されました。	 Se desconectó {0} veces en 10 minutos.
 connect_it_is_installed_open_it	ui	已安装。打开并连接后，将此处切换为“外部 Tailscale App”	It is installed. Open it and connect; this switches to "External Tailscale app"	インストール済みです。開いて接続すると「外部の Tailscale アプリ」に切り替わります	Instalada. Ábrela y conéctate; aquí se cambiará a "App de Tailscale externa"
-connect_it_says_it_saved_the	ui	它说把说明存在了「{0}」（{1}），新对话里应该也知道有这个能力。	It says it saved the note in "{0}" ({1}), so new conversations should know about it.	メモを「{0}」に保存したと伝えています（{1}）。新しい会話でも知っているはずです。	Nota guardada en "{0}" ({1}); las conversaciones nuevas deberían conocer esta función.
-connect_it_usually_appears_within_seconds	ui	通常几秒内出现。	It usually appears within seconds.	通常は数秒で表示されます。	Suele aparecer en unos segundos.
-connect_its_note_is_from_its	ui	它记下的说明是 {0} 的；下次用时会收到这一版的变化。	Its note is from {0}; its next use brings this version's changes.	メモは{0}のものです。次に使うときにこのバージョンの変更が届きます。	La nota guardada corresponde a {0}; en el próximo uso se recibirán los cambios de esta versión.
-connect_its_records	ui	任务记录	Its records	記録	Registros de tareas
+connect_its_records	ui	操作记录	Activity history	操作履歴	Historial de actividad
 connect_its_token_stops_working_at	ui	令牌立即失效；历史任务保留在记录中	Its token stops working at once; past tasks stay in the records	トークンはすぐに使えなくなります。過去のタスクは記録に残ります	El token deja de funcionar de inmediato; las tareas anteriores se conservan en los registros
 connect_last_access	ui	最近访问	Last access	最終アクセス	Último acceso
+connect_last_connection	ui	最近连接	Last connection	最終接続	Última conexión
+connect_last_reuse	ui	最近复用	Last reuse	最終再利用	Última reutilización
 connect_let_the_vpn_skip_this	ui	{0} 让 VPN 放过本应用	{0} Let the VPN skip this app	{0}このアプリを VPN の対象外にする	{0} Hacer que la VPN omita esta app
-connect_level	ui	权限档位	Level	レベル	Nivel de permisos
 connect_location	ui	运行位置	Location	実行場所	Ubicación de ejecución
 connect_log_in_in_the_browser	ui	在浏览器里登录	Log in in the browser	ブラウザでログイン	Iniciar sesión en el navegador
-connect_log_in_to_tailscale_once	ui	登录 Tailscale（只要一次）	Log in to Tailscale (once)	Tailscale にログイン（初回のみ）	Iniciar sesión en Tailscale (solo una vez)
 connect_log_in_with_the_same	ui	用你电脑上 Tailscale 的同一个账号登录，登录完回到这里会自动连上。手机上不方便登录的话，复制链接到电脑上打开。	Log in with the same account as Tailscale on your computer; back here it connects by itself. If logging in on the phone is awkward, copy the link and open it on the computer.	パソコンの Tailscale と同じアカウントでログインしてください。ここに戻ると自動で接続されます。端末でのログインが面倒なら、リンクをコピーしてパソコンで開いてください。	Inicia sesión con la misma cuenta de Tailscale que usas en el ordenador; al volver aquí se conectará automáticamente. Si no resulta cómodo hacerlo en el teléfono, copia el enlace y ábrelo en el ordenador.
 connect_log_out_of_tailscale	ui	退出 Tailscale 登录	Log out of Tailscale	Tailscale からログアウト	Cerrar sesión de Tailscale
-connect_login_kept_reconnects_when_the	ui	已保留登录状态（{0}），服务运行后自动连接。	Login kept ({0}); reconnects when the service runs.	ログイン状態を保持しています（{0}）。サービスの実行時に自動で接続します。	Sesión conservada ({0}); se reconecta cuando el servicio está en ejecución.
 connect_login_link	ui	登录链接	Login link	ログインリンク	Enlace de inicio de sesión
 connect_mcp_agents_config_and_ability	ui	支持 MCP 的 agent：配置与能力说明	MCP agents: config and ability note	MCP エージェント：設定と能力メモ	Agentes con MCP: configuración y nota de funciones
 connect_mcp_config	ui	MCP 配置	MCP config	MCP 設定	Configuración de MCP
-connect_message_preview	ui	完整消息预览	Message preview	メッセージのプレビュー	Vista previa del mensaje completo
 connect_method	ui	连接方式	Method	接続方法	Método
 connect_mmm_d_hh_mm	ui	M月d日 HH:mm	MMM d HH:mm	M月d日 HH:mm	d MMM HH:mm
 connect_mode	ui	方式	Mode	モード	Modo
@@ -526,12 +506,10 @@ connect_next	ui	下一步	Next	次へ	Siguiente
 connect_no_agent_connected_yet	ui	尚未接入 agent	No agent connected yet	まだエージェントは接続されていません	Ningún agente conectado
 connect_no_confirmation_for_payments_30	ui	临时免确认支付（30 分钟）	No confirmation for payments (30 min)	支払いの確認を省略（30分）	Pagos sin confirmación temporal (30 min)
 connect_no_login_link_yet_waited	ui	未获取到登录链接（已等待 {0} 秒）	No login link yet (waited {0} s)	まだログインリンクがありません（{0}秒待機）	No se obtuvo el enlace de inicio de sesión (esperados {0} s)
-connect_no_tailscale_address_yet	ui	还没找到 Tailscale 地址	No Tailscale address yet	まだ Tailscale のアドレスがありません	Aún no se encontró una dirección de Tailscale
+connect_no_tailscale_address_yet	ui	未连接 · 打开 Tailscale	Offline · Open Tailscale	未接続 · Tailscale を開く	Sin conexión · Abrir Tailscale
 connect_no_tailscale_app_needed	ui	不用装 Tailscale App	No Tailscale app needed	Tailscale アプリ不要	No se necesita la app de Tailscale
 connect_not_confirmed_yet_go_back	ui	尚未确认接入。请返回第 3 步，点“确认接入”。	Not confirmed yet. Go back to step 3 and tap Confirm.	まだ確認されていません。手順3に戻って「確認」をタップしてください。	Conexión sin confirmar. Vuelve al paso 3 y toca Confirmar.
-connect_not_connected_yet_send_the	ui	尚未连接。请把接入消息发给 agent。	Not connected yet. Send the setup message to the agent.	未接続です。接続メッセージをエージェントに送ってください。	Sin conexión. Envía el mensaje de configuración al agente.
-connect_not_reached_yet	ui	尚未连接 {0}	Not reached {1} yet	まだ{1}に届いていません	Aún sin conexión con {0}
-connect_not_using_the_background_screen	ui	未使用副屏，也没有预约或监视	Not using the background screen; no schedules or watches	バックグラウンド画面は未使用で、予約や監視もありません	Sin uso de la pantalla en segundo plano, programaciones ni supervisiones
+connect_note_location	ui	能力说明保存位置	Ability note location	能力メモの保存先	Ubicación de la nota de capacidades
 connect_now	ui	当前状态	Now	現在	Estado actual
 connect_off	ui	未开启	Off	オフ	Desactivado
 connect_off_2	ui	关	Off	オフ	Desactivado
@@ -541,19 +519,14 @@ connect_on_this_phone	ui	本机	On this phone	この端末	Este teléfono
 connect_once_connected_each_agent_s	ui	接入后，每个 agent 的记录、任务和提问会分开保存	Once connected, each agent's records, tasks and questions are kept separately	接続後、エージェントごとに記録・タスク・質問が分けて保存されます	Tras la conexión, los registros, tareas y consultas de cada agente se guardan por separado
 connect_only_agents_on_this_phone	ui	只有这台手机上的 agent 能连	Only agents on this phone can connect	この端末のエージェントだけが接続できます	Solo pueden conectarse los agentes de este teléfono
 connect_only_arm64_phones_are_supported	ui	只支持 arm64 手机。	Only arm64 phones are supported.	arm64の端末だけに対応しています。	Solo se admiten teléfonos arm64.
-connect_only_from_your_own_tailscale	ui	仅限你的 Tailscale 网络	Only from your own Tailscale network	自分の Tailscale ネットワークからのみ	Solo desde tu red de Tailscale
 connect_open_the_registration_page	ui	打开注册页	Open the registration page	登録ページを開く	Abrir página de registro
 connect_open_the_registration_page_of	ui	打开 {0} 的注册页。Headscale 通常会给出一条注册命令，在服务器上运行它就连上了；也可以在高级选项里填预授权 key。	Open the registration page of {0}. Headscale usually shows a register command: run it on the server and the node joins. Or put a pre-auth key in Advanced.	{0}の登録ページを開きます。Headscale では通常 register コマンドが表示されるので、サーバーで実行するとノードが参加します。または「詳細」に事前認証キーを入れてください。	Abre la página de registro de {0}. Headscale suele mostrar un comando de registro: ejecútalo en el servidor y el nodo se une. También puedes introducir una clave de autorización previa en Opciones avanzadas.
 connect_open_your_vpn_or_proxy	ui	打开你的 VPN 或代理 App	Open your VPN or proxy app	VPN またはプロキシアプリを開く	Abre tu app de VPN o proxy
 connect_other_device_tailscale	ui	其它设备（Tailscale）	Other device (Tailscale)	他の端末（Tailscale）	Otro dispositivo (Tailscale)
-connect_other_device_tailscale_2	ui	其它设备（Tailscale） · {0}	Other device (Tailscale) · {0}	他の端末（Tailscale）· {0}	Otro dispositivo (Tailscale) · {0}
 connect_other_devices_tailscale	ui	其它设备（Tailscale）	Other devices (Tailscale)	他の端末（Tailscale）	Otros dispositivos (Tailscale)
-connect_own_server_headscale_auth_key	ui	自建服务器（Headscale）、auth key	Own server (Headscale), auth key	自前のサーバー（Headscale）、認証キー	Servidor propio (Headscale), clave de autenticación
 connect_package_name	ui	包名	Package name	パッケージ名	Nombre del paquete
 connect_pairing_code	ui	配对码 {0}	Pairing code {0}	ペアリングコード{0}	Código de vinculación {0}
 connect_pairing_request_received_waiting_for	ui	已收到配对请求，等待你批准	Pairing request received; waiting for your approval	ペアリング要求を受信しました。承認を待っています	Solicitud de vinculación recibida; esperando tu aprobación
-connect_paste_into_operit_or_similar	ui	填进 Operit 等工具	Paste into Operit or similar tools	Operit などのツールに貼り付け	Pegar en Operit u otras herramientas
-connect_paste_into_the_agent_s	ui	可粘贴到 agent 的自定义指令或记忆中	Paste into the agent's custom instructions or memory	エージェントのカスタム指示やメモリに貼り付け	Se puede pegar en las instrucciones personalizadas o la memoria del agente
 connect_payments_without_confirmation_for_30	ui	{0}：30 分钟内支付免确认	{0}: payments without confirmation for 30 minutes	{0}：30分間、支払いを確認なしで実行	{0}: pagos sin confirmación durante 30 minutos
 connect_payments_without_confirmation_until	ui	支付免确认至 {0}	Payments without confirmation until {0}	{0}まで確認なしで支払い	Pagos sin confirmación hasta {0}
 connect_pending_approval	ui	待批准 · {0}	Pending approval · {0}	承認待ち · {0}	Pendiente de aprobación · {0}
@@ -564,31 +537,30 @@ connect_port_default	ui	恢复默认（{0}）	Restore default ({0})	デフォル
 connect_port_note	ui	从此端口起的 {0} 个端口中，服务使用第一个空闲的。修改后，已接入的 agent 需要重新复制接入配置。	The service uses the first free port of the {0} starting here. After a change, connected agents need the connect message copied again.	ここから始まる {0} 個のポートのうち、空いている最初のポートを使用します。変更後、接続済みの agent には接続メッセージを再度コピーする必要があります。	El servicio usa el primer puerto libre de los {0} a partir de este. Tras el cambio, hay que volver a copiar la configuración de conexión en los agentes ya conectados.
 connect_port_save	ui	保存	Save	保存	Guardar
 connect_port_title	ui	本机端口	Port on this phone	この端末のポート	Puerto en este teléfono
-connect_preview	ui	预览	Preview	プレビュー	Vista previa
 connect_preview_pieces	ui	预览与分段复制	Preview & pieces	プレビューと部品	Vista previa y copia por partes
 connect_public_mcp_url	ui	公网 MCP 地址	Public MCP URL	公開 MCP URL	URL pública de MCP
 connect_raise_to	ui	{0} 升到「{1}」	Raise {0} to "{1}"	{0}を「{1}」に上げる	Subir {0} a "{1}"
 connect_ready	ui	可用	Ready	準備完了	Disponible
+connect_recopy_message	ui	重新复制接入消息	Copy setup message again	接続メッセージを再コピー	Volver a copiar el mensaje de conexión
+connect_refresh_note	agent	请沿用你已有的 Agent-VScreen 连接和凭据，执行 guide，按当前版本更新并长期保存能力说明。保存后执行 remembered <保存位置>，告诉我保存在哪里。不要输出令牌。	Use your existing Agent-VScreen connection and credentials. Run guide, update the ability note for the current version and save it in long-term memory. Then run remembered <where you saved it> and tell me where you saved it. Never print the token.
 connect_regenerate	ui	重新生成	Regenerate	再生成	Regenerar
 connect_regenerate_setup_code_10_min	ui	重新生成接入码（10 分钟有效）	Regenerate setup code (10 min)	接続コードを再生成（10分間有効）	Regenerar código de configuración (válido 10 min)
 connect_relay	ui	中继	Relay	中継	Relé
+connect_relay_unreachable	ui	中继无响应 · {0} 秒	Relay unreachable for {0}s	リレーが {0} 秒間応答していません	Relé sin respuesta durante {0} s
 connect_remote_access	ui	远程连接	Remote access	リモートアクセス	Acceso remoto
 connect_remove_this_agent	ui	移除此 agent	Remove this agent	このエージェントを削除	Quitar este agente
+connect_rename	ui	改名	Rename	名前を変更	Cambiar nombre
 connect_requesting_a_login_link_from	ui	正在向 {0} 获取登录链接…	Requesting a login link from {0}…	{0} からログインリンクを取得しています…	Obteniendo enlace de inicio de sesión de {0}…
-connect_requires_a_fingerprint_apps_set	ui	需指纹验证；设为“每次确认”的应用仍需确认	Requires a fingerprint; apps set to confirm every time still ask	指紋が必要です。毎回確認に設定したアプリは引き続き確認します	Requiere huella digital; las apps configuradas para confirmar siempre seguirán pidiendo confirmación
 connect_restore_preset	ui	恢复预设	restore preset	プリセットに戻す	Restablecer preajuste
 connect_restore_the_preset	ui	恢复「{0}」预设	Restore the "{0}" preset	プリセット「{0}」に戻す	Restablecer el preajuste "{0}"
 connect_return_here_it_connects_automatically	ui	返回此页，几秒内会自动连接	Return here; it connects automatically within seconds	ここに戻ると数秒で自動接続します	Vuelve a esta pantalla; se conectará automáticamente en unos segundos
 connect_revoke	ui	撤销	Revoke	取り消す	Revocar
-connect_s	ui	（已 {0} 秒）	 ({0} s)	（{0}秒）	 ({0} s)
 connect_safety	ui	安全	Safety	安全	Seguridad
 connect_same_as_the_level_preset	ui	与档位预设一致	Same as the level preset	レベルのプリセットと同じ	Igual que el preajuste del nivel
 connect_save_and_reconnect	ui	保存并重连	Save and reconnect	保存して再接続	Guardar y reconectar
 connect_save_location_not_confirmed	ui	未确认保存位置	Save location not confirmed	保存先は未確認	Ubicación de guardado sin confirmar
 connect_save_name	ui	保存名字	Save name	名前を保存	Guardar nombre
 connect_saved_built_in_tailscale_is	ui	已保存，内置 Tailscale 重新连接中	Saved, built-in Tailscale is reconnecting	保存しました。内蔵 Tailscale が再接続中です	Guardado; Tailscale integrado se está reconectando
-connect_saved_in	ui	存在「{0}」。	 Saved in "{0}".	 「{0}」に保存しました。	 Guardado en "{0}".
-connect_saved_still_in_use	ui	已保存，后续仍在使用	Saved, still in use	保存済み、その後も使用中	Guardado; se sigue usando
 connect_schedule	ui	预约「{0}」	Schedule "{0}"	予約「{0}」	Programación "{0}"
 connect_send_to	ui	发给 {0}	Send to {0}	{0}に送信	Enviar a {0}
 connect_sensitive_actions	ui	敏感操作	Sensitive actions	機微な操作	Acciones sensibles
@@ -597,64 +569,40 @@ connect_set_agent_vscreen_to_direct	ui	把 Agent-VScreen 设为直连 / 不代�
 connect_setup_code	ui	接入码	Setup code	接続コード	Código de configuración
 connect_setup_code_not_used_yet	ui	接入码（尚未使用）	Setup code (not used yet)	接続コード（未使用）	Código de configuración (sin usar)
 connect_setup_code_one_time	ui	接入码（一次性）	Setup code (one-time)	接続コード（1回限り）	Código de configuración (de un solo uso)
-connect_setup_code_valid_10_minutes	ui	10 分钟有效的接入码	Setup code, valid 10 minutes	10分間有効な接続コード	Código de configuración válido durante 10 minutos
+connect_setup_code_valid_10_minutes	ui	一次性接入码 · 10 分钟	One-time code · 10 min	使い捨てコード · 10 分	Código de un solo uso · 10 min
 connect_setup_message	ui	接入消息	Setup message	接続メッセージ	Mensaje de configuración
 connect_shell	ui	命令行	Shell	Shell	Línea de comandos
 connect_show	ui	展开	Show	表示	Mostrar
-connect_show_2	ui	查看	Show	表示	Ver
-connect_so_other_devices_cannot_reach	ui	，其它设备暂时连不上它（已 {0} 秒）。	, so other devices cannot reach it for now ({0} s).	。そのため、しばらく他の端末から接続できません（{0}秒）。	, por lo que otros dispositivos no pueden conectarse por ahora ({0} s).
-connect_so_the_agent_remembers_this	ui	让 agent 记住此能力	So the agent remembers this ability	エージェントにこの機能を記憶させる	Para que el agente recuerde esta función
 connect_starting	ui	启动中	Starting	起動中	Iniciando
-connect_state	ui	状态	State	状態	Estado
 connect_status	ui	连接状态	Status	状態	Estado de conexión
-connect_still_logged_in_but_the	ui	登录还在（{0}），但手机现在连不上	Still logged in ({0}), but the phone cannot reach 	ログインは保持されています（{0}）が、端末から次に届きません：	Sesión activa ({0}), pero el teléfono no puede acceder a 
 connect_stop	ui	停止	Stop	停止	Detener
 connect_stopped_by_the_user_in	ui	用户在 App 里停止	stopped by the user in the app	アプリでユーザーが停止	detenido por el usuario en la app
-connect_switch	ui	切换	Switch	切り替え	Cambiar
 connect_switch_to_always_running	ui	改为常驻运行	Switch to always running	常時実行に切り替え	Cambiar a ejecución permanente
 connect_tailscale_connection	ui	Tailscale 连接	Tailscale connection	Tailscale 接続	Conexión de Tailscale
-connect_tailscale_dropped_reconnecting	ui	Tailscale 断开了，正在重连	Tailscale dropped, reconnecting	Tailscale が切断されました。再接続中	Tailscale se desconectó; reconectando
 connect_tailscale_login_expired_log_in	ui	Tailscale 登录已过期，请重新登录	Tailscale login expired; log in again	Tailscale のログイン期限が切れました。再ログインしてください	La sesión de Tailscale caducó; inicia sesión de nuevo
-connect_tailscale_says	ui	Tailscale 报告：	Tailscale says: 	Tailscale の応答：	Mensaje de Tailscale: 
 connect_tap_again_to_confirm	ui	再点一次确认	Tap again to confirm	もう一度タップで確認	Toca de nuevo para confirmar
 connect_temporarily_allowed	ui	临时允许：	Temporarily allowed: 	一時許可中：	Permitido temporalmente: 
 connect_temporarily_raised_to	ui	临时提升至：	Temporarily raised to: 	一時的に引き上げ：	Elevado temporalmente a: 
 connect_terminal_agents_installs_vscreen_and	ui	带终端的 agent：安装 vscreen 并记住能力	Terminal agents: installs vscreen and saves note	ターミナルのエージェント：vscreen をインストールしてメモを保存	Agentes con terminal: instala vscreen y guarda la nota de funciones
 connect_termux_operit_direct_to_127	ui	Termux、Operit 等，直接连接 127.0.0.1:{0}	Termux, Operit…, direct to 127.0.0.1:{0}	Termux、Operit など、127.0.0.1:{0}に直接	Termux, Operit, etc.; conexión directa a 127.0.0.1:{0}
-connect_the_ability_note_is_saved	ui	已保存能力说明，且间隔半小时以上后又使用了 {0} 次（最近 {1}），说明新对话中也能使用。	The ability note is saved, and the agent came back {0} times after gaps of 30 minutes or more (last {1}), so new conversations can use it.	機能メモは保存済みで、30分以上間隔を空けて{0}回再び使用されました（最近：{1}）。新しい会話でも使えています。	La nota de funciones está guardada y el agente volvió a usarla {0} veces tras intervalos de 30 minutos o más (última vez: {1}), por lo que las conversaciones nuevas pueden usarla.
-connect_the_agent_may_need_a	ui	agent 完成配置可能需要一些时间。可先点“完成”，连接后会显示在接入列表中。	The agent may need a while to set up. You can tap Done now; it appears in the Connect list once it connects.	エージェントの設定には時間がかかることがあります。今「完了」をタップしてもかまいません。接続すると「接続」の一覧に表示されます。	El agente puede tardar en completar la configuración. Puedes tocar Listo ahora; aparecerá en la lista de conexiones cuando se conecte.
 connect_the_agent_must_exchange_it	ui	agent 需在 10 分钟内用它换取长期令牌	The agent must exchange it for a permanent token within 10 minutes	エージェントは10分以内にこれを長期トークンに交換する必要があります	El agente debe canjearlo por un token permanente en 10 minutos
 connect_the_earlier_code_stops_working	ui	旧的接入码随即失效	The earlier code stops working	以前のコードは使えなくなります	El código anterior deja de ser válido de inmediato
-connect_the_first_connection_opens_an	ui	第一次连接时会打开授权页，在这台手机上核对配对码批准；不需要令牌。	The first connection opens an approval page; check the pairing code on this phone and approve. No token is needed.	最初の接続で承認ページが開きます。この端末でペアリングコードを確認して承認してください。トークンは不要です。	En la primera conexión se abre una página de autorización: comprueba el código de vinculación en este teléfono y aprueba. No se necesita token.
-connect_the_login_expires_in_days	ui	登录 {0} 天后过期，到时要重新登录。可以在 Tailscale 控制台给这台设备关掉“密钥过期”。	The login expires in {0} days; then it needs logging in again. You can turn off key expiry for this device in the Tailscale console.	ログインは{0}日後に期限が切れ、再ログインが必要になります。Tailscale の管理画面でこの端末のキーの有効期限をオフにできます。	La sesión caduca en {0} días; después habrá que iniciar sesión de nuevo. En la consola de Tailscale se puede desactivar la caducidad de clave de este dispositivo.
-connect_the_login_is_done_your	ui	登录已经完成，你的网络要求新设备先批准。在 {0}里批准“{1}”，批准后这里自动连上。	The login is done; your network requires new devices to be approved. Approve "{1}" in {2}; this connects by itself afterwards.	ログインは完了しました。このネットワークでは新しい端末に承認が必要です。{2}で「{1}」を承認してください。その後は自動で接続されます。	Inicio de sesión completado; tu red requiere aprobar los dispositivos nuevos. Aprueba "{1}" en {0}; después se conectará automáticamente aquí.
-connect_the_relay	ui	中继{0}	the relay{0}	リレー{0}	el relé{0}
-connect_the_service_is_off_the	ui	服务已关闭，内置 Tailscale 没在运行	The service is off; the built-in Tailscale is not running	サービスはオフです。内蔵 Tailscale は動いていません	El servicio está desactivado; Tailscale integrado no se está ejecutando
-connect_the_service_is_on_standby	ui	服务处于待机，内置 Tailscale 仅在服务运行时在线	The service is on standby; built-in Tailscale is online only while the service runs	サービスは待機中です。内蔵 Tailscale はサービスの実行中だけオンラインです	El servicio está en espera; Tailscale integrado solo está en línea mientras el servicio se ejecuta
-connect_the_setup_code_is_valid	ui	接入码 10 分钟内有效；过期后可在此处或 agent 页面重新生成。	The setup code is valid for 10 minutes; once it expires, regenerate it here or on the agent's page.	接続コードの有効期間は10分です。期限切れの場合は、ここまたはエージェントのページで再生成してください。	El código de configuración es válido durante 10 minutos; cuando caduque, se puede regenerar aquí o en la página del agente.
-connect_the_tailscale_app_on_this	ui	这台手机上的 Tailscale App 已经连着（{0}）。手机要靠它的出口节点上网的话，App 得一直开着，这时直接选“外部 Tailscale App”更省事。	The Tailscale app on this phone is already connected ({0}). If the phone needs its exit node to get online, the app has to stay on anyway, so choosing "External Tailscale app" is simpler.	この端末の Tailscale アプリはすでに接続されています（{0}）。端末のネット接続に出口ノードが必要ならアプリは常にオンのままなので、「外部の Tailscale アプリ」を選ぶほうが簡単です。	La app de Tailscale de este teléfono ya está conectada ({0}). Si el teléfono necesita su nodo de salida para tener acceso a Internet, la app debe permanecer abierta de todos modos, así que es más sencillo elegir "App de Tailscale externa".
-connect_the_tailscale_server	ui	 Tailscale 服务器	the Tailscale server	Tailscale サーバー	 el servidor de Tailscale
+connect_the_login_expires_in_days	ui	登录将在 {0} 天后过期	Login expires in {0} days	ログイン期限まであと {0} 日	La sesión caduca en {0} días
 connect_the_token_is_shown_only	ui	令牌仅在此显示一次。	The token is shown only here, once.	トークンはここに1回だけ表示されます。	El token se muestra aquí solo una vez.
-connect_the_version_of_the_saved	ui	无法确定已保存的能力说明是哪个版本；agent 下次使用时会收到更新提示。	The version of the saved ability note is unknown; the agent gets an update notice on its next use.	保存された機能メモのバージョンは不明です。エージェントは次回使用時に更新のお知らせを受け取ります。	No se puede determinar la versión de la nota de funciones guardada; el agente recibirá un aviso de actualización en su próximo uso.
 connect_this_happens_when_the_phone	ui	这台手机连不上 Tailscale 的服务器（controlplane.tailscale.com）时会这样：换个网络或打开能访问它的代理后会自动出现。也可以在高级选项里填 auth key。	This happens when the phone cannot reach Tailscale's server (controlplane.tailscale.com): switch networks or turn on a proxy that reaches it. Or put an auth key in Advanced.	端末が Tailscale のサーバー（controlplane.tailscale.com）に届かないときに起こります。ネットワークを変えるか、届くプロキシをオンにしてください。または「詳細」に認証キーを入れてください。	Esto ocurre cuando el teléfono no puede acceder al servidor de Tailscale (controlplane.tailscale.com): cambia de red o activa un proxy que lo alcance. También puedes introducir una clave de autenticación en Opciones avanzadas.
 connect_this_package_has_no_built	ui	这个安装包里没有内置 Tailscale	This package has no built-in Tailscale	このパッケージには内蔵 Tailscale がありません	Este paquete no incluye Tailscale integrado
-connect_this_phone_127_0_0	ui	这台手机上 · 127.0.0.1:{0}	This phone · 127.0.0.1:{0}	この端末 · 127.0.0.1:{0}	Este teléfono · 127.0.0.1:{0}
 connect_this_phone_last	ui	这台手机 · 最近 {0}	this phone · last {0}	この端末 · 最終{0}	Este teléfono · último acceso {0}
-connect_this_turn_ends_after_the	ui	本轮任务内（无新命令超过轮次时长即结束）	This turn (ends after the turn length with no new command)	このターン内（ターン時間を超えて新しいコマンドがなければ終了）	En este turno (termina al superar la duración del turno sin comandos nuevos)
+connect_this_turn_ends_after_the	ui	仅本轮任务	This turn only	今回のターンのみ	Solo este turno
 connect_today_until	ui	今天内（至 {0}）	Today (until {0})	今日（{0}まで）	Hoy (hasta {0})
 connect_token	ui	令牌	Token	トークン	Token
 connect_tokens	ui	令牌	Tokens	トークン	Tokens
 connect_turn_that_vpn_off_for	ui	{0} 暂时关掉那个 VPN	{0} Turn that VPN off for now	{0}その VPN をいったんオフにする	{0} Desactivar esa VPN por ahora
-connect_turn_the_service_on_then	ui	打开服务后再登录。	Turn the service on, then log in.	サービスをオンにしてからログインしてください。	Activa el servicio y luego inicia sesión.
-connect_undo_the_changed_rows	ui	撤销已修改的 {0} 项	Undo the {0} changed rows	変更した{0}行を元に戻す	Deshacer {0} elementos modificados
+connect_update	ui	待更新	Update	要更新	Actualizar
 connect_use_the_tailscale_app_on	ui	① 改用手机上的 Tailscale App	① Use the Tailscale app on this phone	① この端末の Tailscale アプリを使う	① Usar la app de Tailscale de este teléfono
 connect_uses_the_tailscale_app_already	ui	用这台手机上已经装好的 Tailscale	Uses the Tailscale app already on this phone	この端末にインストール済みの Tailscale アプリを使います	Usa la app de Tailscale ya instalada en este teléfono
 connect_using_tailscale_s_own_server	ui	使用 Tailscale 官方服务器	Using Tailscale's own server	Tailscale 公式サーバーを使用中	Usando el servidor oficial de Tailscale
-connect_using_the_saved_login_no	ui	使用已保存的登录（{0}），无需重新登录。	Using the saved login ({0}); no new login needed.	保存済みのログイン（{0}）を使います。再ログインは不要です。	Usando la sesión guardada ({0}); no es necesario iniciar sesión de nuevo.
-connect_using_the_screen_now	ui	正在用副屏	Using the screen now	バックグラウンド画面を使用中	Usando la pantalla en segundo plano
-connect_usually_a_few_seconds	ui	通常几秒钟。	Usually a few seconds.	通常は数秒です。	Suele tardar unos segundos.
+connect_using_the_screen_now	ui	正在使用副屏	Using the screen now	バックグラウンド画面を使用中	Usando la pantalla en segundo plano
 connect_valid_for	ui	有效期	Valid for	有効期間	Validez
-connect_via	ui	通过 {0} 连接	Via {0}	{0}経由	Conexión mediante {0}
 connect_waiting_for_the_agent_to	ui	等待 agent 连接	Waiting for the agent to connect	エージェントの接続を待っています	Esperando conexión del agente
 connect_waiting_for_this_device_to	ui	等待批准这台设备	Waiting for this device to be approved	この端末の承認を待っています	Esperando la aprobación de este dispositivo
 connect_waiting_for_you	ui	待处理 {0} 项	{0} waiting for you	{0}が確認待ちです	{0} pendientes
@@ -709,13 +657,14 @@ connection_status_waiting	ui	等待 agent 接入	Waiting for an agent	エージ�
 consent_the_user_s_rules_for	ui	用户给这个 agent 定的规则里，“{0}”是不允许：{1} 没有做。不要换别的办法绕过；需要的话请用户在 Agent-VScreen › 接入 › 这个 agent 里改	The user's rules for this agent say "{0}" is not allowed: {1} was not done. Don't work around it; if needed, ask the user to change it in Agent-VScreen › Connect › this agent	このエージェントに対するユーザーのルールで「{0}」は許可されていません：{1}は実行されませんでした。回避しようとせず、必要なら Agent-VScreen › 接続 › このエージェントで変更するようユーザーに依頼してください	Las reglas del usuario para este agente indican que "{0}" no está permitido: no se realizó {1}. No lo evites con otro método; si es necesario, pide al usuario que lo cambie en Agent-VScreen › Conectar › este agente
 control_the_user_took_over_or	agent	这条命令执行期间用户接管或停止过副屏，页面可能已经变了，剩下的动作没有做。先看一眼现在的画面（act 不带步骤），再按新画面重发	The user took over or stopped the screen while this command ran, so the page may have changed; the rest of its actions were not done. Look at the screen now (act with no steps), then send what is still needed for the page you see
 control_the_user_took_over_the	agent	用户接管了副屏，这一步没有做（之后的步骤也不会做）。停下来告诉用户，等用户交还后先看一眼画面再继续	The user took over the screen; this step was not done (and the steps after it won't be). Stop and tell the user; once the user hands it back, look at the screen before going on
-detector_built_in_small_model	ui	内置小模型	Built-in small model	内蔵の小型モデル	Modelo pequeño integrado
+detector_built_in_small_model	ui	内置小模型 · 约 5 MB	Built-in model · ~5 MB	内蔵モデル · 約 5 MB	Modelo integrado · ~5 MB
+detector_download_failed	ui	下载失败 · 详情	Download failed · Details	ダウンロード失敗 · 詳細	Error de descarga · Detalles
 detector_downloading	ui	下载中 {0}%	Downloading {0}%	ダウンロード中{0}%	Descargando {0}%
 detector_enable_icon_finder	ui	开启无字图标识别	Enable icon finder	アイコン検出を有効化	Activar detector de iconos
-detector_finds_tappable_items_without_words	ui	在本机找出图标、×、开关这类没有文字的可点目标，agent 的元素列表里会多出“（无文字 图标）”，可以直接 tap #编号。	Finds tappable items without words (icons, ×, switches) on this phone; the agent's element list gains "(no text icon)" entries it can tap by #number.	この端末で文字のないタップ可能な要素（アイコン、×、スイッチ）を見つけます。エージェントの要素リストに「（文字なしアイコン）」が追加され、#番号でタップできます。	Detecta en este teléfono elementos tocables sin texto (iconos, ×, interruptores); la lista de elementos del agente incluirá entradas "(icono sin texto)" que se pueden tocar con tap #número.
+detector_finds_tappable_items_without_words	ui	在本机识别没有文字的按钮和开关。	Detects unlabeled buttons and switches on this device.	端末上で文字のないボタンやスイッチを検出します。	Detecta botones e interruptores sin texto en el dispositivo.
 detector_i_understand_turn_on	ui	已了解，开启	I understand, turn on	理解したのでオンにする	Entendido, activar
 detector_icon_without_text_detection	ui	无字图标识别	Icon without text detection	文字のないアイコンの検出	Detección de iconos sin texto
-detector_large_model_40_mb_slower	ui	大模型（约 40 MB，更慢，需下载）	Large model (~40 MB, slower, download)	大型モデル（約40 MB、低速、要ダウンロード）	Modelo grande (~40 MB, más lento, requiere descarga)
+detector_large_model_40_mb_slower	ui	大模型 · 约 40 MB	Large model · ~40 MB	大型モデル · 約 40 MB	Modelo grande · ~40 MB
 detector_license	ui	许可说明：	License: 	ライセンス：	Licencia: 
 detector_no_download_source_answered	ui	所有下载源都连不上：	No download source answered: 	どのダウンロード元も応答しませんでした：	Ninguna fuente de descarga respondió: 
 detector_no_larger_model_yet	ui	还没有更大的模型	No larger model yet	まだ大型モデルはありません	Aún no hay un modelo más grande
@@ -898,12 +847,16 @@ http_core_too_many_failed_verifications_try	agent	验证失败次数太多，{0}
 i18n_n_steps	ui	{0} 步	{0} steps	{0}ステップ	{0} pasos
 i18n_one_step	ui	1 步	1 step	1ステップ	1 paso
 image_policy_no_picture_attached_the_screen	agent	[没附图：画面和你上一张收到的图内容一样；要再看用 look]	[no picture attached: the screen shows the same as the last picture you got; look shows it again]
-kept_recall_done_note	agent	这一轮在 {0} 有一步没按预期、改过才做成：用 note <做法> 记下关键一步（下次进入这个应用、到这一页时会自动提示），能重复的整段用 note save 段名 "步骤" 存下。	This turn, a step in {0} went wrong and worked only after a change: keep the key step with note <how> (it is shown again on entering the app and on that page), and save a repeatable flow with note save <name> "<steps>".
+kept_recall_bare	agent		The saved before steps failed before your steps ran. Use act --bare to skip both before and after steps for this run.
+kept_recall_done_note	agent		A step in {0} worked only after a change. Keep the fix with note <how> to see it again on entering the app or page.
+kept_recall_field	agent		Reading the same region? Ask the user to confirm it with ask --field "<question>". Once you get field.id, reread it with look --field <id> in the same session on the same virtual display for up to 10 minutes.
 kept_recall_head	agent	【经验】以前记下的，先用（全部：note）：	[Kept] Kept before, use it first (all: note): 
 kept_recall_lessons	agent	示教和段 {0}	lessons and segments {0}
 kept_recall_more	agent	（还有 {0} 条）	 ({0} more)
 kept_recall_note_count	agent	经验 {0} 条	{0} notes
 kept_recall_notes	agent	经验 {0}	notes {0}
+kept_recall_popup	agent		For a recurring popup, use act --on "<cond> => <step>" for one run or note before "<steps>" for future runs. Never automate payment or authorization confirmations.
+kept_recall_segment	agent		Save a repeatable flow with note save <name> "<steps>" and reuse it with use <name>.
 kept_recall_shows	agent	（演示：{0}）	 (shows: {0})
 kept_recall_start_here	agent	【经验】这一页是「{0}」的起点：act "{1}"	[Kept] This page is where "{0}" starts: act "{1}"
 kept_recall_stuck_has	agent	【经验】没按预期时先看这个应用记下的：{0}（note 列出全部，note show 段名 看步骤）	[Kept] When a step goes wrong, check what is kept for this app first: {0} (note lists it all, note show <segment> shows the steps)
@@ -911,6 +864,7 @@ kept_recall_stuck_teach	agent	【经验】这一页已经 {0} 次没按预期，
 kept_recall_this_page	agent	（本页）	 (this page)
 kept_share_chooser	ui	分享示教与笔记	Share routines and notes	お手本とメモを共有	Compartir rutinas y notas
 kept_share_conflicts	ui	{0} 项与本机同名但内容不同：	{0} have the same name as one on this phone but differ:	{0} 件は端末内と同名で内容が異なります：	{0} elementos tienen el mismo nombre que otros de este teléfono, pero con contenido distinto:
+kept_share_counts	ui	新增 {0} · 冲突 {1} · 跳过 {2}	New {0} · Conflicts {1} · Skipped {2}	新規 {0} · 競合 {1} · スキップ {2}	Nuevos {0} · Conflictos {1} · Omitidos {2}
 kept_share_damaged	ui	文件已损坏或被修改（校验不符）	The file is damaged or was modified (checksum mismatch)	ファイルが破損しているか変更されています（チェックサム不一致）	El archivo está dañado o se modificó (la suma de verificación no coincide)
 kept_share_done	ui	导入完成：新增 {0} 项，替换 {1} 项，跳过 {2} 项	Import complete: {0} added, {1} replaced, {2} skipped	インポート完了：追加 {0} 件、置き換え {1} 件、スキップ {2} 件	Importación completada: {0} añadidos, {1} reemplazados, {2} omitidos
 kept_share_empty	ui	文件中没有可导入的内容	The file has nothing to import	インポートできる内容がありません	El archivo no contiene nada que importar
@@ -919,27 +873,25 @@ kept_share_failed	ui	无法读取文件	Could not read the file	ファイルを�
 kept_share_footer	ui	导出文件不含令牌、配对信息和截图，疑似密钥和联系方式会被隐去。	Exported files never include tokens, pairing data or screenshots. Anything that looks like a key or contact detail is hidden.	エクスポートしたファイルにはトークン、ペアリング情報、スクリーンショットは含まれません。キーや連絡先らしき文字列は伏せられます。	Los archivos exportados no incluyen tokens, datos de vinculación ni capturas de pantalla. Todo lo que parezca una clave o un dato de contacto se oculta.
 kept_share_from	ui	来源：{0}	Source: {0}	作成元：{0}	Origen: {0}
 kept_share_from_file	ui	从文件导入	Import from file	ファイルからインポート	Importar desde archivo
-kept_share_from_file_summary	ui	导入前会显示内容和冲突	Contents and conflicts are shown before importing	インポート前に内容と競合を表示します	Antes de importar se muestran el contenido y los conflictos
+kept_share_habit_conflict	ui	同名习惯只保留本机的。	Conflicting habits keep the local version.	競合する習慣は端末のものだけを残します。	Si hay hábitos en conflicto, se conserva solo la versión local.
 kept_share_hidden	ui	已隐去 {0} 处疑似密钥或联系方式	{0} items that look like keys or contact details were hidden	キーや連絡先らしき {0} 件を伏せました	Se ocultaron {0} elementos que parecen claves o datos de contacto
 kept_share_import	ui	导入	Import	インポート	Importar
 kept_share_import_title	ui	导入 {0} 个应用的内容	Import content for {0} apps	{0} 個のアプリの内容をインポート	Importar contenido de {0} aplicaciones
 kept_share_keep_both	ui	保留两份	Keep both	両方残す	Conservar ambos
-kept_share_keep_both_summary	ui	导入的项改名为“名称 (2)”	Imported ones are renamed "name (2)"	インポートしたものを「名前 (2)」に変更	Los elementos importados se renombran como "nombre (2)"
 kept_share_newer	ui	文件来自更新的版本，请先更新应用	The file is from a newer version. Update the app first	新しいバージョンのファイルです。先にアプリを更新してください	El archivo pertenece a una versión más reciente. Actualiza primero la aplicación
 kept_share_not_a_pack	ui	不是 Agent-VScreen 导出的文件	Not a file exported by Agent-VScreen	Agent-VScreen でエクスポートしたファイルではありません	No es un archivo exportado por Agent-VScreen
 kept_share_nothing	ui	暂无可导出的内容	Nothing to export	エクスポートできる内容はありません	No hay contenido para exportar
 kept_share_preview_dropped	ui	{0} 项格式无效，已忽略	{0} invalid, ignored	{0} 件は形式が無効なため無視しました	{0} no válidos, omitidos
 kept_share_preview_full	ui	{0} 项超出每个应用的上限，将跳过	{0} over the per-app limit, will be skipped	{0} 件はアプリごとの上限を超えるためスキップします	{0} superan el límite por aplicación y se omitirán
-kept_share_preview_new	ui	新增 {0} 项	{0} new	新規 {0} 件	{0} nuevos
 kept_share_preview_same	ui	{0} 项已存在	{0} already on this phone	{0} 件は登録済み	{0} ya existen en este teléfono
 kept_share_replace	ui	用导入的替换	Replace with imported	インポートしたもので置き換え	Reemplazar por los importados
+kept_share_replace_warning	ui	覆盖本机冲突项并删除原示教截图，无法撤销。	Overwrites conflicting local items and deletes their screenshots. Cannot be undone.	競合する端末の項目を上書きし、元のスクリーンショットを削除します。元に戻せません。	Sobrescribe los elementos locales en conflicto y borra sus capturas. No se puede deshacer.
 kept_share_save_file	ui	保存为文件	Save to file	ファイルに保存	Guardar como archivo
 kept_share_saved	ui	已保存	Saved	保存しました	Guardado
 kept_share_settings_title	ui	示教与笔记的导入导出	Import and export routines	お手本とメモのインポート・エクスポート	Importación y exportación de rutinas
 kept_share_share	ui	分享	Share	共有	Compartir
 kept_share_share_all	ui	分享全部	Share all	すべて共有	Compartir todo
 kept_share_skip	ui	跳过	Skip	スキップ	Omitir
-kept_share_skip_summary	ui	保留本机的	Keep the ones on this phone	端末内のものを残す	Conservar los de este teléfono
 kept_share_source_saved	ui	导入的脚本	imported routine	インポートしたスクリプト	rutina importada
 kept_share_source_taught	ui	导入的示教	imported lesson	インポートしたお手本	lección importada
 kept_share_summary	ui	{0} 个应用 · {1} 个示教 · {2} 条笔记和习惯	{0} apps · {1} routines · {2} notes and habits	{0} 個のアプリ · {1} 件のお手本 · {2} 件のメモと習慣	{0} aplicaciones · {1} rutinas · {2} notas y hábitos
@@ -1066,9 +1018,8 @@ overview_background_screen_paused_power_saving	ui	副屏已暂停（省电）	Ba
 overview_connect_an_agent	ui	连接 agent	Connect an agent	エージェントを接続	Conectar un agente
 overview_connect_an_agent_2	ui	接入一个 agent	Connect an agent	エージェントを接続	Conectar un agente
 overview_connect_an_agent_to_this	ui	将 agent 连接到这台手机	Connect an agent to this phone	この端末にエージェントを接続	Conectar un agente a este teléfono
-overview_connected_but_it_has_not	ui	已连接，但未确认保存能力说明。未保存时，新对话中的 agent 可能不知道可以使用本机。点按查看是哪个 agent。	Connected, but it has not confirmed where it saved the ability note. Without it, new conversations may not know they can use this phone. Tap to see which agent.	接続済みですが、機能メモの保存先が確認されていません。保存されていないと、新しい会話のエージェントはこの端末を使えることを知らない可能性があります。タップしてどのエージェントか確認します。	Conectado, pero no ha confirmado dónde guardó la nota de capacidades. Sin ella, es posible que las conversaciones nuevas no sepan que pueden usar este teléfono. Toca para ver qué agente es.
 overview_could_not_open_it	ui	打开失败	Could not open it	開けませんでした	No se pudo abrir
-overview_everything_stops_including_public_and	ui	全部停止，包括公网和远程访问；离开应用后无后台进程。	Everything stops, including public and remote access; nothing runs in the background after you leave.	公開アクセスとリモートアクセスを含め、すべて停止します。アプリを離れた後はバックグラウンドで実行しません。	Todo se detiene, incluido el acceso público y remoto; al salir de la aplicación no queda nada en ejecución en segundo plano.
+overview_everything_stops_including_public_and	ui	停止服务、远程访问和预约	Stops service, remote access and schedules	サービス、リモート接続、予約を停止	Detiene el servicio, el acceso remoto y las tareas programadas
 overview_first_connection	ui	首次连接	First connection	初回接続	Primera conexión
 overview_fix	ui	修复	Fix	修復	Solucionar
 overview_fixing	ui	正在修复…	Fixing…	修復中…	Solucionando…
@@ -1081,17 +1032,16 @@ overview_is_using_the_background_screen	ui	「{0}」正在使用副屏。	"{0}" 
 overview_is_waiting_for_the_background	ui	「{0}」正在等待使用副屏	"{0}" is waiting for the background screen	「{0}」がバックグラウンド画面の使用を待っています	"{0}" está esperando para usar la pantalla en segundo plano
 overview_it_gives_way_within_min	ui	它安静 {0} 分钟内就会让出，「{1}」会自己再试。	It gives way within {0} min of quiet; "{1}" retries by itself.	{0}分操作がなければ譲ります。「{1}」は自動で再試行します。	La liberará tras {0} min de inactividad; "{1}" lo reintentará automáticamente.
 overview_just_now	ui	最近	Just now	たった今	Reciente
-overview_keeps_running_with_a_persistent	ui	保持运行，通知栏常驻；本机和其它设备上的 agent 可随时连接	Keeps running with a persistent notification; agents on this and other devices can connect any time	常に実行し、通知を表示し続けます。この端末と他の端末のエージェントがいつでも接続できます	Se mantiene en ejecución con una notificación permanente; los agentes de este y otros dispositivos pueden conectarse en cualquier momento
+overview_keeps_running_with_a_persistent	ui	随时可连接 · 常驻通知	Always available · Persistent notification	常時接続可能 · 通知を常時表示	Siempre disponible · Notificación permanente
 overview_last	ui	上次：	Last: 	前回：	Última vez: 
 overview_name_it_copy_the_setup	ui	填写名称，复制接入消息并发给 agent	Name it, copy the setup message, send it to the agent	名前を付け、接続メッセージをコピーしてエージェントに送ります	Asigna un nombre, copia el mensaje de configuración y envíaselo al agente
 overview_needs_you	ui	需要你处理	Needs you	対応が必要	Requiere tu atención
 overview_new_conversations_will_know_they	ui	新对话中的 agent 也知道可以使用本机	New conversations will know they can use this phone	新しい会話のエージェントも、この端末を使えることを知っています	Los agentes de las conversaciones nuevas también sabrán que pueden usar este teléfono
 overview_next_have_the_agent_save	ui	下一步：让 agent 保存能力说明	Next: have the agent save the ability note	次へ：エージェントに機能メモを保存させる	Siguiente: pide al agente que guarde la nota de capacidades
 overview_no_agent_has_used_it	ui	尚无 agent 使用记录	No agent has used it yet	まだエージェントの使用はありません	Ningún agente lo ha usado todavía
-overview_not_running_normally_starts_when	ui	平时不运行；本机 agent 发出命令或预约时间到时自动启动，空闲后自动停止。远程和公网仅在运行时在线	Not running normally. Starts when a local agent sends a command or a schedule is due, and stops when idle. Remote and public access are online only while it runs.	通常は実行しません。この端末のエージェントがコマンドを送るか予約時刻になると起動し、アイドル時に自動停止します。リモートと公開アクセスは実行中のみオンラインです。	Normalmente no está en ejecución. Se inicia cuando un agente local envía un comando o llega la hora de una tarea programada, y se detiene al quedar inactivo. El acceso remoto y público solo está en línea mientras se ejecuta.
+overview_not_running_normally_starts_when	ui	收到本机命令或预约到点时启动，空闲时休眠	Wakes for local commands or schedules. Sleeps when idle.	端末の命令や予約で起動し、待機時は休止	Se activa con órdenes locales o tareas programadas y se suspende en reposo.
 overview_off	ui	关闭	Off	オフ	Desactivado
 overview_on_demand_ready_to_open	ui	按需待命：手动打开应用或 agent 调用时自动唤醒	On demand: wakes automatically when you open an app or an agent connects	オンデマンド待機中：アプリを開くかエージェント接続時に自動起動します	Bajo demanda: se activa automáticamente al abrir una app o al conectarse un agente
-overview_once_connected_the_agent_operates	ui	连接后，agent 会在后台副屏中操作应用，不占用你正在使用的主屏。	Once connected, the agent operates apps on the background screen, not on the screen you are using.	接続すると、エージェントは使用中の画面ではなく、バックグラウンド画面でアプリを操作します。	Una vez conectado, el agente opera las aplicaciones en la pantalla en segundo plano, sin ocupar la pantalla principal que estás usando.
 overview_once_the_agent_follows_the	ui	agent 按接入消息完成配置后会自动连接	Once the agent follows the setup message, it connects automatically	エージェントが接続メッセージに従って設定すると、自動で接続されます	Cuando el agente siga el mensaje de configuración, se conectará automáticamente
 overview_open	ui	打开	Open	開く	Abrir
 overview_open_app	ui	打开应用	Open app	アプリを開く	Abrir aplicación
@@ -1107,6 +1057,7 @@ overview_scheduled	ui	预约	Scheduled	予約	Programado
 overview_screen	ui	副屏	Screen	画面	Pantalla
 overview_screen_released	ui	已结束当前占用并释放副屏	Ended current session and released the background screen	現在の占有を終了し副画面を解放しました	Sesión finalizada y pantalla secundaria liberada
 overview_service	ui	服务	Service	サービス	Servicio
+overview_service_error	ui	服务异常 · 详情	Service error · Details	サービスエラー · 詳細	Error del servicio · Detalles
 overview_service_off	ui	服务已关闭	Service off	サービスはオフ	Servicio desactivado
 overview_setup_step_left_one	ui	还差 {0} 项配置	1 setup step left	設定があと{0}項目	Falta 1 paso de configuración
 overview_setup_steps_left	ui	还差 {0} 项配置	{0} setup steps left	設定があと{0}項目	Faltan {0} pasos de configuración
@@ -1187,16 +1138,14 @@ public_access_allow_port_443_in_your	ui	在 Tailscale 管理页的 ACL / Funnel 
 public_access_authorized_clients_are_not_affected	ui	已授权的客户端不受影响	Authorized clients are not affected	承認済みのクライアントには影響しません	Los clientes autorizados no se ven afectados
 public_access_authorized_public_clients	ui	已授权的公网客户端 · {0}	Authorized public clients · {0}	承認済みの公開クライアント · {0}	Clientes públicos autorizados · {0}
 public_access_authtoken_entered	ui	已填写 authtoken	Authtoken entered	Authtoken 入力済み	Authtoken introducido
-public_access_built_in_tailscale_connected_to	ui	内置 Tailscale 已登录官方服务器	Built-in Tailscale connected to official server	内蔵 Tailscale が公式サーバーに接続しました	Tailscale integrado conectado al servidor oficial
+public_access_built_in_tailscale_connected_to	ui	内置 Tailscale 官方账号	Official Tailscale account (built-in)	内蔵 Tailscale の公式アカウント	Cuenta oficial de Tailscale integrado
 public_access_checked_automatically_once_built_in	ui	连上官方内置 Tailscale 后自动检查	Checked automatically once built-in Tailscale is connected	内蔵 Tailscale が接続されると自動で確認します	Se comprueba automáticamente cuando Tailscale integrado se conecta
 public_access_checking	ui	正在检查…	Checking…	確認中…	Comprobando…
 public_access_clipboard_is_empty	ui	剪贴板是空的	Clipboard is empty	クリップボードが空です	El portapapeles está vacío
 public_access_close_window_now	ui	立即关闭窗口	Close window now	今すぐウィンドウを閉じる	Cerrar ventana ahora
-public_access_complete_all_items_above_first	ui	请先完成上方全部 {0} 项前提条件，回到 App 会自动重查。	Complete all {0} items above first; returning to the app rechecks automatically.	先に上の{0}項目をすべて完了してください。アプリに戻ると自動で再確認します。	Completa primero los {0} requisitos anteriores; al volver a la aplicación se comprobarán automáticamente.
 public_access_confirm_https_and_funnel_are	ui	在 Tailscale 管理页确认 HTTPS 和 Funnel 已开启	Confirm HTTPS and Funnel are enabled in Tailscale Admin	Tailscale 管理画面で HTTPS と Funnel が有効か確認	Confirma que HTTPS y Funnel estén activados en el panel de administración de Tailscale
 public_access_connect	ui	去连接	Connect	接続	Conectar
 public_access_copy_it_from_your_authtoken	ui	ngrok 后台 Your Authtoken 页面复制	Copy it from Your Authtoken in the ngrok dashboard	ngrok ダッシュボードの Your Authtoken からコピーしてください	Cópialo desde Your Authtoken en el panel de ngrok
-public_access_copy_mcp_url	ui	复制 MCP 地址	Copy MCP URL	MCP URL をコピー	Copiar URL de MCP
 public_access_enable_funnel	ui	去开启 Funnel	Enable Funnel	Funnel を有効化	Activar Funnel
 public_access_enable_funnel_in_your_tailscale	ui	需在 Tailscale 策略中开启 Funnel 权限，完成后回到本页自动重查。	Enable Funnel in your Tailscale policy, then return here to recheck automatically.	Tailscale のポリシーで Funnel を有効にしてから戻ってください。自動で再確認します。	Hay que activar el permiso de Funnel en la política de Tailscale. Después, vuelve a esta pantalla para que se compruebe automáticamente.
 public_access_enable_https	ui	去开启 HTTPS	Enable HTTPS	HTTPS を有効化	Activar HTTPS
@@ -1205,26 +1154,23 @@ public_access_enable_https_certificates_under_tailscal	ui	在 Tailscale 管理�
 public_access_enabled	ui	已开启	Enabled	有効	Activado
 public_access_enabling_public_access_and_approving	ui	公网开启与客户端配对必须通过生物识别或锁屏密码确认，不允许长按确认。	Enabling public access and approving cloud clients require biometric or PIN lock confirmation.	公開アクセスのオンとクラウドクライアントの承認には、生体認証または PIN による確認が必要です。	Activar el acceso público y aprobar clientes en la nube requiere confirmación con biometría o con el PIN de bloqueo; no se permite confirmar con pulsación larga.
 public_access_enabling_public_access_and_approving_2	ui	公网开启与客户端配对必须通过生物识别或锁屏密码确认。	Enabling public access and approving cloud clients require biometric or PIN confirmation.	公開アクセスの有効化とクラウドクライアントの承認には生体認証または PIN の確認が必要です。	Activar el acceso público y aprobar clientes en la nube requiere confirmación con biometría o con el PIN de bloqueo.
-public_access_experimental_for_cloud_mcp_clients	ui	实验性功能 · 供云端 MCP 客户端连接 · {0}	Experimental · For cloud MCP clients · {0}	試験的 · クラウド MCP クライアント向け · {0}	Experimental · Para clientes MCP en la nube · {0}
 public_access_find_a_request_by_its	ui	用配对码找回请求	Find a request by its code	コードでリクエストを探す	Buscar una solicitud con su código
-public_access_funnel_acl_enabled	ui	Funnel 权限已开启	Funnel ACL enabled	Funnel ACL 有効	Permiso de Funnel activado
+public_access_funnel_acl_enabled	ui	Funnel 权限	Funnel permission	Funnel 権限	Permiso de Funnel
 public_access_funnel_allowed_for_this_device	ui	已允许当前设备使用 Funnel	Funnel allowed for this device	この端末で Funnel を許可済み	Funnel permitido para este dispositivo
 public_access_funnel_failed_to_start	ui	Funnel 启动失败	Funnel failed to start	Funnel の起動に失敗しました	No se pudo iniciar Funnel
 public_access_funnel_is_not_enabled_in	ui	Tailscale ACL 未开启 Funnel 权限	Funnel is not enabled in Tailscale ACL	Tailscale の ACL で Funnel が有効になっていません	El permiso de Funnel no está activado en la ACL de Tailscale
 public_access_grant_the_funnel_node_attribute	ui	在 Tailscale 管理页 › Access Controls 中为该设备开启 funnel 节点属性（nodeAttrs），然后重试。	Grant the "funnel" node attribute in Tailscale Admin › Access Controls for this device, then retry.	Tailscale 管理画面 › Access Controls で、この端末に "funnel" ノード属性を付与してから再試行してください。	Concede el atributo de nodo "funnel" (nodeAttrs) a este dispositivo en el panel de administración de Tailscale › Access Controls y vuelve a intentarlo.
 public_access_headscale_does_not_support_funnel	ui	Headscale 不支持 Funnel	Headscale does not support Funnel	Headscale は Funnel に対応していません	Headscale no admite Funnel
-public_access_https_certificate_is_ready_cloud	ui	HTTPS 证书已就绪，云端 MCP 客户端可连接下方地址。24 小时无已认证请求自动关闭，App 更新后恢复关闭。	HTTPS certificate is ready. Cloud MCP clients can connect below. Auto-closes after 24 h with no authenticated requests and resets to off after app updates.	HTTPS 証明書の準備ができました。下からクラウド MCP クライアントを接続できます。認証済みのリクエストが24時間ないと自動で閉じ、アプリの更新後はオフに戻ります。	Certificado HTTPS listo. Los clientes MCP en la nube pueden conectarse a la dirección siguiente. Se desactiva automáticamente tras 24 h sin solicitudes autenticadas y vuelve a quedar desactivado tras actualizar la app.
 public_access_https_certificates_are_not_enabled	ui	Tailscale 未开启 HTTPS 证书	HTTPS certificates are not enabled in Tailscale	Tailscale で HTTPS 証明書が有効になっていません	Los certificados HTTPS no están habilitados en Tailscale
-public_access_https_certificates_enabled	ui	HTTPS 证书已开启	HTTPS certificates enabled	HTTPS 証明書有効	Certificados HTTPS habilitados
+public_access_https_certificates_enabled	ui	HTTPS 证书	HTTPS certificates	HTTPS 証明書	Certificados HTTPS
 public_access_i_understand_these_risks_remember	ui	我已了解以上风险（记住本次同意）	I understand these risks (remember)	これらのリスクを理解しました（次回から確認しない）	Entiendo estos riesgos (recordar)
 public_access_look_only	ui	只看	Look only	見るだけ	Solo ver
 public_access_look_operate	ui	看和操作	Look & operate	見る・操作する	Ver y operar
 public_access_mcp_url	ui	MCP 地址	MCP URL	MCP URL	URL de MCP
-public_access_new_clients_can_initiate_pairing	ui	现在可以发起新客户端配对；批准后会自动关闭。	New clients can initiate pairing now; the window closes automatically after approval.	新しいクライアントが今ペアリングを始められます。承認するとウィンドウは自動で閉じます。	Ahora se puede iniciar la vinculación de clientes nuevos; la ventana se cierra automáticamente tras la aprobación.
+public_access_new_clients_can_initiate_pairing	ui	配对窗口在批准后自动关闭。	The pairing window closes after approval.	承認するとペアリング受付は自動で終了します。	La ventana de vinculación se cierra tras aprobar la solicitud.
 public_access_no_authenticated_public_requests_for	ui	24 小时没有已认证的公网请求，已自动关闭 {0}。需要时可在页面里重新开启。	No authenticated public requests for 24 hours, so {0} was turned off. Re-enable when needed.	24時間認証済みの公開リクエストがなかったため、{0}をオフにしました。必要になったら再度有効にしてください。	No hubo solicitudes públicas autenticadas durante 24 horas, por lo que {0} se desactivó. Se puede volver a activar cuando sea necesario.
-public_access_no_authorized_public_clients_yet	ui	还没有已授权的公网客户端。	No authorized public clients yet.	承認済みの公開クライアントはまだありません。	Aún no hay clientes públicos autorizados.
-public_access_no_domain_needed_a_ts	ui	无需域名；地址为 *.ts.net；需要官方 Tailscale 账号	No domain needed; a *.ts.net address; needs an official Tailscale account	ドメイン不要。*.ts.net のアドレス。公式 Tailscale アカウントが必要	No se necesita dominio; la dirección es *.ts.net; requiere una cuenta oficial de Tailscale
-public_access_no_domain_needed_free_accounts	ui	无需域名；免费账号送一个固定域名；需要 ngrok 账号；也适用于 Headscale	No domain needed; free accounts get one static domain; needs an ngrok account; also works with Headscale	ドメイン不要。無料アカウントで固定ドメインが1つ。ngrok アカウントが必要。Headscale でも使えます	No se necesita dominio; las cuentas gratuitas incluyen un dominio estático; requiere una cuenta de ngrok; también compatible con Headscale
+public_access_no_domain_needed_a_ts	ui	*.ts.net	*.ts.net	*.ts.net	*.ts.net
+public_access_no_domain_needed_free_accounts	ui	免费固定域名	Free static domain	無料の固定ドメイン	Dominio fijo gratuito
 public_access_no_waiting_pairing_request_matches	ui	没有找到对应的待配对请求，请核对配对码是否输错。	No waiting pairing request matches this code. Please double-check it.	このコードに一致する待機中のペアリング要求はありません。もう一度確認してください。	No hay ninguna solicitud de vinculación pendiente que coincida con este código. Comprueba que esté bien escrito.
 public_access_only_allow_new_pairings_during	ui	仅在手动开启窗口时允许新配对	Only allow new pairings during a manual window	手動で受付を開いたときだけ新しいペアリングを許可	Permitir vinculaciones nuevas solo durante una ventana manual
 public_access_open_pairing_window_3_min	ui	开启配对窗口（3 分钟）	Open pairing window (3 min)	ペアリング受付を開く（3分）	Abrir ventana de vinculación (3 min)
@@ -1236,13 +1182,12 @@ public_access_open_tailscale_dns	ui	打开 Tailscale DNS	Open Tailscale DNS	Tail
 public_access_open_the_app_to_inspect	ui	请打开 App 查看原因	Open the app to inspect the error	アプリを開いてエラーを確認	Abre la app para ver el error
 public_access_pairing	ui	配对	Pairing	ペアリング	Vinculación
 public_access_pairing_code_must_be_8	ui	配对码应为 8 位字母或数字（如 ABCD-EFGH，不含 0/O/1/I）。	Pairing code must be 8 letters/digits (e.g. ABCD-EFGH, without 0/O/1/I).	ペアリングコードは英数字8文字です（例：ABCD-EFGH。0/O/1/I は使いません）。	El código de vinculación debe tener 8 letras o dígitos (p. ej., ABCD-EFGH, sin 0/O/1/I).
-public_access_pairing_window_open_left	ui	配对窗口已开启 · 剩余 {0}	Pairing window open · {0} left	ペアリング受付中 · 残り{0}	Ventana de vinculación abierta · {0} restantes
 public_access_paste	ui	粘贴	Paste	貼り付け	Pegar
-public_access_phone_screen_lock_is_set	ui	手机已设置锁屏密码	Phone screen lock is set	端末の画面ロックが設定済み	El teléfono tiene bloqueo de pantalla configurado
+public_access_phone_screen_lock_is_set	ui	锁屏密码	Screen lock	画面ロック	Bloqueo de pantalla
 public_access_port_443_allowed	ui	允许 443 端口	Port 443 allowed	ポート443許可済み	Puerto 443 permitido
-public_access_port_443_allowed_for_funnel	ui	443 端口可用于 Funnel	Port 443 allowed for Funnel	Funnel でポート443許可済み	Puerto 443 permitido para Funnel
+public_access_port_443_allowed_for_funnel	ui	Funnel 端口 443	Funnel port 443	Funnel ポート 443	Puerto 443 de Funnel
 public_access_port_443_is_not_allowed	ui	Tailscale 不允许 443 端口开启 Funnel	Port 443 is not allowed for Funnel	Funnel でポート443が許可されていません	Tailscale no permite el puerto 443 para Funnel
-public_access_prerequisites	ui	开启前提清单	Prerequisites	前提条件	Requisitos previos
+public_access_prerequisites	ui	开启检查	Checks	事前確認	Comprobaciones
 public_access_public_access_failed_to_start	ui	公网接入启动失败	Public access failed to start	公開アクセスの起動に失敗しました	No se pudo iniciar el acceso público
 public_access_public_access_fetching_certificate	ui	公网接入正在申请证书	Public access: fetching certificate	公開アクセス：証明書を取得中	Acceso público: obteniendo certificado
 public_access_public_access_is_on	ui	公网接入已开启	Public access is on	公開アクセスはオン	Acceso público activado
@@ -1258,7 +1203,7 @@ public_access_querying_tailscale_for_https_and	ui	正在向 Tailscale 查询 HTT
 public_access_ready_for_biometric_or_screen	ui	可用于生物识别或锁屏密码确认	Ready for biometric or screen-lock confirmation	生体認証または画面ロックでの確認の準備完了	Disponible para confirmación biométrica o con bloqueo de pantalla
 public_access_recheck	ui	重新检查	Recheck	再確認	Volver a comprobar
 public_access_requesting_https_certificate	ui	正在申请 HTTPS 证书	Requesting HTTPS certificate	HTTPS 証明書を要求中	Solicitando certificado HTTPS
-public_access_requesting_https_certificate_first_time	ui	正在申请 HTTPS 证书，首次约 30–60 秒。	Requesting HTTPS certificate; first time takes ~30–60 seconds.	HTTPS 証明書を要求中です。初回は約30〜60秒かかります。	Solicitando certificado HTTPS; la primera vez tarda unos 30–60 segundos.
+public_access_requesting_https_certificate_first_time	ui	首次约 30–60 秒	First time: 30–60 s	初回は約30〜60秒	Primera vez: 30–60 s
 public_access_retry	ui	重试	Retry	再試行	Reintentar
 public_access_revoke_all_public_clients	ui	撤销全部公网客户端	Revoke all public clients	すべての公開クライアントを取り消す	Revocar todos los clientes públicos
 public_access_revoked_public_clients	ui	已撤销 {0} 个公网客户端	Revoked {0} public clients	{0}件の公開クライアントを取り消しました	Se revocaron {0} clientes públicos
@@ -1276,29 +1221,25 @@ public_access_starting_tailscale_funnel	ui	正在启动 Tailscale Funnel…	Star
 public_access_static_domain_entered	ui	已填写固定域名	Static domain entered	固定ドメイン入力済み	Dominio estático introducido
 public_access_status	ui	运行状态	Status	状態	Estado
 public_access_switch_to_the_json_editor	ui	切到 JSON editor，在最外层加上这段；已有 nodeAttrs 就只加中间那一条。	Switch to the JSON editor and add this at the top level; if nodeAttrs already exists, add only the middle entry.	JSON エディターに切り替えて、最上位にこれを追加してください。nodeAttrs がすでにある場合は、中央の項目だけを追加します。	Cambia al editor JSON y añade esto en el nivel superior; si nodeAttrs ya existe, añade solo la entrada central.
-public_access_switching_channel_turns_the_current	ui	切换通道会先关闭当前的公网接入；已授权的客户端需要用新地址重新配对。	Switching channel turns the current public access off; authorized clients need to pair again with the new address.	チャネルを切り替えると今の公開アクセスはオフになり、承認済みのクライアントは新しいアドレスで再ペアリングが必要です。	Al cambiar de canal se desactivará el acceso público actual; los clientes autorizados deberán vincularse de nuevo con la nueva dirección.
+public_access_switching_channel_turns_the_current	ui	切换会关闭当前通道，需用新地址重新配对。	Switching closes this channel. Pair again with the new address.	切替時は現在の接続が切れ、新しいアドレスで再ペアリングが必要です。	El cambio cierra el canal actual. Vuelve a vincular con la nueva dirección.
 public_access_tailscale_policy_does_not_allow	ui	Tailscale 策略不允许 443 端口开启 Funnel。	Tailscale policy does not allow port 443 for Funnel.	Tailscale のポリシーで Funnel のポート443が許可されていません。	La política de Tailscale no permite el puerto 443 para Funnel.
 public_access_tap_again_to_revoke_all	ui	再点一次确认撤销全部公网客户端	Tap again to revoke all public clients	もう一度タップですべての公開クライアントを取り消し	Toca de nuevo para confirmar la revocación de todos los clientes públicos
 public_access_the_domain_under_domains_in	ui	ngrok 后台 Domains 页面里的域名（免费账号有一个），例如 name.ngrok-free.app	The domain under Domains in the ngrok dashboard (free accounts get one), e.g. name.ngrok-free.app	ngrok ダッシュボードの Domains にあるドメイン（無料アカウントにも1つあります）、例：name.ngrok-free.app	El dominio que aparece en Domains en el panel de ngrok (las cuentas gratuitas incluyen uno), p. ej., name.ngrok-free.app
 public_access_the_hostname_added_under_the	ui	隧道里“公共主机名”添加的域名，例如 phone.example.com	The hostname added under the tunnel's Public Hostname, e.g. phone.example.com	トンネルの Public Hostname に追加したホスト名、例：phone.example.com	El nombre de host añadido en Public Hostname del túnel, p. ej., phone.example.com
-public_access_the_setup_steps_are_right	ui	{0}：开通步骤就在下面	{0}: the setup steps are right below	{0}：設定手順はすぐ下にあります	{0}: los pasos de configuración están justo debajo
 public_access_this_pairing_request_expired_or	ui	这条配对请求已过期或已处理，请在客户端重新发起连接。	This pairing request expired or was already handled. Start pairing again from the client.	このペアリング要求は期限切れか処理済みです。クライアントからもう一度ペアリングを始めてください。	Esta solicitud de vinculación caducó o ya se procesó. Inicia la vinculación de nuevo desde el cliente.
 public_access_too_many_pairing_requests_are	ui	待确认的配对请求过多，请先处理“待处理”中的请求。	Too many pairing requests are waiting. Handle the requests under Pending first.	確認待ちのペアリングリクエストが多すぎます。先に「対応待ち」のリクエストを処理してください。	Hay demasiadas solicitudes de vinculación en espera. Gestiona primero las de Pendientes.
 public_access_tunnel	ui	隧道 {0}…	Tunnel {0}…	トンネル{0}…	Túnel {0}…
 public_access_tunnel_token_entered	ui	已填写隧道令牌	Tunnel token entered	トンネルトークン入力済み	Token del túnel introducido
 public_access_turn_off_public_access	ui	关闭公网接入	Turn off public access	公開アクセスをオフにする	Desactivar acceso público
 public_access_turn_on_public_access	ui	开启公网接入	Turn on public access	公開アクセスをオンにする	Activar acceso público
-public_access_turning_off_public_access_does	ui	关闭公网接入不会撤销已授权的客户端；要彻底断开请在下方撤销全部公网客户端。	Turning off public access does not revoke authorized clients; revoke them below if needed.	公開アクセスをオフにしても承認済みクライアントは取り消されません。必要なら下で取り消してください。	Desactivar el acceso público no revoca los clientes autorizados; revócalos abajo si es necesario.
-public_access_uses_your_own_domain_needs	ui	使用你自己的域名；需要 Cloudflare 账号；也适用于 Headscale	Uses your own domain; needs a Cloudflare account; also works with Headscale	自分のドメインを使います。Cloudflare アカウントが必要。Headscale でも使えます	Usa tu propio dominio; requiere una cuenta de Cloudflare; también compatible con Headscale
+public_access_turning_off_public_access_does	ui	关闭公网接入不会撤销客户端授权。	Turning off public access does not revoke client access.	公開アクセスをオフにしてもクライアントの承認は残ります。	Desactivar el acceso público no revoca las autorizaciones.
+public_access_uses_your_own_domain_needs	ui	自有域名	Your own domain	独自ドメイン	Dominio propio
 public_access_verify_confirm	ui	核对并确认	Verify & confirm	認証して確認	Verificar y confirmar
 public_access_view	ui	查看	View	画面を見る	Ver
 public_access_view_status	ui	查看状态	View status	状態を見る	Ver estado
-public_access_waiting_for_funnel_startup_and	ui	正在等待 Funnel 启动并申请 HTTPS 证书。	Waiting for Funnel startup and HTTPS certificate.	Funnel の起動と HTTPS 証明書を待っています。	Esperando a que se inicie Funnel y se obtenga el certificado HTTPS.
-public_access_who_it_suits_and_common	ui	适合谁和常见问题	Who it suits and common problems	向いている人とよくある問題	Para quién es y problemas comunes
 public_guide_a_new_hostname_s_certificate	ui	新域名的证书要几分钟；免费证书不覆盖多级子域名（a.b.example.com），请用 phone.example.com 这样的一级子域名。	A new hostname's certificate takes minutes; the free certificate does not cover multi-level subdomains (a.b.example.com), use one level like phone.example.com.	新しいホスト名の証明書には数分かかります。無料の証明書は多階層サブドメイン（a.b.example.com）に対応しないため、phone.example.com のような1階層にしてください。	El certificado de un nombre de host nuevo tarda unos minutos; el certificado gratuito no cubre subdominios de varios niveles (a.b.example.com), usa uno de un solo nivel, como phone.example.com.
 public_guide_add_the_public_hostname_pointing	ui	添加公网域名，指向手机	Add the public hostname, pointing at the phone	端末を指すパブリックホスト名を追加	Añadir el nombre de host público que apunta al teléfono
 public_guide_add_your_domain_to_cloudflare	ui	在 Cloudflare 添加你的域名（免费计划即可），按提示到域名注册商处把域名服务器（NS）改成 Cloudflare 给的两个。生效通常几分钟到几小时，状态变为“有效”后继续。已经托管在 Cloudflare 的域名跳过这步。	Add your domain to Cloudflare (the free plan is enough) and, as prompted, change its nameservers at your registrar to the two Cloudflare gives. This takes minutes to hours; continue once it shows Active. Skip if the domain is already on Cloudflare.	ドメインを Cloudflare に追加し（無料プランで十分）、案内に従ってレジストラでネームサーバーを Cloudflare が示す2つに変更します。数分から数時間かかります。Active と表示されたら次へ進んでください。すでに Cloudflare にある場合は飛ばしてかまいません。	Añade tu dominio a Cloudflare (basta el plan gratuito) y, siguiendo las indicaciones, cambia en tu registrador los servidores de nombres (NS) por los dos que te da Cloudflare. Puede tardar de unos minutos a unas horas; continúa cuando aparezca como Activo. Omite este paso si el dominio ya está en Cloudflare.
-public_guide_address_give_it_to_the	ui	地址：{0}（自检通过后再交给客户端）	Address: {0} (give it to the client after the self-test passes)	アドレス：{0}（セルフテストに合格してからクライアントに渡してください）	Dirección: {0} (entrégala al cliente cuando la autocomprobación sea correcta)
 public_guide_allow_funnel_for_this_phone	ui	允许这台手机使用 Funnel	Allow Funnel for this phone	この端末に Funnel を許可	Permitir Funnel para este teléfono
 public_guide_an_ngrok_client_is_already	ui	已有 ngrok 客户端在线（ERR_NGROK_108）	An ngrok client is already online (ERR_NGROK_108)	ngrok クライアントがすでにオンラインです（ERR_NGROK_108）	Ya hay un cliente de ngrok en línea (ERR_NGROK_108)
 public_guide_authtoken	ui	authtoken	Authtoken	Authtoken	authtoken
@@ -1328,7 +1269,6 @@ public_guide_enter_the_full_hostname_below	ui	在下面填刚才的完整域名�
 public_guide_enter_the_hostname_and_turn	ui	填写域名并开启	Enter the hostname and turn it on	ホスト名を入力してオンにする	Introducir el nombre de host y activarlo
 public_guide_free_accounts_allow_one_ngrok	ui	免费账号同时只能一个 ngrok 在线：关掉电脑等其它地方的 ngrok，或在后台 Agents 页面断开。	Free accounts allow one ngrok online at a time: stop ngrok elsewhere, or disconnect it under Agents in the dashboard.	無料アカウントでは同時にオンラインにできる ngrok は1つだけです。他の場所の ngrok を止めるか、ダッシュボードの Agents で切断してください。	Las cuentas gratuitas permiten un solo ngrok en línea a la vez: detén ngrok en otros lugares, como el ordenador, o desconéctalo en Agents, en el panel.
 public_guide_funnel_not_allowed_or_port	ui	提示 Funnel 未授权或 443 不可用	Funnel not allowed or port 443 unavailable	Funnel が許可されていないか、ポート443が使えません	Funnel no autorizado o puerto 443 no disponible
-public_guide_further_down_this_page	ui	在本页下方：	Further down this page: 	このページの下の方：	En esta página, más abajo: 
 public_guide_give_the_address_to_the	ui	把地址交给云端客户端	Give the address to the cloud client	アドレスをクラウドクライアントに渡す	Entregar la dirección al cliente en la nube
 public_guide_headscale_has_no_funnel_use	ui	Headscale 没有 Funnel，请改用 Cloudflare Tunnel 或 ngrok。	Headscale has no Funnel; use Cloudflare Tunnel or ngrok instead.	Headscale には Funnel がありません。代わりに Cloudflare Tunnel か ngrok を使ってください。	Headscale no tiene Funnel; usa Cloudflare Tunnel o ngrok.
 public_guide_in_connect_other_devices_tailscale	ui	在 接入 › 其它设备（Tailscale）选择“内置 Tailscale”并登录官方账号。登录后这台手机会出现在你的 Tailscale 设备列表里。	In Connect › Other devices (Tailscale), choose Built-in Tailscale and sign in with an official account. The phone then shows in your Tailscale device list.	接続 › 他の端末（Tailscale）で「内蔵 Tailscale」を選び、公式アカウントでサインインします。端末が Tailscale のデバイス一覧に表示されます。	En Conexión › Otros dispositivos (Tailscale), elige Tailscale integrado e inicia sesión con una cuenta oficial. Después, el teléfono aparecerá en tu lista de dispositivos de Tailscale.
@@ -1357,7 +1297,7 @@ public_guide_open_the_tunnel_list_goes	ui	点“打开隧道列表”直接进�
 public_guide_open_the_tunnel_list_press	ui	点“打开隧道列表”，点刚建的隧道名字，进入它里面的“路由”（Routes）标签 ①（隧道内部的标签，不是左侧菜单的“网络 › 路由”），点右上角“添加路由”（Add route）②，再选“已发布的应用程序”（Published application）③。在“添加已发布应用程序”里：子域名 ① 填如 phone；域 ② 下拉选你的域名；路径留空；Service URL ③ 填下面这个地址（不要写 localhost，也不要改端口；有单独的“类型”下拉时选 HTTP，URL 只填 127.0.0.1:{0}），点“添加路由” ④。弹出“路由添加成功”就好了。旧版界面叫“公共主机名”（Public Hostname）。隧道显示未连接没关系，开启公网后会变成已连接。	Open the tunnel list, press the tunnel's name and open its Routes tab ① (inside the tunnel, not the left menu's Networking › Routes), press Add route ② at the top right, then Published application ③. In the form: subdomain ① e.g. phone; domain ② pick yours; leave the path empty; Service URL ③ exactly as below (not localhost, same port; if there is a separate Type drop-down pick HTTP and enter just 127.0.0.1:{0}), then press Add route ④. "Route added" means done. Older screens call it Public Hostname. The tunnel showing not connected is fine: it connects once public access is on.	トンネル一覧を開き、トンネル名を押してその Routes タブ①を開きます（トンネル内のタブで、左メニューの Networking › Routes ではありません）。右上の Add route ②、続いて Published application ③を押します。フォームでは、サブドメイン①（例：phone）、ドメイン②は自分のものを選択、パスは空欄、Service URL ③は下のとおり正確に入力し（localhost ではなく同じポート。Type のドロップダウンが別にある場合は HTTP を選び127.0.0.1:{0}だけ入力）、Add route ④を押します。「Route added」と出れば完了です。古い画面では Public Hostname と呼ばれます。トンネルが未接続と表示されても問題ありません。公開アクセスをオンにすると接続されます。	Abre la lista de túneles, pulsa el nombre del túnel y abre su pestaña Routes ① (dentro del túnel, no Networking › Routes del menú izquierdo), pulsa Add route ② arriba a la derecha y luego Published application ③. En el formulario: subdominio ①, p. ej., phone; dominio ②, elige el tuyo; deja la ruta vacía; Service URL ③ exactamente como se indica abajo (no localhost, mismo puerto; si hay un menú Type aparte, elige HTTP e introduce solo 127.0.0.1:{0}); pulsa Add route ④. "Route added" indica que está listo. Las pantallas antiguas lo llaman Public Hostname. Que el túnel aparezca como no conectado no es un problema: se conecta cuando se activa el acceso público.
 public_guide_open_your_authtoken	ui	打开 Your Authtoken	Open Your Authtoken	Your Authtoken を開く	Abrir Your Authtoken
 public_guide_open_your_authtoken_goes_straight	ui	点“打开 Your Authtoken”直接进到后台的 Getting Started › Your Authtoken，点复制，回来点“粘贴并保存”。复制整条 ngrok config add-authtoken 命令也可以。	Open Your Authtoken goes straight to Getting Started › Your Authtoken in the dashboard; press copy, come back and press Paste and save. Copying the whole ngrok config add-authtoken command works too.	「Your Authtoken を開く」でダッシュボードの Getting Started › Your Authtoken に直接移動します。コピーを押してここに戻り、「貼り付けて保存」を押します。ngrok config add-authtoken コマンド全体をコピーしてもかまいません。	Abrir Your Authtoken lleva directamente a Getting Started › Your Authtoken en el panel; pulsa copiar, vuelve y pulsa Pegar y guardar. También sirve copiar el comando completo ngrok config add-authtoken.
-public_guide_passed_the_internet_reaches_this	ui	通过：外网已能访问这台手机	Passed: the internet reaches this phone	合格：インターネットからこの端末に届きます	Correcto: se puede acceder al teléfono desde Internet
+public_guide_passed_the_internet_reaches_this	ui	已通过	Passed	確認済み	Correcto
 public_guide_paste_and_save	ui	粘贴并保存	Paste and save	貼り付けて保存	Pegar y guardar
 public_guide_pick_published_application	ui	③ 选“已发布的应用程序”	③ pick Published application	③ Published application を選ぶ	③ elige Published application
 public_guide_public_address_self_test	ui	公网地址自检	Public address self-test	公開アドレスのセルフテスト	Autocomprobación de la dirección pública
@@ -1384,7 +1324,7 @@ public_guide_subdomain_your_domain_service_url	ui	① 子域名；② 你的域�
 public_guide_tap_to_enlarge	ui	（点图放大）	 (tap to enlarge)	（タップで拡大）	 (toca la imagen para ampliar)
 public_guide_text	ui	（{0}）	 ({0})	（{0}）	 ({0})
 public_guide_the_authtoken_is_the_key	ui	authtoken 相当于这个 ngrok 账号的钥匙，只保存在本机。怀疑泄露时，在 ngrok 后台重置，再把新令牌粘贴进来。ngrok 后台的菜单名称以其当前界面为准。	The authtoken is the key to this ngrok account and is kept only on this phone. If it may have leaked, reset it in the dashboard and paste the new one. ngrok's menu names may change; follow what it shows now.	authtoken はこの ngrok アカウントの鍵で、この端末にだけ保存されます。漏れた可能性があればダッシュボードでリセットして新しいものを貼り付けてください。ngrok のメニュー名は変わることがあります。今表示されているものに従ってください。	El authtoken es la clave de esta cuenta de ngrok y solo se guarda en este teléfono. Si crees que pudo filtrarse, restablécelo en el panel y pega el nuevo. Los nombres de menú de ngrok pueden cambiar; sigue lo que se muestre actualmente.
-public_guide_the_checklist_below_usually_offers	ui	下方清单通常会给出“一键开启”的链接；没有时，点“打开访问控制”进到策略文件（Access controls），把下面这段加到最外层的大括号里，点 Save。	The checklist below usually offers a one-tap link; otherwise Open Access controls goes to the policy file: add the snippet below inside the outermost braces and press Save.	下のチェックリストには通常ワンタップのリンクがあります。ない場合は「Access controls を開く」でポリシーファイルに移動し、下のスニペットを一番外側の中かっこの中に追加して Save を押してください。	La lista de abajo suele ofrecer un enlace de activación con un toque; si no, Abrir controles de acceso lleva al archivo de política (Access controls): añade el fragmento siguiente dentro de las llaves más externas y pulsa Save.
+public_guide_the_checklist_below_usually_offers	ui	优先使用公网接入页的“一键开启”链接；没有时，点“打开访问控制”进到策略文件（Access controls），把下面这段加到最外层的大括号里，点 Save。	Use the link on the public access page if available. Otherwise open Access controls, add this snippet inside the outermost braces of the policy and press Save.	公開アクセス画面の有効化リンクを使います。ない場合は「Access controls を開く」でポリシーファイルに移動し、下のスニペットを一番外側の中かっこの中に追加して Save を押してください。	Usa el enlace de activación en la página de acceso público. Si no aparece, abre Access controls, añade este fragmento dentro de las llaves más externas de la política y pulsa Save.
 public_guide_the_checklist_rechecks_by_itself	ui	清单会自动重查。全部 ✓ 后同意风险说明，点“开启公网接入”并验证指纹。第一次申请证书约 30–60 秒。	the checklist rechecks by itself. When all show ✓, accept the risk note, press Turn on public access and confirm with your fingerprint. The first certificate takes about 30–60 seconds.	チェックリストは自動で再確認します。すべて ✓ になったら、リスクの説明を確認し、「公開アクセスをオンにする」を押して指紋で確認してください。最初の証明書には約30〜60秒かかります。	la lista se vuelve a comprobar automáticamente. Cuando todo muestre ✓, acepta la advertencia de riesgos, pulsa Activar acceso público y confirma con tu huella. El primer certificado tarda unos 30–60 segundos.
 public_guide_the_clipboard_is_empty_press	ui	剪贴板是空的：先在网页里点复制	The clipboard is empty: press copy on the web page first	クリップボードが空です。先に Web ページでコピーを押してください	El portapapeles está vacío: primero pulsa copiar en la página web
 public_guide_the_domain_must_be_the	ui	填写的域名必须是这个账号 Domains 页面里列出的那个，注意拼写。	The domain must be the one listed under Domains for this account; check the spelling.	ドメインはこのアカウントの Domains に載っているものである必要があります。つづりを確認してください。	El dominio debe ser el que aparece en Domains para esta cuenta; comprueba la ortografía.
@@ -1396,7 +1336,6 @@ public_guide_the_tunnel_s_routes_tab	ui	① 隧道里的“路由”标签；②
 public_guide_the_tunnel_uses_port_7844	ui	隧道使用 7844 端口（先 QUIC，不通时自动改 HTTP/2）。开着代理 VPN 时把 Agent-VScreen 设为直连；部分网络会拦这个端口，换个网络试试。	The tunnel uses port 7844 (QUIC first, HTTP/2 automatically if blocked). With a proxy VPN, let Agent-VScreen bypass it; some networks block the port, try another.	トンネルはポート7844を使います（まず QUIC、ブロックされると自動で HTTP/2）。プロキシ VPN を使っている場合は Agent-VScreen を対象外にしてください。ポートをブロックするネットワークもあるので、別のネットワークも試してください。	El túnel usa el puerto 7844 (primero QUIC y, si está bloqueado, HTTP/2 automáticamente). Con una VPN con proxy, configura Agent-VScreen para que la omita; algunas redes bloquean el puerto, prueba con otra.
 public_guide_then_go_back_to_the	ui	然后回到公网页面：	Then go back to the public page: 	それから公開ページに戻ります：	Después, vuelve a la página de acceso público: 
 public_guide_token_not_accepted	ui	不认这个隧道令牌	Token not accepted	トークンが受け付けられません	Token no aceptado
-public_guide_tunnel_connection	ui	隧道连接	Tunnel connection	トンネル接続	Conexión del túnel
 public_guide_tunnel_token_or_the_whole	ui	隧道令牌或整条安装命令	Tunnel token or the whole install command	トンネルトークンまたはインストールコマンド全体	Token del túnel o comando de instalación completo
 public_guide_tunnel_token_saved	ui	隧道令牌已保存	Tunnel token saved	トンネルトークンを保存しました	Token del túnel guardado
 public_guide_turn_it_on	ui	开启	Turn it on	オンにする	Activarlo
@@ -1455,7 +1394,6 @@ readiness_the_service_is_not_a	ui	服务不是前台服务，后台可能被冻�
 readiness_the_system_may_cut_agent	ui	Agent-VScreen 切到后台后系统可能切断它的网络（{0}），模型请求会报 connection abort。	The system may cut Agent-VScreen's network in the background ({0}); model requests may fail with connection abort. 	システムがバックグラウンドで Agent-VScreen の通信を切ることがあります（{0}）。モデルへのリクエストが接続中断で失敗する可能性があります。	Es posible que el sistema corte la red de Agent-VScreen en segundo plano ({0}); las solicitudes al modelo pueden fallar con connection abort. 
 readiness_the_system_recently_froze_agent	ui	系统最近在后台冻结过 Agent-VScreen：需要用户在系统的后台管理里允许它后台活动	The system recently froze Agent-VScreen in the background: the user must allow background activity in the system's background management	最近システムがバックグラウンドで Agent-VScreen を凍結しました。システムのバックグラウンド管理でバックグラウンド動作を許可する必要があります	El sistema congeló Agent-VScreen recientemente en segundo plano: el usuario debe permitirle actividad en segundo plano en la gestión de segundo plano del sistema
 readiness_the_user_turned_agent_vscreen	ui	用户关闭了 Agent-VScreen（用户的选择，不是故障）：请用户在 App 右上角的电源键里打开	The user turned Agent-VScreen off (their choice, not a fault): ask them to turn it on with the power button at the top of the app	ユーザーが Agent-VScreen をオフにしました（故障ではなくユーザーの選択です）。アプリ上部の電源ボタンでオンにするよう依頼してください	El usuario desactivó Agent-VScreen (decisión del usuario, no un fallo): pídele que lo active con el botón de encendido de la parte superior de la app
-records_3_minutes_before_the_service	ui	预约时间前 3 分钟会启动服务并自检，未就绪时通知你。点开可修改；关闭开关会保留预约但不执行。	3 minutes before, the service starts and self-checks; you are notified if it is not ready. Open an item to edit it; switching it off keeps it but it will not run.	予約時刻の3分前にサービスを起動して自己チェックし、準備できていなければ通知します。開くと編集できます。スイッチをオフにすると予約は残りますが実行されません。	3 minutos antes de la hora programada, el servicio se inicia y realiza una autocomprobación; se te notifica si no está listo. Toca un elemento para editarlo; si lo desactivas, se conserva pero no se ejecuta.
 records_activity_log	ui	操作日志	Activity log	操作ログ	Registro de actividad
 records_agent_vscreen_diagnostics	ui	Agent-VScreen 诊断	Agent-VScreen diagnostics	Agent-VScreen 診断	Diagnóstico de Agent-VScreen
 records_all	ui	全部	All	すべて	Todo
@@ -1558,33 +1496,28 @@ screen_sig_unknown_about_changed_can_t	agent	unknown（变化约 {0}，无法判
 screen_sig_whole_page_changed_about	agent	整页切换（约 {0}）	whole page changed (about {0})
 screen_sig_whole_page_changed_the_title	agent	整页切换（标题区也变了）	whole page changed (the title area too)
 security_blank_every_device	ui	留空 = 所有设备	Blank = every device	空欄 = すべての端末	En blanco = todos los dispositivos
-security_can_open_and_operate_apps	ui	能打开和操作应用；不能改系统设置或强制结束应用	can open and operate apps; cannot change system settings or force-stop apps	アプリを開いて操作できます。システム設定の変更やアプリの強制停止はできません	puede abrir y usar apps; no puede cambiar ajustes del sistema ni forzar la detención de apps
-security_can_read_status_the_app	ui	能看状态、应用列表、截图分析；不能打开或操作应用	can read status, the app list and analyse screenshots; cannot open or operate apps	状態、アプリ一覧の取得とスクリーンショットの分析ができます。アプリを開いたり操作したりはできません	puede consultar el estado y la lista de apps y analizar capturas de pantalla; no puede abrir ni usar apps
-security_changed	ui	（改过 {0} 项）	 ({0} changed)	（{0}件変更）	 ({0} modificados)
 security_copy_setup_message_mcp	ui	复制接入消息（MCP）	Copy setup message (MCP)	接続メッセージをコピー（MCP）	Copiar mensaje de conexión (MCP)
 security_copy_the_token_only	ui	只复制令牌	Copy the token only	トークンだけコピー	Copiar solo el token
 security_create	ui	创建	Create	作成	Crear
+security_device_count	ui	{0} 台	{0} devices	{0} 台	{0} dispositivos
 security_device_names_logins_or_100	ui	设备名、登录名或 100.x 地址，逗号分开	Device names, logins or 100.x addresses, comma separated	端末名、ログイン名または 100.x アドレス（カンマ区切り）	Nombres de dispositivo, nombres de usuario o direcciones 100.x, separados por comas
-security_everything_incl_system_repair_force	ui	全部（含系统修复、强制结束）	everything (incl. system repair, force-stop)	すべて（システム修復、強制停止を含む）	todo (incluye reparación del sistema y forzar detención)
-security_expired	ui	 · 已到期	 · expired	 · 期限切れ	 · caducado
-security_expires	ui	 · 到期 	 · expires 	 · 期限 	 · caduca 
+security_every_device	ui	所有设备	All devices	すべての端末	Todos los dispositivos
+security_expired	ui	已到期	Expired	期限切れ	Caducado
+security_expires	ui	到期 {0}	Expires {0}	期限 {0}	Caduca el {0}
 security_i_copied_it	ui	我已复制	I copied it	コピーしました	Ya lo copié
-security_last_used	ui	上次使用 	last used 	最終使用 	último uso 
-security_look_only	ui	只看	look only	見るだけ	solo ver
-security_main_token_built_in_default	ui	主令牌（默认内置令牌）	Main token (built-in default)	メイントークン（内蔵の既定）	Token principal (token integrado predeterminado)
+security_last_used	ui	上次使用 {0}	Last used {0}	最終使用 {0}	Último uso: {0}
 security_never_used	ui	还没用过	never used	未使用	sin usar
 security_new_agent	ui	新的 agent	New agent	新しいエージェント	Nuevo agente
 security_new_token	ui	新建令牌	New token	新しいトークン	Nuevo token
-security_only_these_devices	ui	只允许这些设备	Only these devices	これらの端末のみ	Solo estos dispositivos
-security_operate	ui	可操作	operate	操作	operar
+security_only_these_devices	ui	设备白名单	Allowed devices	許可する端末	Dispositivos permitidos
 security_optional_e_g_tail_example	ui	可选，如 tail.example.com	Optional, e.g. tail.example.com	任意（例：tail.example.com）	Opcional, p. ej. tail.example.com
-security_payments_unconfirmed_until	ui	 · 支付免确认至 	 · payments unconfirmed until 	 · 支払い確認なし：期限 	 · pagos sin confirmación hasta 
+security_pending	ui	待激活	Pending	有効化待ち	Pendiente
 security_remove	ui	删除	Remove	削除	Eliminar
 security_requests_via_the_external_app	ui	经外部 App 来的请求要签名；内置不受影响	Requests via the external app must be signed; built-in is not affected	外部アプリ経由のリクエストには署名が必要です。内蔵には影響しません	Las solicitudes desde la app externa deben estar firmadas; la integrada no se ve afectada
-security_self_hosted_control_server_suffix	ui	自建控制服务器域名后缀	Self-hosted control server suffix	自前コントロールサーバーのドメインサフィックス	Sufijo de dominio del servidor de control propio
+security_revoked	ui	已撤销	Revoked	失効済み	Revocado
+security_self_hosted_control_server_suffix	ui	高级 · 自建域名后缀	Advanced · Custom domain suffix	詳細 · 独自ドメインの接尾辞	Avanzado · Sufijo de dominio
 security_signed_requests_only	ui	只接受签名请求	Signed requests only	署名付きリクエストのみ	Solo solicitudes firmadas
-security_the_same_as_the_main	ui	和主令牌一样	the same as the main token	メイントークンと同じ	igual que el token principal
-security_the_token_is_shown_only	ui	令牌只显示这一次（App 里只存它的指纹）。现在就复制接入消息，或单独复制令牌。	The token is shown only this once (the app keeps only its fingerprint). Copy the setup message now, or the token alone.	トークンが表示されるのはこの一度だけです（アプリは指紋だけを保存します）。今エージェントへのメッセージかトークンだけをコピーしてください。	El token solo se muestra esta vez (la app solo guarda su huella). Copia ahora el mensaje de conexión o solo el token.
+security_the_token_is_shown_only	ui	令牌仅显示一次，请立即复制。	This token is shown only once. Copy it now.	トークンは一度だけ表示されます。今すぐコピーしてください。	El token solo se muestra una vez. Cópialo ahora.
 security_token	ui	令牌「{0}」	Token "{0}"	トークン「{0}」	Token "{0}"
 security_who_it_is_for_e	ui	给谁用（如 电脑上的助手）	Who it is for (e.g. desktop assistant)	誰が使うか（例：パソコンのアシスタント）	Para quién es (p. ej., asistente del ordenador)
 service_control_always_running	ui	常驻运行中	Always running	常時実行中	En ejecución permanente
@@ -1620,7 +1553,6 @@ settings_always_running_on_demand_and	ui	常驻运行、按需启动和关闭	Al
 settings_an_agent_whose_timed_task	ui	• 自动唤醒：agent 可通过 vscreen schedule 预约定时窗口；到点前 3 分钟会自动启动服务并自检，异常时发通知提醒。⏎• 与运行模式的关系：在「按需启动」模式下到点自动唤醒并在窗口结束后休眠；在「彻底关闭」模式下不会自动启动，到点只发通知。⏎• 随时管理：点开任意预约可修改时间、重复规则与时长；关掉单条开关会保留配置但暂不触发。	• Auto-wake: agents book windows with vscreen schedule; 3 minutes ahead, the service wakes and self-checks, notifying you if anything is wrong.⏎• Mode behavior: wakes automatically in On demand and sleeps once the window ends; while Off, only posts a reminder notification.⏎• Easy edits: open any schedule to adjust time, repeat, or duration; toggling it off keeps the entry paused.	• 自動起動：vscreen schedule で時間帯を予約すると3分前に起動・自己点検し、異常時は通知します。⏎• モードとの関係：オンデマンド時は自動で起きて終了後に休止、オフ時は自動起動せず通知のみ届きます。⏎• 管理：各予約をタップして時刻・繰り返し・長さを変更でき、スイッチオフで一時停止できます。	• Despertar automático: vscreen schedule reserva ventanas; 3 min antes despierta el servicio y realiza autocomprobación.⏎• Según el modo: en Bajo demanda despierta y vuelve a dormir al terminar; en Apagado solo avisa con una notificación.⏎• Gestión: toca cualquier horario para editar hora, repetición o duración, o pausarlo sin borrarlo.
 settings_app_rules	ui	应用规则	App rules	アプリのルール	Reglas de apps
 settings_app_sound	ui	应用静音	App sound	アプリの音声	Silenciar apps
-settings_applies_only_to_the_background	ui	仅作用于副屏，不影响你自己使用。	Applies only to the background screen, not to your own use.	バックグラウンド画面だけに適用され、自分での操作には影響しません。	Solo afecta a la pantalla en segundo plano, no a tu uso normal.
 settings_apps_on_the_background_screen	ui	副屏中的应用不通过手机扬声器播放声音（如视频、直播）。应用移到主屏或副屏释放时恢复声音；App 异常退出后，下次连接时自动恢复。	Apps on the background screen do not play sound through the phone (videos, live streams). Sound returns when an app moves to the main screen or the screen is released; after a crash it is restored on the next connection.	バックグラウンド画面のアプリは端末から音を出しません（動画、ライブ配信など）。アプリがメイン画面に移るか画面が解放されると音が戻り、クラッシュ後は次の接続時に復元されます。	Las apps de la pantalla en segundo plano no reproducen sonido por el altavoz del teléfono (vídeos, transmisiones en vivo). El sonido se restablece cuando una app pasa a la pantalla principal o se libera la pantalla; tras un cierre inesperado, se restablece en la siguiente conexión.
 settings_background_recording	ui	后台录制	Background recording	バックグラウンド録画	Grabación en segundo plano
 settings_background_screen	ui	副屏	Background screen	バックグラウンド画面	Pantalla en segundo plano
@@ -1632,7 +1564,7 @@ settings_check_failed	ui	检查失败	Check failed	確認できませんでし�
 settings_check_for_updates	ui	检查更新	Check for updates	アップデートを確認	Buscar actualizaciones
 settings_checking	ui	检查中…	Checking…	確認中…	Comprobando…
 settings_collects_version_setup_state_and	ui	• 引导式反馈与本地初诊：前往 GitHub 反馈前会自动被动体检，提前发现小米/HyperOS Shizuku 超时退回无触摸虚拟屏、权限未就绪、后台冻结与近期闪退并给出排查入口。⏎• 崩溃堆栈与 MCP 自证：发生致命崩溃会自动保存脱敏堆栈；诊断还记录最近 MCP 握手与实际下发的图片/文本块字节数，方便核查客户端吞图问题。⏎• 隐私脱敏：自动去除令牌、私人域名/IP、屏幕内容与第三方包名，提交前可随时预览。	• Guided feedback & local triage: before opening GitHub, passive checks catch Shizuku UserService timeouts (including Xiaomi/HyperOS touchless display fallback), missing permissions, OS freezes, and recent crashes with direct fixes.⏎• Crash traces & MCP wire stats: fatal crashes persist scrubbed stack traces; diagnostics also log recent MCP handshakes and sent image/text block sizes.⏎• Privacy first: tokens, private hosts/IPs, screen text, and third-party packages are scrubbed automatically and previewable before sending.	• ガイド付き報告と自動診断：GitHub 報告前に Shizuku タイムアウト（Xiaomi/HyperOS のタップ不可フォールバック含む）、権限不足、OS 凍結、直近クラッシュを自動検知し対処を案内します。⏎• クラッシュ保存と MCP 送信統計：致命的クラッシュの伏せ字済みスタックと直近の MCP 画像／テキスト送信サイズを記録。⏎• プライバシー保護：トークン・IP・画面文字・他アプリ名は自動伏せ字され送信前に確認可能です。	• Reporte guiado y autodiagnóstico: antes de ir a GitHub detecta tiempos agotados de Shizuku (incluido Xiaomi/HyperOS), permisos faltantes, congelación del sistema y fallos recientes.⏎• Volcados y estadísticas MCP: guarda trazas anonimizadas de fallos fatales y registra los bloques de imagen/texto enviados por MCP.⏎• Privacidad: oculta tokens, IPs, texto en pantalla y paquetes de terceros, con vista previa antes de enviar.
-settings_confirmations	ui	确认方式	Confirmations	確認	Confirmaciones
+settings_confirmations	ui	确认机制	How confirmation works	確認の仕組み	Cómo se confirma
 settings_confirmations_come_in_two_strengths	ui	确认分两种强度：⏎• 指纹或锁屏密码（未设锁屏时长按 3 秒）：支付、接入新 agent、放宽 agent 的权限、开启公网接入、临时免确认支付。⏎• 单击“允许”：其余需确认的操作，包括不可撤销操作、敏感操作、高频操作，以及设为“每次确认”的应用中的操作。⏎⏎单击确认可选择许可范围：仅此一次、本轮任务内（超过“任务轮次时长”无新命令即结束）或今天内。范围内同一 agent 在同一应用中的同类操作不再请求确认（设为“每次确认”的应用同样适用）。支付不用这些范围，每一笔单独确认；唯一例外是你在 agent 详情页开启的“临时免确认支付（30 分钟）”。⏎⏎所有档位下：每一步都写入操作日志；可随时在悬浮窗停止 agent 或接管；确认请求 60 秒内未处理时该步不执行，agent 会提示你处理。	Confirmations come in two strengths:⏎• Fingerprint or screen-lock PIN (a 3-second hold without a screen lock): payments, connecting a new agent, widening an agent's permissions, enabling public access, payments without confirmation.⏎• One tap on Allow: everything else that needs confirmation, including irreversible, sensitive and high-rate actions and actions in confirm-every-time apps.⏎⏎A tap can cover Just this once, This turn (ends once no command arrives for a turn length) or Today; within that range the same agent, action type and app are not asked again (apps set to confirm every time included). Payments take no scope: each one is confirmed on its own, unless you turned on "Payments without confirmation (30 min)" on the agent's page.⏎⏎At every level: each step is logged; you can stop the AI or take over from the floating window at any time; a confirmation left unanswered for 60 s means the step is not done, and the agent will ask you to respond.	確認には2つの強さがあります：⏎• 指紋または画面ロックの PIN（画面ロックがない場合は3秒長押し）：支払い、新しいエージェントの接続、エージェントの権限拡大、公開アクセスの有効化、確認なしで支払い。⏎• 「許可」を1回タップ：その他の確認が必要な操作すべて（取り消せない操作、機微な操作、高頻度の操作、毎回確認するアプリでの操作を含む）。⏎⏎タップでは「今回だけ」「このターン」（ターンの長さの間コマンドが来なければ終了）「今日」を選べ、その範囲内では同じエージェント、同じ種類の操作、同じアプリについて再確認しません（毎回確認のアプリも含む）。支払いには範囲がなく毎回個別に確認します。ただしエージェントのページで「確認なしで支払い（30分）」をオンにした場合を除きます。⏎⏎どのレベルでも：各ステップは記録されます。フローティングウィンドウからいつでも AI を止めたり操作を引き継いだりできます。60秒応答のない確認はそのステップを実行せず、エージェントが応答を求めます。	Hay dos niveles de confirmación:⏎• Huella dactilar o PIN de bloqueo de pantalla (si no hay bloqueo de pantalla, mantener pulsado 3 segundos): pagos, conectar un nuevo agente, ampliar los permisos de un agente, activar el acceso público y pagos sin confirmación temporal.⏎• Un toque en Permitir: el resto de acciones que requieren confirmación, incluidas las irreversibles, las sensibles, las de alta frecuencia y las de apps configuradas como "Confirmar siempre".⏎⏎Al confirmar con un toque puedes elegir el alcance: Solo esta vez, Esta ronda (termina cuando pasa el tiempo de ronda sin comandos nuevos) o Hoy. Dentro del alcance, no se vuelve a pedir confirmación para acciones del mismo tipo del mismo agente en la misma app (también para apps configuradas como "Confirmar siempre"). Los pagos no usan estos alcances: cada uno se confirma por separado, salvo la excepción de "Pagos sin confirmación temporal (30 minutos)", que activas en la página de detalles del agente.⏎⏎En todos los niveles: cada paso se guarda en el registro de actividad; puedes detener al agente o tomar el control desde la ventana flotante en cualquier momento; si una solicitud de confirmación no se atiende en 60 segundos, el paso no se ejecuta y el agente te avisará para que respondas.
 settings_control	ui	控制	Control	コントロール	Control
 settings_controls_main_screen_wake_and	ui	决定手机熄屏时对主屏与副屏输入的处理方式：⏎⏎• 允许熄屏（默认）：主屏按系统超时自动熄屏，不点亮主屏。若系统在熄屏时拦截副屏触摸，按文字或元素编号的点击、滚动和输入会自动改走无障碍通道，坐标或手势操作会直接报错提示。⏎• 任务中保持亮屏：仅在 agent 任务进行期间保持主屏不自动熄灭（可变暗），任务结束、出错或停止时立刻释放；按电源键手动熄屏仍有效，不会主动重新点亮。⏎• 需要时点亮：包含“任务中保持亮屏”的全部行为；另外当手机已熄屏、系统拦截副屏触摸且操作只能走触摸手势时，优先单独唤醒副屏；若系统不支持或副屏输入未恢复，才短暂点亮主屏（停在锁屏页，不解锁）。主屏唤醒受频率和过热保护限制，任务结束后自动释放。⏎⏎注意：保持亮屏期间手机不会自动锁屏，也会多耗电。	Controls main-screen wake and background-screen input when the phone screen turns off:⏎⏎• Allow sleep (default): the main screen sleeps normally and is never woken. When the system blocks touch on the background screen while off, element taps, scrolls, and typing switch to accessibility automatically; coordinate taps and gestures refuse with guidance.⏎• Keep on during tasks: prevents the main screen from timing out (may dim) only while an agent turn is active, and releases immediately when the turn ends, fails, or stops. Pressing the power button still turns the screen off without waking it back up.⏎• Wake when needed: includes Keep on during tasks; additionally, when the screen is off, touch is blocked, and a gesture or coordinate action cannot use accessibility, it first tries to wake the background display independently. If unsupported or touch remains blocked, it briefly wakes the main screen to the lock screen without unlocking. Main-screen wake is rate- and heat-limited, and releases when the turn ends.⏎⏎Note: while kept on, the phone does not auto-lock and uses more battery.	端末の画面がオフになったときの、メイン画面の点灯とバックグラウンド画面の入力を制御します：⏎⏎• スリープを許可（既定）：メイン画面は通常どおりスリープし、点灯させません。画面オフ中にシステムがバックグラウンド画面のタッチをブロックした場合、要素のタップ、スクロール、入力は自動でユーザー補助に切り替わり、座標タップやジェスチャーは案内付きで拒否します。⏎• タスク中は点灯を維持：エージェントのターン中だけメイン画面のタイムアウトを防ぎ（暗くなることはあります）、ターンが終了・失敗・停止するとすぐに解除します。電源ボタンを押せば画面はオフになり、再点灯はしません。⏎• 必要なときに点灯：「タスク中は点灯を維持」を含みます。さらに画面オフでタッチがブロックされ、ジェスチャーや座標操作がユーザー補助を使えない場合、まずバックグラウンド画面だけを起動します。未対応の場合やタッチが復旧しない場合は、頻度と温度の制限内でメイン画面をロック画面まで短時間点灯し（ロックは解除しません）、ターン終了で解除します。⏎⏎注意：点灯を維持している間は自動ロックされず、バッテリーの消費が増えます。	Define cómo se tratan la pantalla principal y la entrada de la pantalla en segundo plano cuando la pantalla del teléfono se apaga:⏎⏎• Permitir apagado de pantalla (predeterminado): la pantalla principal se apaga según el tiempo de espera del sistema y no se enciende. Si el sistema bloquea el tacto en la pantalla en segundo plano mientras está apagada, los toques por texto o número de elemento, el desplazamiento y la escritura pasan automáticamente a Accesibilidad; los toques por coordenadas o gestos se rechazan con un aviso.⏎• Mantener encendida durante tareas: evita que la pantalla principal se apague (puede atenuarse) solo mientras hay una ronda del agente activa, y se libera de inmediato cuando la ronda termina, falla o se detiene. Al pulsar el botón de encendido, la pantalla se apaga igualmente y no se vuelve a encender.⏎• Encender cuando sea necesario: incluye todo lo de "Mantener encendida durante tareas"; además, cuando el teléfono está apagado, el sistema bloquea el tacto y la acción solo puede hacerse con gestos táctiles, primero intenta activar solo la pantalla en segundo plano; si el sistema no lo admite o la entrada de la pantalla en segundo plano no se restablece, enciende brevemente la pantalla principal (se queda en la pantalla de bloqueo, sin desbloquear). El encendido de la pantalla principal está limitado por frecuencia y sobrecalentamiento, y se libera al terminar la ronda.⏎⏎Nota: mientras se mantiene encendida, el teléfono no se bloquea automáticamente y consume más batería.
@@ -1640,7 +1572,6 @@ settings_cooling	ui	冷却等待	Cooling	冷却中	Enfriando
 settings_copy_token	ui	复制令牌	Copy token	トークンをコピー	Copiar token
 settings_current_status	ui	当前状态	Current status	現在の状態	Estado actual
 settings_current_version	ui	当前版本 {0}	Current version {0}	現在のバージョン {0}	Versión actual {0}
-settings_detected	ui	检测到 {0} · 	Detected {0} · 	{0}を検出 · 	Detectado {0} · 
 settings_diagnostics	ui	诊断	Diagnostics	診断	Diagnóstico
 settings_download_apk	ui	下载 APK	Download APK	APK をダウンロード	Descargar APK
 settings_each_agent_uses_its_own	ui	每个 agent 使用独立令牌：各自有权限档位，可单独移除，操作日志按令牌区分来源；不同令牌的 agent 不能接管彼此的会话。⏎⏎“临时免确认支付（30 分钟）”位于 agent 详情页：开启期间该 agent 的支付操作不再请求确认（仍写入操作日志）。仅在你在场监督时使用。	Each agent uses its own token: it has its own permission level, can be removed alone, and the activity log shows which token did what; agents with different tokens cannot take over each other's sessions.⏎⏎"Payments without confirmation (30 min)" is on the agent's page: while on, that agent's payments are not confirmed (still logged). Use it only while you are watching.	エージェントごとに専用のトークンを使います。それぞれ権限レベルを持ち、個別に削除でき、操作ログでどのトークンが何をしたか分かります。トークンが異なるエージェントは互いのセッションを引き継げません。⏎⏎「確認なしで支払い（30分）」はエージェントのページにあります。オンの間、そのエージェントの支払いは確認されません（記録は残ります）。画面を見ているときだけ使ってください。	Cada agente usa su propio token: tiene su propio nivel de permisos, puede eliminarse por separado y el registro de actividad indica qué token hizo cada cosa; los agentes con tokens distintos no pueden tomar el control de las sesiones de los demás.⏎⏎"Pagos sin confirmación temporal (30 minutos)" está en la página del agente: mientras está activado, los pagos de ese agente no requieren confirmación (se siguen registrando). Úsalo solo mientras estés supervisando.
@@ -1663,12 +1594,10 @@ settings_mute_the_screen	ui	副屏静音	Mute the screen	画面をミュート	S
 settings_new	ui	有新版本 {0}	New: {0}	新規：{0}	Nueva versión {0}
 settings_new_2	ui	新建	New	新規	Nuevo
 settings_new_version	ui	新版本 {0}	New version {0}	新しいバージョン{0}	Nueva versión {0}
-settings_no_request_ever_used_them	ui	从未被任何请求使用；不影响主令牌和公网客户端	No request ever used them; the main token and public clients are kept	一度も使われていません。メイントークンと公開クライアントは残ります	Ninguna solicitud los ha usado; el token principal y los clientes públicos se conservan
 settings_none	ui	无	None	なし	Ninguno
 settings_normal	ui	正常	Normal	標準	Normal
 settings_off	ui	不广播	Off	オフ	No difundir
 settings_ok	ui	确定	OK	了解	Aceptar
-settings_on_android_17_use_a	ui	Android 17+ 建议使用兼容分支或改用 Root	On Android 17+, use a compatible fork or switch to Root	Android 17以降は互換フォークを使うか Root に切り替えてください	En Android 17+, se recomienda usar una bifurcación compatible o cambiar a Root
 settings_one_token_per_agent	ui	每个 agent 一个令牌 · {0}	One token per agent · {0}	エージェントごとにトークン1つ · {0}	Un token por agente · {0}
 settings_only_for_agents_you_trust	ui	仅提供给信任的 agent	Only for agents you trust	信頼できるエージェントにだけ	Compártelo solo con agentes de confianza
 settings_open_releases	ui	打开发布页	Open releases	リリースを開く	Abrir página de versiones
@@ -1695,7 +1624,7 @@ settings_remove_never_used_tokens	ui	删除 {0} 个未使用的令牌	Remove {0}
 settings_remove_never_used_tokens_2	ui	删除 {0} 个没用过的令牌？	Remove {0} never-used tokens?	一度も使われていない{0}個のトークンを削除しますか？	¿Eliminar {0} tokens sin usar?
 settings_removed	ui	已删除 {0} 个	Removed {0}	{0}を削除しました	Se eliminaron {0}
 settings_rule_count	ui	{0} 条	{0}	{0}件	{0} reglas
-settings_samsung_keep_on_may_turn	ui	三星手机上选“任务中保持亮屏”时，主屏亮着副屏可能变黑，建议选“需要时点亮”	On Samsung phones, "Keep on during tasks" can turn the background screen black while the main screen is on; choose "Wake when needed"	Samsung 端末で「タスク中は点灯を維持」を選ぶと、メイン画面の点灯中にバックグラウンド画面が黒くなることがあります。「必要なときに点灯」を選んでください	En teléfonos Samsung, con "Mantener encendida durante tareas" la pantalla en segundo plano puede verse negra mientras la principal está encendida; se recomienda elegir "Encender cuando sea necesario"
+settings_samsung_keep_on_may_turn	ui	副屏可能黑屏，建议选“需要时点亮”	Screen may go black. Use "Wake when needed".	画面が暗転する場合は「必要なときに点灯」を選択	Puede quedar en negro. Usa «Encender cuando sea necesario».
 settings_setup	ui	首次配置	Setup	初期設定	Configuración inicial
 settings_shell_agents_with_a_terminal	ui	• 命令行（CLI）：适合带终端的 agent。把「接入消息」发给它即可安装 vscreen 并写入长期记忆。⏎• MCP：标准 Streamable HTTP（兼容 2026-07-28 与 2025-06-18），每条命令对应一个工具，截图按标准 type: "image" 块随结果返回。若个别云端客户端连接器自身丢弃图片块，可在「诊断与反馈」查看实际下发的块类型与字节数。⏎• HTTP API：适合自写代码调用，返回结构化 JSON，完整文档见 GET /v2/help。	• Shell (CLI): for terminal agents. Send the setup message to install vscreen and save the capability note into memory.⏎• MCP: standard Streamable HTTP (2026-07-28 & 2025-06-18), one tool per command, screenshots attached as standard type: "image" blocks. If a cloud host strips image blocks, check actual sent block types & sizes in Diagnostics.⏎• HTTP API: structured JSON responses for custom integrations; full reference at GET /v2/help.	• CLI：ターミナル対応エージェント向け。接続メッセージで vscreen の導入と長期記憶への保存を行います。⏎• MCP：標準 Streamable HTTP（2026-07-28 / 2025-06-18）。画像は標準の type: "image" ブロックで返します（一部クラウド接続層が画像を落とす場合は「診断」で送信済みサイズを確認可能）。⏎• HTTP API：自作連携向けの構造化 JSON（詳細は GET /v2/help）。	• CLI: para agentes con terminal; el mensaje instala vscreen y guarda la nota de capacidad.⏎• MCP: Streamable HTTP estándar (2026-07-28 y 2025-06-18) con capturas en bloques type: "image" estándar (si un cliente nube descarta imágenes, compruébalo en Diagnóstico).⏎• API HTTP: JSON estructurado para integraciones propias (GET /v2/help).
 settings_shizuku_forks	ui	Shizuku / 兼容分支	Shizuku / forks	Shizuku / フォーク	Shizuku / bifurcaciones
@@ -1737,7 +1666,6 @@ setup_background_exemption	ui	后台白名单：{0}	Background exemption: {0}	�
 setup_battery_exemption_and_background_running	ui	已加入电池白名单、允许后台运行（被系统收回时会自动补上）	Battery exemption and background running granted (granted again automatically if the system takes them back)	バッテリー最適化の除外とバックグラウンド動作を許可しました（システムが取り消しても自動で再許可します）	Exención de batería y ejecución en segundo plano concedidas (se vuelven a conceder automáticamente si el sistema las revoca)
 setup_battery_optimization_and_background_runn	ui	电池优化和后台运行	Battery optimization and background running	バッテリー最適化とバックグラウンド動作	Optimización de batería y ejecución en segundo plano
 setup_battery_optimization_exemption_and_backg	ui	已加入电池优化白名单并允许后台运行（系统曾 {0} 次撤销：{1}，均已自动重新授予，无需处理）	Battery optimization exemption and background running granted (the system revoked them {0} times: {1}; each was granted again automatically, no action needed)	バッテリー最適化の除外とバックグラウンド動作を許可しました（システムが{0}回取り消しました：{1}。毎回自動で再許可済みなので操作は不要です）	Exención de la optimización de batería y ejecución en segundo plano concedidas (el sistema las revocó {0} veces: {1}; se volvieron a conceder automáticamente, no requiere acción)
-setup_flow_all_items	ui	全部项目	All items	すべての項目	Todos los elementos
 setup_flow_all_set	ui	配置完成	All set	設定完了	Configuración completa
 setup_flow_connect_an_agent	ui	接入 agent	Connect an agent	エージェントを接続	Conectar un agente
 setup_flow_grant	ui	授权 {0}	Grant {0}	{0}を許可	Conceder {0}
@@ -1748,14 +1676,12 @@ setup_flow_open_background_management	ui	去系统后台管理	Open background m
 setup_flow_open_system_settings	ui	去系统设置打开	Open system settings	システム設定を開く	Abrir Ajustes del sistema
 setup_flow_opened	ui	已打开：{0}	Opened: {0}	開きました：{0}	Abierto: {0}
 setup_flow_optional	ui	 · 可选	 · optional	 · 任意	 · opcional
-setup_flow_optional_2	ui	（可选）	 (optional)	（任意）	 (opcional)
+setup_flow_pending	ui	待处理	Pending	未完了	Pendiente
 setup_flow_root_detected_use_root_no	ui	检测到 Root：改用 Root（无需 Shizuku）	Root detected: use Root (no Shizuku needed)	root を検出：Root を使ってください（Shizuku 不要）	Root detectado: usar Root (sin necesidad de Shizuku)
-setup_flow_root_no_shizuku_needed	ui	用 Root，不需要 Shizuku	Root, no Shizuku needed	Root、Shizuku 不要	Usar Root, sin necesidad de Shizuku
 setup_flow_setting_up	ui	配置中…	Setting up…	設定中…	Configurando…
-setup_flow_shizuku_compatible_forks_adb_untouched	ui	支持 Shizuku / 兼容分支，不占 adb	Shizuku / compatible forks, adb untouched	Shizuku / 互換フォーク、adb はそのまま	Shizuku y variantes compatibles, sin ocupar adb
 setup_flow_shizuku_forks_and_root	ui	Shizuku、兼容分支与 Root	Shizuku, forks and Root	Shizuku、フォーク、Root	Shizuku, variantes y Root
 setup_flow_skip_this_step	ui	跳过这一步	Skip this step	この手順をスキップ	Omitir este paso
-setup_flow_skipped_optional_items_are_in	ui	跳过的可选项在下方列表中，可随时补上。	Skipped optional items are in the list below and can be set up any time.	スキップした任意項目は下のリストにあり、いつでも設定できます。	Los elementos opcionales omitidos aparecen en la lista de abajo y se pueden configurar en cualquier momento.
+setup_flow_skipped	ui	已跳过	Skipped	スキップ済み	Omitido
 setup_flow_start_with_root	ui	用 Root 启动	Start with root	root で起動	Iniciar con Root
 setup_flow_starting	ui	启动中…	Starting…	起動中…	Iniciando…
 setup_flow_step_of	ui	第 {0} 步，共 {1} 步	Step {0} of {1}	ステップ{0} / {1}	Paso {0} de {1}
@@ -1763,7 +1689,6 @@ setup_flow_this_phone_cannot_open_that	ui	这台手机打不开这个设置页	T
 setup_flow_turn_it_on	ui	自动开启	Turn it on	オンにする	Activar automáticamente
 setup_flow_use_root_instead_no_shizuku	ui	改用 Root（无需 Shizuku）	Use Root instead (no Shizuku needed)	代わりに Root を使う（Shizuku 不要）	Usar Root en su lugar (sin necesidad de Shizuku)
 setup_flow_use_shizuku_compatible_fork	ui	改用 Shizuku / 兼容分支	Use Shizuku / compatible fork	Shizuku / 互換フォークを使う	Usar Shizuku o una variante compatible
-setup_flow_you_can_connect_an_agent	ui	现在可以接入 agent。	You can connect an agent now.	エージェントを接続できるようになりました。	Ya puedes conectar un agente.
 setup_granted_automatically_once_is_ready	ui	（{0} 就绪后会自动补上）	 (granted automatically once {0} is ready)	（{0}の準備ができると自動で許可されます）	 (se concederá automáticamente cuando {0} esté listo)
 setup_helps_agents_find_buttons_without	ui	帮 agent 找到图标、×、开关这类没有文字的按钮。	Helps agents find buttons without words (icons, ×, switches). 	文字のないボタン（アイコン、×、スイッチ）をエージェントが見つけやすくします。	Ayuda a los agentes a encontrar botones sin texto (iconos, ×, interruptores). 
 setup_in_set_agent_vscreen_to	ui	在“{0}”里把 Agent-VScreen 改成手动管理，允许自启动、关联启动和后台活动	In "{0}", set Agent-VScreen to manual management and allow auto-start, start by other apps and background activity	「{0}」で Agent-VScreen を手動管理にし、自動起動、他のアプリからの起動、バックグラウンド動作を許可してください	En "{0}", configura Agent-VScreen en gestión manual y permite el inicio automático, el inicio por otras apps y la actividad en segundo plano
@@ -1813,7 +1738,7 @@ sound_page_shizuku_must_be_connected	ui	需要 Shizuku 已连接。	Shizuku must
 sound_page_shizuku_must_be_connected_2	ui	需要 Shizuku 已连接	Shizuku must be connected	Shizuku の接続が必要です	Shizuku debe estar conectado
 sound_page_silent_now	ui	当前已静音的应用	Silent now	現在無音	Apps silenciadas actualmente
 sound_page_silent_on_every_screen_until	ui	在所有屏幕上静音，直到手动恢复	Silent on every screen until you unmute it	ミュートを解除するまですべての画面で無音	Silenciada en todas las pantallas hasta que se restaure manualmente
-sound_page_sound_already_playing_changes_only	ui	已经在播放的声音，系统要等应用重新播放才会改变。agent 也可以用 sound 命令做同样的事。	Sound already playing changes only when the app plays again. Agents can do the same with the sound command.	すでに再生中の音は、アプリが再生し直したときにだけ変わります。エージェントも sound コマンドで同じことができます。	El sonido que ya se está reproduciendo solo cambia cuando la app vuelve a reproducir. Los agentes pueden hacer lo mismo con el comando sound.
+sound_page_sound_already_playing_changes_only	ui	正在播放的声音，重新播放后生效。	For audio already playing, restart playback to apply changes.	再生中の音声には、再生し直すと反映されます。	Si ya hay audio, reinicia la reproducción para aplicar los cambios.
 sound_page_the_system_refused_on_xiaomi	ui	系统不允许修改：小米 / 红米请在开发者选项里打开“USB 调试（安全设置）”。	The system refused: on Xiaomi / Redmi turn on "USB debugging (Security settings)" in developer options.	システムに拒否されました：Xiaomi / Redmi では開発者オプションの「USB デバッグ（セキュリティ設定）」をオンにしてください。	El sistema no permitió el cambio: en Xiaomi / Redmi, activa "Depuración USB (ajustes de seguridad)" en las opciones de desarrollador.
 sound_page_the_system_refused_on_xiaomi_2	ui	系统不允许修改：小米 / 红米请打开“USB 调试（安全设置）”。	 The system refused: on Xiaomi / Redmi turn on "USB debugging (Security settings)".	 システムに拒否されました：Xiaomi / Redmi では「USB デバッグ（セキュリティ設定）」をオンにしてください。	 El sistema no permitió el cambio: en Xiaomi / Redmi, activa "Depuración USB (ajustes de seguridad)".
 sound_page_unmute	ui	恢复	Unmute	ミュート解除	Restaurar sonido
@@ -1845,7 +1770,6 @@ strong_confirm_activity_returns_to_help	ui	批准后，授权只会发回这个�
 strong_confirm_activity_screen_lock_required	ui	需设锁屏密码	Screen lock required	画面ロックが必要です	Se requiere bloqueo de pantalla
 strong_confirm_activity_set_a_screen_lock_pin	ui	建议设置锁屏密码，确认会更安全	Set a screen lock PIN or biometric for stronger confirmations	より強い確認のために画面ロックの PIN か生体認証を設定	Configura un PIN o biometría de bloqueo de pantalla para confirmaciones más seguras
 strong_confirm_activity_source_address	ui	来源地址	Source address	送信元アドレス	Dirección de origen
-strong_confirm_activity_system	ui	全部	system	システム	sistema
 strong_confirm_activity_text_on_screen	ui	画面上的文字	Text on screen	画面の文字	Texto en pantalla
 strong_confirm_activity_this_action_requires_a_screen	ui	此操作必须先设置手机锁屏密码，不支持长按确认。	This action requires a screen lock PIN/biometric and does not allow hold-to-confirm.	この操作には画面ロックの PIN / 生体認証が必要で、長押しでの確認はできません。	Esta acción requiere un bloqueo de pantalla (PIN o biometría) y no admite confirmar manteniendo pulsado.
 strong_confirm_activity_this_confirmation_request_is_already	ui	这个确认请求已处理或已过期	This confirmation request is already handled or expired	この確認要求はすでに処理済みか期限切れです	Esta solicitud de confirmación ya se procesó o caducó
@@ -1926,7 +1850,6 @@ teach_review_filled_in_by_the_agent	ui	每次由 agent 填写（{{0}}），本�
 teach_review_fixed_to_tap_to_let	ui	固定设置为「{0}」 · 点按改为由 agent 填写	Fixed to "{0}" · tap to let the agent fill it in	「{0}」に固定 · タップでエージェントの入力に変更	Fijado en "{0}" · toca para que lo rellene el agente
 teach_review_how_an_agent_runs_it	ui	agent 这样用	How an agent runs it	エージェントの実行方法	Cómo lo ejecuta un agente
 teach_review_name_agents_call_it_with	ui	名称	Name	名前	Nombre
-teach_review_no_agent_is_waiting_for	ui	保存为操作步骤后，下次 agent 可直接按你的示范完成同类任务。	Saved as reusable steps so agents can follow your demonstration next time.	手順として保存すると、次回エージェントがそのまま再現できます。	Al guardarla como pasos, los agentes podrán repetir tu demostración la próxima vez.
 teach_review_nothing_was_recorded	ui	还没有录到操作步骤。点下方「重新录制」回到副屏操作即可。	No steps recorded yet. Tap Record again to return to the screen.	まだ操作が記録されていません。下の「再記録」から操作してください。	Aún no se grabaron pasos. Toca Grabar de nuevo para volver a la pantalla.
 teach_review_record_again	ui	重新录制	Record again	再記録	Grabar de nuevo
 teach_review_remove_this_check	ui	去掉这个检查	Remove this check	この確認を削除	Quitar esta comprobación
@@ -1975,9 +1898,9 @@ triage_picture_stuck_hint	ui	目标页面可能开启了防截屏保护（FLAG_S
 triage_picture_stuck_title	ui	画面停滞或遇到防截屏页面	Frame feed stalled or secure page	画面停止または保護画面を検出	Imagen detenida o página protegida
 triage_privilege_hint	ui	当前 Shizuku / Root 未连接或未授权，大多数副屏与点击问题都由此引起，请先前往「首次配置」恢复	Shizuku / Root is not connected or authorized yet. Fix this in Setup before testing again	Shizuku / Root が未接続または未許可です。まず初期設定で復旧してから再確認してください	Shizuku / Root no está conectado ni autorizado. Repáralo primero en Configuración
 triage_privilege_title	ui	权限通道未就绪	Privileged backend not ready	権限バックエンド未準備	Canal de permisos no listo
-triage_shizuku_timeout_generic_hint	ui	Shizuku 未能按时启动副屏服务，已退回普通虚拟屏（安卓禁止其跨应用点击）。请重启 Shizuku 或在「首次配置」重连	Shizuku timed out starting the screen service and fell back to an app-owned display (Android blocks cross-app taps on it). Restart Shizuku and retry	Shizuku の副画面サービス起動がタイムアウトし、タップ不可の通常仮想画面にフォールバックしました。Shizuku を再起動して再試行してください	Shizuku agotó el tiempo al iniciar el servicio de pantalla y cayó a una pantalla sin permisos táctiles. Reinicia Shizuku y reintenta
-triage_shizuku_timeout_title	ui	副屏服务启动超时（退回无触摸权限虚拟屏）	Screen service timed out (fell back to touchless display)	副画面サービス起動タイムアウト（操作不可の仮想画面）	Servicio de pantalla agotado (pantalla sin control táctil)
-triage_shizuku_timeout_xiaomi_hint	ui	小米 / HyperOS 请在开发者选项开启「USB 调试（安全设置）」，允许 Shizuku 后台自启动并重启 Shizuku，否则副屏会退回无触摸权限模式	On Xiaomi / HyperOS, enable "USB debugging (Security settings)" in Developer Options, allow Shizuku autostart, and restart Shizuku; otherwise touch injection cannot work	Xiaomi / HyperOS では開発者向けオプションの「USBデバッグ（セキュリティ設定）」をオンにし、Shizuku の自動起動を許可して再起動してください	En Xiaomi / HyperOS activa «Depuración USB (ajustes de seguridad)» en Opciones de desarrollador, permite el inicio automático de Shizuku y reinícialo
+triage_shizuku_timeout_generic_hint	ui	shell UID 2000 正常不代表副屏 UserService 已绑定。请重连一次；若仍超时，请附上诊断日志。	Shell UID 2000 does not confirm that the display UserService is bound. Reconnect once. If it times out again, attach the diagnostic log.	shell UID 2000 が正常でも副画面の UserService に接続できたとは限りません。一度再接続し、再びタイムアウトしたら診断ログを添付してください。	El UID 2000 de shell no confirma la conexión al UserService de pantalla. Vuelve a conectar una vez. Si vuelve a agotarse el tiempo, adjunta el registro de diagnóstico.
+triage_shizuku_timeout_title	ui	等待 Shizuku 绑定副屏服务超时	Shizuku display service connection timed out	Shizuku の副画面サービスへの接続がタイムアウトしました	Se agotó el tiempo de conexión al servicio de pantalla de Shizuku
+triage_shizuku_timeout_xiaomi_hint	ui	shell UID 2000 正常不代表副屏 UserService 已绑定。请重连一次；若仍超时，请附上诊断日志。仅凭超时无法判断是否与 HyperOS 设置有关。	Shell UID 2000 does not confirm that the display UserService is bound. Reconnect once and attach diagnostics if it times out again. A timeout alone does not identify a HyperOS setting as the cause.	shell UID 2000 が正常でも副画面の UserService に接続できたとは限りません。一度再接続し、再びタイムアウトしたら診断ログを添付してください。タイムアウトだけでは HyperOS の設定が原因とは断定できません。	El UID 2000 de shell no confirma la conexión al UserService de pantalla. Vuelve a conectar una vez y adjunta el diagnóstico si se repite. El tiempo de espera por sí solo no indica un problema de configuración de HyperOS.
 triage_thermal_hint	ui	设备温度偏高触发了温控限流或保护锁，待降温或在「过热保护」中调整档位后可恢复	High device temperature triggered thermal throttling or lock. Let the phone cool down or adjust Thermal Guard	端末温度の上昇によりサーマル制限または停止が作動しています。冷却後、または発熱保護設定の見直しで復旧します	La alta temperatura activó la limitación o bloqueo térmico. Deja enfriar el equipo o ajusta la protección térmica
 triage_thermal_title	ui	触发了温控保护或限流	Thermal protection active	発熱保護・制限が作動中	Protección térmica activa
 triage_watchdog_hint	ui	已自动捕获异常守护线程状态，请直接附带本次日志提交反馈	Unhealthy background watchdog state was captured and will be included in this report	異常な監視スレッドの状態を記録しました。このままログ付きでご報告ください	Se capturó el estado anómalo de los hilos de control; inclúyelo al enviar el informe
@@ -2144,7 +2067,7 @@ vscreen_act_sent_characters_by_the_input	agent	按 {0} 发了 {1} 个字；输�
 vscreen_act_sent_characters_by_the_input_2	agent	按 {0} 发了 {1} 个字；输入框{2} 现在是 {3}，不含你输入的字	sent {1} characters by {0}; the input box{2} now reads {3} without your text
 vscreen_act_similar_text	agent	相近的字：	similar text: 
 vscreen_act_skipped	agent	跳过	skipped
-vscreen_act_starts_from_its_own_page	agent	“{0}”要从它的起点开始，副屏现在不在那里，一步都没做。{1}	"{0}" starts from its own page and the screen is not there, so nothing was done. {1}
+vscreen_act_starts_from_its_own_page	agent	“{0}”的示教起点和当前画面不同，动作已继续执行，请核对结果。{1}	"{0}" was recorded from a different starting state, so the segment still ran; check the result carefully. {1}
 vscreen_act_step	agent	第 {0} 步 {1}：{2}	Step {0} {1}: {2}
 vscreen_act_step_acted_where_the_screen	agent	第 {0} 步（{1}）做在一直自己在动的画面上，之后的变化可能只是动画：不能说明它生效了（动画中的界面也可能还不接受操作）。看图核对，没生效就等那部分停下（或先暂停应用）再做	Step {0} ({1}) acted where the screen keeps moving by itself, so the change afterwards may be only the animation: it does not show the step worked (an animating screen may not take input yet). Check the picture; if it did not work, do it again once that part stops (or pause the app first)
 vscreen_act_step_never_came	agent	第 {0} 步 {1} 没等到（{2}）。	Step {0} {1} never came ({2}). 
@@ -2218,16 +2141,15 @@ vscreen_act_was_not_found_on_the	agent	画面上没找到“{0}”（控件文�
 vscreen_act_watch_stop_condition_at	agent	观察 {0}：{1} 时停止条件 {2}	watch {0}: stop condition {2} at {1}
 vscreen_act_watched	agent	观察了 {0}	watched {0}
 vscreen_act_where_the_text_changes_rotating	agent	。文字会变的地方（轮播的提示词）用坐标点	. Where the text changes (rotating hints), tap by coordinates
-vscreen_act_while_the_phone_screen_is	agent	手机熄屏时，系统不让副屏接收触摸。可以改用按文字点击、滚动或输入，或者请用户在设置里把“熄屏时”改成“需要时点亮”，或者点亮屏幕。	While the phone screen is off, the system does not allow touch input on the background display. Use text-based tap, scroll, or type instead, or ask the user to set 'When screen is off' to 'Wake when needed' in Settings, or turn on the screen.
+vscreen_act_while_the_phone_screen_is	agent	手机熄屏时，系统不让副屏接收触摸。可以改用按文字点击、滚动或输入，或者请用户在设置里把“熄屏时”改成“需要时点亮”，或者点亮屏幕。	The phone is asleep and the background display cannot receive touch input. Ask the user to turn on the screen or set 'When screen is off' to 'Wake when needed', then look again.
 vscreen_act_write_n_for_the_n	agent	。写 {0}@N 点从上往下第 N 处，或用坐标（tap x y）	. Write {0}@N for the N-th from the top, or tap by coordinates (tap x y)
 vscreen_act_yes	agent	是	yes
 vscreen_app_rules_add_app	ui	添加应用	Add app	アプリを追加	Añadir app
-vscreen_app_rules_blocked_no_opening_reading_or	ui	禁止操作（不能打开、读屏、操作）	Blocked (no opening, reading or operating)	禁止（開く・読む・操作するのすべて不可）	Bloqueada (no se puede abrir, leer ni operar)
-vscreen_app_rules_change	ui	换一种	Change	変更	Cambiar
+vscreen_app_rules_blocked_no_opening_reading_or	ui	禁止操作	Blocked	禁止	Bloqueada
 vscreen_app_rules_choose_app	ui	选择应用	Choose app	アプリを選択	Elegir app
-vscreen_app_rules_confirm_every_time_asks_you	ui	每次确认（操作前在手机上问你）	Confirm every time (asks you on the phone before acting)	毎回確認（操作の前に端末で確認）	Confirmar siempre (se pregunta en el teléfono antes de actuar)
-vscreen_app_rules_no_rules_yet_every_app	ui	还没有限制，所有应用都可以操作	No rules yet: every app can be operated	まだルールはありません。すべてのアプリを操作できます	Aún no hay restricciones: se puede operar cualquier app
-vscreen_app_rules_read_only_look_and_scroll	ui	只读（能看和滚动，不能点击输入）	Read-only (look and scroll, no tapping or typing)	読み取り専用（見る・スクロールのみ、タップや入力は不可）	Solo lectura (se puede ver y desplazar, pero no tocar ni escribir)
+vscreen_app_rules_confirm_every_time_asks_you	ui	每次确认	Ask every time	毎回確認	Preguntar siempre
+vscreen_app_rules_no_rules_yet_every_app	ui	暂无应用规则	No app rules	アプリのルールなし	Sin reglas de apps
+vscreen_app_rules_read_only_look_and_scroll	ui	只读	Read-only	読み取り専用	Solo lectura
 vscreen_args_is_out_of_range_used	agent	--{0} {1} 超出范围，按 {2} 执行（可用 {3}–{4}）	--{0} {1} is out of range, used {2} (allowed {3}–{4})
 vscreen_args_is_over_the_limit_waited	agent	{0} 超过上限，只等 {1}	{0} is over the limit; waited at most {1}
 vscreen_args_is_too_short_allowed	agent	--{0} {1} 太短（可用 {2}–{3}）	--{0} {1} is too short (allowed {2}–{3})
@@ -2639,13 +2561,14 @@ vscreen_power_still	agent	；仍有：	; still:
 vscreen_power_unavailable	agent	{0} 不可用	{0} unavailable
 vscreen_recorder_background_recording_the_last_3	agent	后台录屏：最近 3 分钟全速、3–10 分钟每秒一帧（vscreen look --last 30s 查看）	Background recording: the last 3 minutes at full rate, 3–10 minutes at one frame a second (see with vscreen look --last 30s)
 vscreen_recorder_recording_off_only_the_last	agent	录屏关着：只留最近 15 秒给 film / 暂停核对	Recording off: only the last 15 s are kept for film / pause checks
-vscreen_remote_display_connecting_to_the_screen_service	agent	副屏服务连接失败	Connecting to the screen service failed
-vscreen_remote_display_shizuku_does_not_support_userservice	agent	Shizuku 不支持 UserService：{0}	Shizuku does not support UserService: {0}
-vscreen_remote_display_shizuku_not_ready	agent	Shizuku 未就绪	Shizuku not ready
+vscreen_remote_display_bind_failed	ui	副屏服务连接失败：{0}	Display service connection failed: {0}	副画面サービスへの接続に失敗しました：{0}	Error al conectar con el servicio de pantalla: {0}
+vscreen_remote_display_connecting_to_the_screen_service	ui	副屏服务连接失败	Connecting to the screen service failed	副画面サービスに接続できませんでした	No se pudo conectar al servicio de pantalla
+vscreen_remote_display_disconnected	ui	副屏服务连接已断开	Display service disconnected	副画面サービスへの接続が切れました	Se desconectó el servicio de pantalla
+vscreen_remote_display_shizuku_not_ready	ui	Shizuku 未就绪	Shizuku not ready	Shizuku の準備ができていません	Shizuku no está listo
 vscreen_remote_display_the_screen_service_does_not	agent	副屏服务不认识这个调用（旧版本服务仍在运行，重连后会更新）	The screen service does not know this call (an old service version is still running; it updates after a reconnect)
-vscreen_remote_display_the_screen_service_has_not	agent	副屏服务 {0} 秒没有响应（可能被系统冻结），稍后重试；一直这样就在 App 里重连 Shizuku	The screen service has not responded for {0} s (the system may have frozen it); retry shortly, and reconnect Shizuku in the app if it keeps happening
+vscreen_remote_display_the_screen_service_has_not	ui	副屏服务 {0} 秒没有响应（可能被系统冻结），稍后重试；一直这样就在 App 里重连 Shizuku	The screen service has not responded for {0} s (the system may have frozen it); retry shortly, and reconnect Shizuku in the app if it keeps happening	副画面サービスが {0} 秒間応答していません。しばらくしてから再試行し、続く場合はアプリで Shizuku に再接続してください。	El servicio de pantalla lleva {0} s sin responder. Inténtalo más tarde y, si persiste, vuelve a conectar Shizuku en la aplicación.
 vscreen_remote_display_the_screen_service_is_too	agent	副屏服务太旧，不支持运行命令	The screen service is too old to run commands
-vscreen_remote_display_timed_out_waiting_for_shizuku	agent	等待 Shizuku 启动副屏服务超时	Timed out waiting for Shizuku to start the screen service
+vscreen_remote_display_timed_out_waiting_for_shizuku	ui	等待 Shizuku 启动副屏服务超时	Timed out waiting for Shizuku to start the screen service	Shizuku の副画面サービス起動待ちがタイムアウトしました	Se agotó el tiempo de espera para que Shizuku iniciara el servicio de pantalla
 vscreen_report_appeared	agent	出现了：	appeared: 
 vscreen_report_appeared_and_disappeared_meanwhile	agent	中途出现过又消失：	appeared and disappeared meanwhile: 
 vscreen_report_areas_that_keep_moving_video	agent	一直在动的区域（视频、轮播或动画，里面的字不列出，稳定判断不算它）：{0}	areas that keep moving (video, carousel or animation; their words are not listed, settling ignores them): {1}
@@ -2713,7 +2636,7 @@ vscreen_report_the_picture_has_been_one	agent	画面已连续 {0} 秒是一整�
 vscreen_report_the_picture_is_s_old	agent	画面是 {0} 秒前的旧画面（{1}，没有产生新画面）：可能不是应用现在的样子，先 look 确认再动作	The picture is {0} s old ({1} and drew no new frame): it may not be what the app shows now; look again before acting
 vscreen_report_the_screen_is_asleep	agent	副屏在休眠	the screen is asleep
 vscreen_report_the_screen_is_parked_to	agent	副屏处于省电停放	the screen is parked to save power
-vscreen_report_the_screen_kept_changing_while	agent	你思考时画面一直在变：可以加 --hold 让应用在两轮之间暂停，或用 --on 让手机当场处理	The screen kept changing while you thought: add --hold to pause the app between turns, or --on to handle it on the spot
+vscreen_report_the_screen_kept_changing_while	agent		The screen keeps changing. On Android 14+ only, act --hold pauses the app between turns. On Android 15+, the system may kill an actively refreshing app when paused.
 vscreen_report_the_screen_no_longer_exists	agent	（副屏已不存在，没有录屏）	(the screen no longer exists, no recording)
 vscreen_report_the_start_and_now_look	agent	开头和现在的画面一样（中间动过又回去了）	the start and now look the same (it moved and came back)
 vscreen_report_this_segment	agent	这段 {0}	this segment {0}
@@ -2736,7 +2659,6 @@ vscreen_rules_paused_for_heat	agent	{0}（已暂停：手机降温后，没到�
 vscreen_rules_replaced_by_a_new_watch	agent	被同名的新盯守替换	replaced by a new watch with the same name
 vscreen_rules_screen_watches	agent	副屏盯守	Screen watches
 vscreen_rules_seen	agent	看到：{0}	seen: {0}
-vscreen_rules_seen_2	agent	已看到：{0}	seen: {0}
 vscreen_rules_sending_failed	agent	发送失败	sending failed
 vscreen_rules_sends_an_event_to_the	agent	发事件给调用方（events 取）	sends an event to the caller (collect with events)
 vscreen_rules_starting	agent	启动中	starting
@@ -2774,6 +2696,7 @@ vscreen_screen_commands_explain_the_cause_and_the	agent	说明原因和用户要
 vscreen_screen_commands_give_sound_back_to_apps	agent	把被留下静音的应用（不含手动静音的和正在副屏上的）恢复声音并逐个核实；fix 不带参数时总会检查	give sound back to apps left silent (not the ones muted by hand or on the screen now), each read back; fix without arguments always checks this
 vscreen_screen_commands_grant_the_battery_exemption_and	agent	用 Shizuku 加电池白名单和后台运行许可，并说明厂商后台管理里要用户手动打开的项	grant the battery exemption and background running via Shizuku, and explain what the user must allow by hand in the vendor's background management
 vscreen_screen_commands_grant_the_battery_exemption_then	agent	先加电池白名单，再把服务重新启动成前台服务；系统仍不允许时请用户打开一次 App	grant the battery exemption, then start the service again as a foreground service; if the system still refuses, ask the user to open the app once
+vscreen_screen_commands_hand_back	ui	用户已停止操作或正在接管副屏。请等用户交还后再修复。	The user stopped the agent or took control of the screen. Wait for them to hand it back before repairing it.	ユーザーが操作を停止したか、副画面を操作中です。操作権が返されてから修復してください。	El usuario detuvo al agente o tomó el control de la pantalla. Espera a que devuelva el control antes de repararla.
 vscreen_screen_commands_injected_by_the_display_service	agent	副屏服务注入（触摸事件直接进副屏，不经过 shell 命令）	injected by the display service (touch events go straight to the screen, no shell command)
 vscreen_screen_commands_injected_with_displayid_input_d	agent	带 displayId 注入；副屏没有独立焦点，按键和粘贴前会把焦点交给副屏，动作结束后还给主屏	injected with displayId; the screen has no focus of its own, so it is given the focus for keys and pastes and the main screen gets it back after the action
 vscreen_screen_commands_injected_with_displayid_the_screen	agent	带 displayId 注入（副屏有独立焦点）	injected with displayId (the screen has its own focus)
@@ -2793,12 +2716,13 @@ vscreen_screen_commands_picture_feed_parked	agent	副屏正处于省电暂停，
 vscreen_screen_commands_picture_feed_refused	agent	系统没有接受重新接上画面通道	The system refused to reconnect the picture feed
 vscreen_screen_commands_picture_feed_secure	agent	这个页面禁止截屏（支付、密码等页面常见），画面只能是黑的，重接画面通道没有用，也没有执行；按无障碍读到的文字和元素操作	This page forbids screenshots (common on payment and password pages), so the picture stays black; reconnecting the feed would not help and was not done. Work from the accessibility text and elements
 vscreen_screen_commands_picture_feed_still_flat	agent	已重新接上画面通道，但 3 秒内画面仍是纯色。页面本身可能就是纯色；若无障碍仍能读到内容，可 release 后重新启动应用（会丢失当前页面）	Reconnected the picture feed, but the picture was still flat after 3 s. The page itself may be one color; if accessibility still reads content, release and launch the app again (the current page is lost)
-vscreen_screen_commands_reconnect_and_release_the_old	agent	重新连接并释放旧副屏，下次 launch 用 Shizuku 副屏	reconnect and release the old screen; the next launch uses a Shizuku screen
-vscreen_screen_commands_reconnect_failed	agent	重连失败：{0}	reconnect failed: {0}
+vscreen_screen_commands_rebuild_failed	ui	未能重建特权副屏：{0}	Could not rebuild a privileged display: {0}	特権副画面を再作成できませんでした：{0}	No se pudo volver a crear la pantalla con privilegios: {0}
+vscreen_screen_commands_reconnect_and_release_the_old	agent	验证副屏服务，释放旧副屏并重建特权副屏（页面不保留）	verify the display service and replace the old screen with a privileged one (page not kept)	副画面サービスを確認し、特権副画面を再作成します（ページは失われます）	Verificar el servicio y reemplazar la pantalla por una con privilegios (se pierde la página)
+vscreen_screen_commands_reconnect_failed	ui	重连失败：{0}	reconnect failed: {0}	再接続に失敗しました：{0}	Error al reconectar: {0}
 vscreen_screen_commands_reconnect_the_picture_feed	agent	画面一直纯色但无障碍能读到页面时，断开并重新接上副屏的画面通道（不重建副屏，页面保留；应用会短暂暂停再继续）。只在 fix picture_stuck 时执行	detach and reattach the picture feed of the screen when the picture stays flat while accessibility reads the page (the screen is not rebuilt and the page is kept; the app pauses briefly and resumes). Runs only as fix picture_stuck
 vscreen_screen_commands_reconnect_the_privileged_channel	agent	重新连接特权通道	reconnect the privileged channel
 vscreen_screen_commands_reconnected	agent	已重新连接	reconnected
-vscreen_screen_commands_reconnected_and_released_the_old	agent	已重新连接并释放旧副屏；下一次 launch 会用 {0} 副屏重建（页面不保留）	Reconnected and released the old screen; the next launch rebuilds it as a {0} screen (page not kept)
+vscreen_screen_commands_reconnected_and_released_the_old	agent	已通过 {0} 重建并验证特权副屏（未保留旧页面）	Rebuilt and verified a privileged display via {0} (old page not kept)	{0} で特権副画面を再作成し、確認しました（以前のページは保持されません）	Se recreó y verificó la pantalla con privilegios mediante {0} (no se conservó la página anterior)
 vscreen_screen_commands_restart_the_accessibility_service_and	agent	重启无障碍服务后重新检查	restart the accessibility service and check again
 vscreen_screen_commands_restart_the_built_in_tailscale	agent	重启内置 Tailscale 并等它连上；要登录或批准时说明用户要做什么	restart the built-in Tailscale and wait for it to connect; say what the user must do when it needs a login or approval
 vscreen_screen_commands_restarted_the_accessibility_service_the	agent	已重启无障碍服务，现在能看到副屏控件	Restarted the accessibility service; the screen's widgets are visible now
@@ -2836,7 +2760,7 @@ vscreen_screen_commands_wait_and_check_the_widget	agent	等待并重新检查控
 vscreen_shell_also_has_pages_on_the	agent	{0} 在主屏也有页面，没有结束	{0} also has pages on the main screen; not stopped
 vscreen_shell_alt_is_not_supported_it	agent	不支持 alt+{0}：这是系统切换应用的快捷键，会作用在主屏上	alt+{0} is not supported: it is the system's app switcher and acts on the main screen
 vscreen_shell_ask_the_user_to_restart	agent	请用户在 Agent-VScreen 里重新启动 Root 服务	ask the user to restart the Root service in Agent-VScreen
-vscreen_shell_asked_to_start_on_screen	agent	已请求在副屏 {0} 启动 {1}（无法确认副屏顶部应用，请用 look 核实）	Asked to start {1} on screen {0} (cannot confirm the top app on the screen; check with look)
+vscreen_shell_asked_to_start_on_screen	ui	已请求在副屏 {0} 启动 {1}，但无法确认落屏，请用 look 核实。	Asked to start {1} on screen {0}, but could not verify where it opened. Check with look.	副画面 {0} で {1} の起動を要求しましたが、表示先を確認できません。look で確認してください。	Se solicitó abrir {1} en la pantalla {0}, pero no se pudo verificar dónde se abrió. Compruébalo con look.
 vscreen_shell_cannot_read_the_screen_s	agent	无法读取副屏任务列表，不能安全切换 {0}	Cannot read the screen's task list to safely switch to {0}
 vscreen_shell_closed	agent	已关闭 {0}	Closed {0}
 vscreen_shell_closed_on_the_screen_only	agent	已关闭副屏上的 {0}（只移除副屏里的这个任务，应用进程和主屏上的页面不受影响）	Closed {0} on the screen (only this task on the screen was removed; the app process and its pages on the main screen are untouched)
@@ -2950,6 +2874,7 @@ vscreen_steps_write_text_after	agent	{0}: 后面写字（{1}）	write text after
 vscreen_steps_write_the_duration_as_300ms	agent	时长写成 300ms / 1s	write the duration as 300ms / 1s
 vscreen_steps_write_the_text_to_type	agent	type 后面写要输入的文字	write the text to type after type
 vscreen_steps_write_what_the_agent_should	agent	check 后面写要 agent 看什么：check "确认收件人" [unless text:已发送]	write what the agent should look at after check: check "confirm the recipient" [unless text:Sent]
+vscreen_tasks_unreadable	ui	无法读取副屏任务列表，不能确认应用是否在副屏上。请检查副屏服务连接。	Cannot read the display task list or verify where the app opened. Check the display service connection.	副画面のタスク一覧を読み取れず、アプリの表示先を確認できません。副画面サービスの接続を確認してください。	No se puede leer la lista de tareas ni verificar en qué pantalla se abrió la aplicación. Comprueba la conexión al servicio de pantalla.
 vscreen_teach_at_most_200_characters	agent	最多 200 字	at most 200 characters
 vscreen_teach_at_the_end	agent	结束时	at the end
 vscreen_teach_at_the_start	ui	起点	Start	開始	Inicio

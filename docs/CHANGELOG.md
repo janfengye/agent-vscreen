@@ -2,6 +2,16 @@
 
 Full release history follows newest first. See also [GitHub Releases](https://github.com/kilolonion/agent-vscreen/releases) and [中文版本记录](CHANGELOG.zh-CN.md).
 
+## 2.1.0 (versionCode 114)
+
+Stable release uniting the 2.1.0 beta cycle (codes 110–113) with final UI alignment, progressive disclosure, display-binding reliability (#146 / #149), and real-device QA fixes.
+
+- **Unified native light-purple Miuix UI & icon hierarchy.** Unified Home, Connect, Public Access, Settings, Fullscreen, Teach Review, Ask, Strong Confirm, and Floating Window; replaced indented radio rows with fixed-inset animated `SelectRow`, added soft-lavender `SettingsIconBadge` icons across config pages and real app icons in Sound & App Rules, fixed Public Access check-card layout, padding, and URL wrapping, and trimmed redundant secondary labels throughout.
+- **On-Demand remote wake & lifecycle consistency (#145).** Privileged Gate (protocol 26) hosts Built-in Tailscale and Public MCP wake while On-Demand sleeps with single-owner switching; added Hide from Recents and unified per-entry close policies, manual agent-turn release/handover with `Turn`-identity isolation (no stale `BUSY` after handover), clean Always-On standby reset, and EOF disconnect forwarding across Gate (fresh daemon bound on upgrade to code 114).
+- **Canonical English agent prompts & fine-grained progressive disclosure.** English single source of truth for agent prompts, specs, codes, watches, and events; added `help <cmd> --opt` and `help codes <CODE>`, behavior-triggered hints (`field`, `popup`, `segment`, `hold`, `bare` even alongside `[Kept]` recall), channel-specific picture-delivery guidance (CLI path / MCP inline `type: "image"` / HTTP URL), `<screen-data>` isolation on short diffs and region zooms, `(x,y)` coordinates in `AMBIGUOUS` candidates, and `INPUT_BLOCKED_SCREEN_OFF` when tapping a sleeping blocked screen.
+- **Smart teach storyboards, visual icon library & non-blocking start checks.** Save cropped visual templates (`icon:<name>`) and preserve teach storyboards across `done`/`release`; numeric-keypad detection works with localized labels and live OCR, **warning (`NOT_AT_START`) with the full uncompacted storyboard (`vscreen_lesson_*.jpg`) instead of hard-blocking playback** so slightly different screens can still reuse segments; fixed stale motion masks hiding digits after relaunch.
+- **Display-binding, diagnostic & OAuth hardening (#146 / #149).** Hardened `VScreenRemoteDisplay` binding lifecycle (`bindGen` coalescing, off-main `PING`, explicit reconnect bypass), strict `op 7 -> 6 -> 0` Gate fallback, async startup leftover-hold cleanup, real `PING` checks in `fix`, unreadable task-list handling, deferred Public OAuth grant creation, `McpDiag` wire diagnostics, and guided feedback with `CrashStore`.
+
 ## 2.1.0-beta4 (versionCode 113)
 
 Privileged Gate On-Demand wake for Built-in Tailscale & Public MCP (#145), manual agent-turn release & standby reset, deferred Public OAuth grant creation & MCP wire diagnostics, redesigned Help page, and canonical English agent prompts with transport-aware progressive disclosure.

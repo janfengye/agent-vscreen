@@ -7,10 +7,15 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.clickable
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.ContentCopy
+import androidx.compose.material.icons.outlined.FileOpen
+import androidx.compose.material.icons.outlined.Save
+import androidx.compose.material.icons.outlined.Share
+import androidx.compose.material.icons.outlined.SkipNext
+import androidx.compose.material.icons.outlined.SwapHoriz
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -35,7 +40,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.preference.ArrowPreference
-import top.yukonga.miuix.kmp.preference.RadioButtonPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import java.io.File
 
@@ -127,13 +131,14 @@ fun KeptSharePage() {
         val b = all
         val none = b == null || b.empty
         Group(tr(S.kept_share_export)) {
-            ArrowPreference(title = tr(S.kept_share_share_all), summary = if (none) tr(S.kept_share_nothing) else KeptShare.built(b!!), enabled = !none,
+            ArrowPreference(title = tr(S.kept_share_share_all), summary = if (none) tr(S.kept_share_nothing) else KeptShare.built(b), enabled = !none,
+                startAction = { SettingsIconBadge(Icons.Outlined.Share) },
                 onClick = { b?.let { runCatching { KeptShare.share(ctx, it, KeptPack.everything().map { p -> p.pkg }) }; if (it.hidden > 0) host.say(hiddenNote(it).trimStart(' ', '·')) } })
-            ArrowPreference(title = tr(S.kept_share_save_file), enabled = !none,
+            ArrowPreference(title = tr(S.kept_share_save_file), enabled = !none, startAction = { SettingsIconBadge(Icons.Outlined.Save) },
                 onClick = { runCatching { saveFile.launch(KeptPack.fileName(emptyList())) } })
         }
         Group(tr(S.kept_share_import)) {
-            ArrowPreference(title = tr(S.kept_share_from_file), summary = tr(S.kept_share_from_file_summary),
+            ArrowPreference(title = tr(S.kept_share_from_file), startAction = { SettingsIconBadge(Icons.Outlined.FileOpen) },
                 onClick = { runCatching { pickFile.launch(arrayOf(KeptPack.MIME, "application/octet-stream", "text/plain")) } })
         }
         Text(tr(S.kept_share_footer), fontSize = 12.sp, color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
@@ -142,7 +147,7 @@ fun KeptSharePage() {
 
     pending?.let { p -> ImportDialog(p, onDone = { r ->
         pending = null; again++; app.bump()
-        host.say(tr(S.kept_share_done, r.added + r.renamed, r.replaced, r.skipped + r.full))
+        host.say(tr(S.kept_share_done, r.added + r.renamed, r.replaced, r.skipped + r.same + r.full + p.dropped))
     }, onCancel = { pending = null }) }
 }
 
@@ -155,33 +160,44 @@ private fun ImportDialog(p: KeptPack.Pack, onDone: (KeptPack.Result) -> Unit, on
     val scope = rememberCoroutineScope()
     var preview by remember(p) { mutableStateOf<KeptPack.Preview?>(null) }
     LaunchedEffect(p) { preview = withContext(Dispatchers.IO) { KeptPack.preview(p) } }
-    var policy by remember { mutableStateOf(KeptPack.Policy.KEEP_BOTH) }
+    var expanded by remember(p) { mutableStateOf(false) }
+    var names by remember(p) { mutableStateOf<String?>(null) }
+    LaunchedEffect(p, expanded) {
+        if (expanded && names == null) names = withContext(Dispatchers.IO) {
+            p.apps.joinToString(tr(S.automation_list_sep)) { a -> KeptShare.labelOf(ctx, a.pkg) ?: a.label ?: a.pkg }
+        }
+    }
+    var policy by remember(p) { mutableStateOf(KeptPack.Policy.KEEP_BOTH) }
     var busy by remember { mutableStateOf(false) }
     GlassDialog(
-        onDismissRequest = onCancel,
+        onDismissRequest = { if (!busy) onCancel() },
         title = { DialogTitle(tr(S.kept_share_import_title, p.apps.size)) },
         text = {
-            Column(Modifier.heightIn(max = 460.dp).verticalScroll(rememberScrollState())) {
-                val names = p.apps.joinToString(tr(S.automation_list_sep)) { a -> KeptShare.labelOf(ctx, a.pkg) ?: a.label ?: a.pkg }
-                Text(tr(S.kept_share_summary, p.apps.size, p.segments, p.notes + p.habits) + "\n" + names.take(240), fontSize = 14.sp, lineHeight = 20.sp)
-                p.madeBy?.let { Text(tr(S.kept_share_from, it), fontSize = 12.sp, color = MiuixTheme.colorScheme.onSurfaceVariantSummary, modifier = Modifier.padding(top = 4.dp)) }
+            Column {
                 val v = preview
-                if (v != null) {
-                    val lines = listOfNotNull(
-                        tr(S.kept_share_preview_new, v.fresh),
-                        v.same.takeIf { it > 0 }?.let { tr(S.kept_share_preview_same, it) },
-                        v.full.takeIf { it > 0 }?.let { tr(S.kept_share_preview_full, it) },
-                        p.dropped.takeIf { it > 0 }?.let { tr(S.kept_share_preview_dropped, it) },
-                    )
-                    Text(lines.joinToString("\n"), fontSize = 13.sp, lineHeight = 19.sp, color = MiuixTheme.colorScheme.onSurfaceVariantSummary, modifier = Modifier.padding(top = 10.dp))
+                if (v == null) Note(tr(S.public_access_checking)) else {
+                    // Preview counts classify the input before applying a conflict policy.
+                    val skipped = v.same + v.full + p.dropped
+                    Text(tr(S.kept_share_counts, v.fresh, v.conflicts.size, skipped), fontSize = 14.sp)
+                    Text(tr(if (expanded) S.connect_hide else S.connect_details), color = MiuixTheme.colorScheme.primary,
+                        modifier = Modifier.fillMaxWidth().clickable { expanded = !expanded }.padding(vertical = 10.dp))
+                    if (expanded) {
+                        if (v.conflicts.isNotEmpty()) Note(tr(S.kept_share_conflicts, v.conflicts.size) +
+                            v.conflicts.joinToString(tr(S.automation_list_sep)))
+                        if (v.same > 0) Note(tr(S.kept_share_preview_same, v.same))
+                        if (v.full > 0) Note(tr(S.kept_share_preview_full, v.full))
+                        if (p.dropped > 0) Note(tr(S.kept_share_preview_dropped, p.dropped))
+                        p.madeBy?.let { Note(tr(S.kept_share_from, it)) }
+                        names?.let { Note(it) }
+                    }
                     if (v.conflicts.isNotEmpty()) {
-                        Text(tr(S.kept_share_conflicts, v.conflicts.size) + " " + v.conflicts.distinct().joinToString(tr(S.automation_list_sep)).take(160),
-                            fontSize = 13.sp, lineHeight = 19.sp, modifier = Modifier.padding(top = 10.dp, bottom = 4.dp))
                         Column(Modifier.fillMaxWidth()) {
-                            RadioButtonPreference(title = tr(S.kept_share_keep_both), summary = tr(S.kept_share_keep_both_summary),
+                            SelectRow(title = tr(S.kept_share_keep_both), icon = Icons.Outlined.ContentCopy,
+                                summary = if (p.habits > 0) tr(S.kept_share_habit_conflict) else null,
                                 selected = policy == KeptPack.Policy.KEEP_BOTH, onClick = { policy = KeptPack.Policy.KEEP_BOTH })
-                            RadioButtonPreference(title = tr(S.kept_share_replace), selected = policy == KeptPack.Policy.REPLACE, onClick = { policy = KeptPack.Policy.REPLACE })
-                            RadioButtonPreference(title = tr(S.kept_share_skip), summary = tr(S.kept_share_skip_summary),
+                            SelectRow(title = tr(S.kept_share_replace), icon = Icons.Outlined.SwapHoriz,
+                                summary = tr(S.kept_share_replace_warning), selected = policy == KeptPack.Policy.REPLACE, onClick = { policy = KeptPack.Policy.REPLACE })
+                            SelectRow(title = tr(S.kept_share_skip), icon = Icons.Outlined.SkipNext,
                                 selected = policy == KeptPack.Policy.SKIP, onClick = { policy = KeptPack.Policy.SKIP })
                         }
                     }
@@ -190,9 +206,10 @@ private fun ImportDialog(p: KeptPack.Pack, onDone: (KeptPack.Result) -> Unit, on
         },
         confirmButton = { LinkButton(enabled = preview != null && !busy, onClick = {
             busy = true
-            scope.launch { onDone(withContext(Dispatchers.IO) { KeptPack.apply(p, policy) }) }
+            val selectedPolicy = policy
+            scope.launch { onDone(withContext(Dispatchers.IO) { KeptPack.apply(p, selectedPolicy) }) }
         }) { Text(tr(S.kept_share_import)) } },
-        dismissButton = { LinkButton(onClick = onCancel) { Text(tr(S.app_picker_cancel)) } },
+        dismissButton = { LinkButton(enabled = !busy, onClick = onCancel) { Text(tr(S.app_picker_cancel)) } },
     )
 }
 

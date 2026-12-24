@@ -4,6 +4,7 @@ import com.kilon.agentvscreen.core.Clock
 import com.kilon.agentvscreen.S
 import com.kilon.agentvscreen.trPair
 import com.kilon.agentvscreen.core.Change
+import com.kilon.agentvscreen.core.Control
 import com.kilon.agentvscreen.I18n
 import com.kilon.agentvscreen.tr
 
@@ -789,8 +790,9 @@ internal fun waitOn(
 internal fun checkInterrupts(d: VScreenDisplay, call: Call?) {
     if (call?.cancelled == true) throw ActionError("CANCELLED", tr(S.vscreen_act_the_caller_disconnected_or_cancelled))
     connectionLost(d)?.let { throw ActionError("CONNECTION_LOST", it) }
-    if (BackgroundOperation.state.value.takeoverSessionId != null) throw ActionError("USER_TAKEOVER", tr(S.vscreen_act_the_user_took_over_the))
-    if (BackgroundOperation.state.value.userStopped) throw ActionError("USER_STOPPED", BackgroundOperation.userStoppedMessage())
+    val state = BackgroundOperation.state.value
+    val code = Control.refusal(state.userStopped, state.takeoverSessionId != null, Control.planned(), Control.epoch) ?: return
+    throw ActionError(code, if (code == "USER_TAKEOVER") tr(S.vscreen_act_the_user_took_over_the) else Control.message(code))
 }
 
 /**
@@ -920,6 +922,9 @@ internal class SegmentOut(
     val startPkg: String? = null,
     val firstActionMask: Mask? = null,
     val beforeChanged: Boolean = false,
+    val hasBefore: Boolean = false,
+    val beforeFailed: Boolean = false,
+    val segmentSig: Int? = null,
     val afterStartMs: Long = 0L,
     val excludeWindows: List<LongRange> = emptyList(),
     val rulesFired: List<RuleFired> = emptyList(),
@@ -973,7 +978,8 @@ internal fun VScreenOffloadHandler.runSegment(
         beforeChanged = hasPictureEvent(d, prevReturnAt, System.currentTimeMillis(), firstActionMask, claimedWindows.toList())
     }
     val app = workApp(sid, d)
-    val prof = if (o.bare) emptyMap() else app?.let { VScreenMap.profile(it) }.orEmpty()
+    val profile = app?.let { VScreenMap.profile(it) }.orEmpty()
+    val prof = if (o.bare) emptyMap() else profile
     muteNote(d)?.let { notes += it }
     // 1.3: time that is not any step's (waking the screen, reading the app's profile) is said, never left unexplained.
     val setupMs = SystemClock.elapsedRealtime() - t0
@@ -991,6 +997,8 @@ internal fun VScreenOffloadHandler.runSegment(
     if (ruleLives.isNotEmpty()) d.boost((o.watchMs ?: 10_000L) + 5_000L)
     var lastRulePkgCheckEl = 0L
     var beforeRan = false
+    var beforeFailed = false
+    var retried = false
     var stoppedBy: String? = null
     var stoppedAt: String? = null
     // A step whose expected result did not happen (an until that timed out, typing that did not land or could not be
@@ -1168,6 +1176,7 @@ internal fun VScreenOffloadHandler.runSegment(
     }
     fun runOne(step: Step, label: String, depth: Int, quick: Boolean, own: Boolean, nestedBlock: Boolean = false) {
         if (stoppedBy != null || missed != null || outcome != "done") { if (own) { skipped++; outs += StepOut(label, step.raw, "skipped", "") }; return }
+        checkInterrupts(d, Call.current())
         beforeFirstDispatch = false
         activeCleanTopBoundary = own && depth == 0 && !nestedBlock && useStack.isEmpty() && !runningRule
         if (own && ruleLives.isNotEmpty() && step.kind !in setOf(StepKind.USE, StepKind.CHECK, StepKind.TRY, StepKind.IF, StepKind.REPEAT)) {
@@ -1194,19 +1203,16 @@ internal fun VScreenOffloadHandler.runSegment(
             if (seg0 == null && toks.size > 1) app?.let { VScreenMap.segment(it, toks[0]) }?.let { seg0 = it; name = toks[0]; params = toks.drop(1) }
             val seg = seg0 ?: throw StepRefused("NOT_FOUND", tr(S.vscreen_act_no_segment_named_note_lists, name, app ?: "当前应用", app ?: "current app"))
             if (depth >= 3) throw StepRefused("INVALID_STEP", tr(S.vscreen_act_use_is_nested_too_deep))
-            // 1.4.0-beta4 & 2.1: verify both the starting page AND clean dynamic display state (e.g. Calculator leftover result).
             seg.start?.takeIf { fromN == 1 }?.let { st ->
-                val rawA11y = runCatching { a11yRaw(d) }.getOrNull().orEmpty()
-                val shot = runCatching { com.kilon.agentvscreen.core.A11yTree.snapshot(d.displayId) }.getOrNull()
-                val read = VScreenPerception.reading(d.displayId, 0L, 0)?.items.orEmpty()
+                val raw = runCatching { a11yRaw(d) }.getOrNull().orEmpty()
+                // A single changed digit can be below the page-change threshold or inside a motion mask.
+                val read = if (st.optBoolean("clean_display")) d.latestUsableWithVersion()?.let { (frame, ver) ->
+                    VScreenOcr.recognize(d.displayId, frame, ver, VScreenOcr.accurateEnabled(), exactFrame = true)
+                } else VScreenPerception.reading(d.displayId, 0L, 0)
                 val top = runCatching { VScreenShell.topActivity(d.displayId) }.getOrNull()
-                val combinedEls = rawA11y + read.map { El(0, it.text, it.box, fromA11y = false) }
-                val liveDirty = Teach.dynamicDisplayState(combinedEls).second
-                Teach.atStart(st, top?.substringBefore('/'), top, { w -> val pat = TextPat(w); shot?.shows(pat::hit)?.isNotEmpty() == true || read.any { pat.hit(it.text) } }, liveDirty)
-                    ?.let { why ->
-                        val picNote = lessonSheetRef(app, name)?.let { ref -> tr(S.vscreen_act_lesson_sheet_ref, ref) } ?: ""
-                        throw StepRefused("NOT_AT_START", tr(S.vscreen_act_starts_from_its_own_page, name, why) + picNote)
-                    }
+                segmentStartWarning(st, name, top, raw, read?.items.orEmpty()) {
+                    lessonSheetRef(app, name)
+                }?.let { warn -> notes.add("NOT_AT_START", warn) }
             } ?: app?.let { a -> if (VScreenMap.oldLesson(a, seg)) notes += tr(S.vscreen_act_is_an_old_format_lesson, name) }
             if (app != null) lastUsedSeg = app to name
             val filled = Steps.split(seg.steps).map { Teach.fill(it, params) }
@@ -1259,6 +1265,7 @@ internal fun VScreenOffloadHandler.runSegment(
             catch (e: ActionError) { if (e.code in INTERRUPTS) throw e; why = "${e.code}${tr(S.agent_guide_colon)}${e.message}" }
             if (why == null && missed != null && missed0 == null) why = missed
             if (why != null) {
+                retried = true
                 missed = missed0; missedSystem = missedSys0; missedExcerpts = missedEx0; skipped = skipped0
                 for (k in from until outs.size) if (outs[k].status == "missed" || outs[k].status == "skipped") outs[k].status = "tried"
                 openTry.recapLabel = tr(S.vscreen_act_try_skipped)
@@ -1436,8 +1443,12 @@ internal fun VScreenOffloadHandler.runSegment(
                 } finally { touchBefore?.recycle() }
                 // Dropped: nothing happened in the app, so doing it again cannot double it. The display now probes blocked,
                 // and the second try takes the blocked route (accessibility, waking the screen, or INPUT_BLOCKED_SCREEN_OFF).
-                if (!reached) done1 = doAction(sid, d, step, ctxAct, lastTap)
+                if (!reached) {
+                    retried = true
+                    done1 = doAction(sid, d, step, ctxAct, lastTap)
+                }
             } else if (done1.miss == null && done1.via == null && step.kind in TOUCH_TEST_KINDS && InputReach.wasDroppedSince(d.displayId, touchClockBefore)) {
+                retried = true
                 // InputDispatcher explicitly reported the final touch event dropped even when reachBefore was OK or screenOff was false.
                 if (VScreenAwake.screenOff && InputReach.probe(d.displayId, force = true) == InputReach.Reach.BLOCKED) {
                     done1 = doAction(sid, d, step, ctxAct, lastTap)
@@ -1457,6 +1468,7 @@ internal fun VScreenOffloadHandler.runSegment(
                 it.via = done1.via
                 it.readback = done1.typedField
                 it.point = ctxAct.point.takeIf { step.kind == StepKind.TAP || step.kind == StepKind.PRESS }
+                it.isAgentTap = own && step.kind == StepKind.TAP
                 it.typeVerified = done1.typeVerified
                 it.isActionOrRepeatUntil = own
                 it.gesture = done1.gesture
@@ -1491,6 +1503,7 @@ internal fun VScreenOffloadHandler.runSegment(
                     }.getOrDefault(false),
                 )
                 if (recovery != NoReactionRecovery.NONE) {
+                    retried = true
                     val retryProbe = Probe(this, d, conds, afterAction = true)
                     try {
                         val retryDone: Done? = when (recovery) {
@@ -1660,8 +1673,13 @@ internal fun VScreenOffloadHandler.runSegment(
     try {
         try {
             if (beforeSteps != null && acting) {
-                runList(beforeSteps, tr(S.vscreen_act_before), quickAll = true, lastWaits = true, own = false)
-                beforeRan = true
+                try {
+                    runList(beforeSteps, tr(S.vscreen_act_before), quickAll = true, lastWaits = true, own = false)
+                    beforeRan = true
+                } finally {
+                    // A refusal throws; an unmet expectation returns and makes runOne skip the main list.
+                    beforeFailed = steps.isNotEmpty() && (!beforeRan || missed != null)
+                }
             }
             runList(steps, "", quickAll = o.fast, lastWaits = true, own = true)
             if (steps.isEmpty() && !o.skipLookSettle && !o.fast && stoppedBy == null && outcome == "done") {
@@ -1764,6 +1782,9 @@ internal fun VScreenOffloadHandler.runSegment(
         startPkg = startPkg,
         firstActionMask = firstActionMask,
         beforeChanged = beforeChanged,
+        hasBefore = "before" in profile,
+        beforeFailed = beforeFailed,
+        segmentSig = if (outcome == "done" && !retried && lastUsedSeg == null) segmentSig(steps) else null,
         afterStartMs = afterStartMs,
         afterStartMonoAt = Clock.monoMs(),
         startMonoAt = t0,
@@ -2022,7 +2043,8 @@ internal fun VScreenOffloadHandler.target(sid: String, d: VScreenDisplay, t: Ste
         }
         val els = snapshot(d).els.let { all -> if (t.nth != 0) all else all.filter { !it.placeholder } }
         val hits = wordHits(els, t.text, hints = t.nth != 0)
-        if (hits.isEmpty()) throw buildNotFoundRefusal(t.text, els)
+        if (hits.isEmpty()) throw buildNotFoundRefusal(t.text, els, InputReach.probe(d.displayId),
+            VScreenStore.phoneScreenMode.value == VScreenStore.PhoneScreenMode.WAKE_WHEN_NEEDED)
         val pick = if (t.nth != 0) choose(hits)
             ?: throw StepRefused("NOT_FOUND", tr(S.vscreen_act_is_on_the_screen_in, t.text, hits.size, t.nth))
         else hits.singleOrNull() ?: hits.filter { it.clickable || it.editable }.singleOrNull()
@@ -2075,7 +2097,10 @@ internal fun nearMissParts(els: List<El>, want: String): NearMissParts {
 
 internal fun nearMiss(els: List<El>, want: String): String = nearMissParts(els, want).displaySuffix
 
-internal fun buildNotFoundRefusal(want: String, els: List<El>): StepRefused {
+internal fun buildNotFoundRefusal(want: String, els: List<El>, reach: InputReach.Reach = InputReach.Reach.UNKNOWN,
+                                 wakeEnabled: Boolean = false): StepRefused {
+    if (InputRoute.choose(reach, InputRoute.Kind.ELEMENT_TAP, hasNode = false, wakeEnabled) == InputRoute.Route.REFUSE)
+        return StepRefused("INPUT_BLOCKED_SCREEN_OFF", inputBlockedMessage())
     val nm = nearMissParts(els, want.replace("*", ""))
     val base = tr(S.vscreen_act_was_not_found_on_the, want)
     return StepRefused(
@@ -2088,12 +2113,12 @@ internal fun buildNotFoundRefusal(want: String, els: List<El>): StepRefused {
 
 internal fun buildAmbiguousRefusal(want: String, hits: List<El>): StepRefused {
     val shown = hits.take(8)
-    val excerpts = shown.map { ScreenText.clean(it.text, maxLen = 60) }.filter { it.isNotEmpty() }
+    val excerpts = shown.mapIndexed { i, h ->
+        "@${i + 1} ${ScreenText.quote(h.text, maxLen = 60)} (${h.box.centerX()},${h.box.centerY()})" +
+            h.flags.let { f -> if (f.isNotEmpty()) " $f" else "" }
+    }
     val display = tr(S.vscreen_act_is_on_the_screen_in_2, want, hits.size) +
-        shown.withIndex().joinToString(tr(S.agent_guide_sep)) { (i, h) ->
-            "@${i + 1} ${ScreenText.quote(h.text, maxLen = 24)} (${h.box.centerX()},${h.box.centerY()})" +
-                h.flags.let { f -> if (f.isNotEmpty()) " $f" else "" }
-        } +
+        excerpts.joinToString(tr(S.agent_guide_sep)) +
         tr(S.vscreen_act_write_n_for_the_n, want)
     val sys = tr(S.vscreen_act_is_on_the_screen_in_3, want, hits.size)
     return StepRefused(
@@ -2896,6 +2921,32 @@ internal fun VScreenOffloadHandler.mainCheckLines(w: MainWatch, sid: String? = n
 
 // ── the command ──────────────────────────────────────────────────────
 
+internal fun segmentStartWarning(
+    start: org.json.JSONObject, name: String, top: String?, raw: List<El>, read: List<VScreenOcr.Item>,
+    sheet: () -> String?,
+): String? {
+    val live = raw + read.map { El(0, it.text, it.box, fromA11y = false) }
+    val why = Teach.atStart(start, top?.substringBefore('/'), top, { word ->
+        val pat = TextPat(word)
+        live.any { !it.placeholder && pat.hit(it.text) }
+    }, Teach.dynamicDisplayState(live).second) ?: return null
+    val picNote = sheet()?.let { tr(S.vscreen_act_lesson_sheet_ref, it) }.orEmpty()
+    return tr(S.vscreen_act_starts_from_its_own_page, name, why) + picNote
+}
+
+/** Only action structure leaves the stretch. Never retain raw steps, typed values or screen contents. */
+internal fun segmentSig(steps: List<Step>): Int? {
+    if (steps.any { it.kind == StepKind.USE } || steps.count { it.isAction } < 3) return null
+    var sig = 1
+    for (step in steps) if (step.isAction) {
+        sig = 31 * sig + step.kind.ordinal
+        sig = 31 * sig + step.target.hashCode()
+        sig = 31 * sig + step.points.hashCode()
+        if (step.kind == StepKind.KEY) sig = 31 * sig + step.text.hashCode()
+    }
+    return sig
+}
+
 /** `act ["<steps>"] [--stop C] [--on R] [--hold] [--watch T] [--fast] [--bare] [--full] [--keep notify|wake] [--for T] [--save NAME]` */
 internal fun VScreenOffloadHandler.act(sid: String?, args: OffloadArgs): NativeOffloadResult {
     val s = sid ?: throw ActionError("NO_SESSION", tr(S.vscreen_act_no_session_header_x_vscreen))
@@ -2977,6 +3028,9 @@ internal fun VScreenOffloadHandler.act(sid: String?, args: OffloadArgs): NativeO
         startPkg = out.startPkg,
         firstActionMask = out.firstActionMask,
         beforeChanged = out.beforeChanged,
+        hasBefore = out.hasBefore,
+        beforeFailed = out.beforeFailed,
+        segmentSig = out.segmentSig.takeUnless { args.get("save") != null },
         afterStartMs = out.afterStartMs,
         afterStartMonoAt = out.afterStartMonoAt,
         forced = explicitForced || escalated,

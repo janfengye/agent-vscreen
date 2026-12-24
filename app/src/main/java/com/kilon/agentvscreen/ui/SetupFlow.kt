@@ -16,6 +16,15 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.AccessibilityNew
+import androidx.compose.material.icons.outlined.BatterySaver
+import androidx.compose.material.icons.outlined.CropFree
+import androidx.compose.material.icons.outlined.Key
+import androidx.compose.material.icons.outlined.NotificationsActive
+import androidx.compose.material.icons.outlined.PictureInPictureAlt
+import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material.icons.outlined.SettingsApplications
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -51,6 +60,17 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 private val OPTIONAL = setOf("accessibility", "vendor_bg", "detector")
 
+private fun setupIcon(key: String) = when (key) {
+    "privilege" -> Icons.Outlined.Key
+    "overlay" -> Icons.Outlined.PictureInPictureAlt
+    "accessibility" -> Icons.Outlined.AccessibilityNew
+    "notifications" -> Icons.Outlined.NotificationsActive
+    "battery" -> Icons.Outlined.BatterySaver
+    "vendor_bg" -> Icons.Outlined.SettingsApplications
+    "detector" -> Icons.Outlined.CropFree
+    else -> Icons.Outlined.Settings
+}
+
 @Composable
 fun SetupFlowPage() {
     val ctx = LocalContext.current
@@ -68,8 +88,8 @@ fun SetupFlowPage() {
     var busy by remember { mutableStateOf(false) }
     var log by remember { mutableStateOf(emptyList<String>()) }
     val items = app.items
-    val todo = items.filter { !it.ok && it.key !in skipped }
-    val step = todo.firstOrNull()
+    var revisitDetector by remember { mutableStateOf(false) }
+    val step = items.firstOrNull { (!it.ok && it.key !in skipped) || (revisitDetector && it.key == "detector") }
     fun refresh() = scope.launch { app.items = withContext(Dispatchers.IO) { runCatching { Setup.check(ctx) }.getOrDefault(app.items) } }
     LaunchedEffect(sh, pv, rootPhase) { refresh() }
     fun choose(v: com.kilon.agentvscreen.host.Privileged.Via) = scope.launch {
@@ -78,12 +98,12 @@ fun SetupFlowPage() {
     }
     fun open(i: Intent) { runCatching { ctx.startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }.onFailure { host.say(tr(S.setup_flow_this_phone_cannot_open_that)) } }
 
-    MiuixPage(tr(S.settings_setup), subtitle = if (root) tr(S.setup_flow_root_no_shizuku_needed) else tr(S.setup_flow_shizuku_compatible_forks_adb_untouched)) {
+    MiuixPage(tr(S.settings_setup), actions = { Help(tr(S.settings_setup), H.setup) }) {
         if (items.isEmpty()) { Footnote(tr(S.public_access_checking)); return@MiuixPage }
         // Progress: one dot per item, filled when done.
         Row(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             items.forEach { Box(Modifier.weight(1f).height(4.dp).clip(RoundedCornerShape(2.dp)).background(
-                if (it.ok) Palette.takeover else if (it == step) MiuixTheme.colorScheme.primary else MiuixTheme.colorScheme.dividerLine)) }
+                if (it == step) MiuixTheme.colorScheme.primary else if (it.ok) Palette.takeover else MiuixTheme.colorScheme.dividerLine)) }
         }
         Card(Modifier.fillMaxWidth().padding(horizontal = 12.dp), insideMargin = androidx.compose.foundation.layout.PaddingValues(20.dp)) {
             Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
@@ -92,8 +112,6 @@ fun SetupFlowPage() {
                         Text("✓", fontSize = 28.sp, color = Palette.takeover, fontWeight = FontWeight.Bold)
                     }
                     Text(tr(S.setup_flow_all_set), fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
-                    Text(if (skipped.isEmpty()) tr(S.setup_flow_you_can_connect_an_agent) else tr(S.setup_flow_skipped_optional_items_are_in),
-                        fontSize = 14.sp, color = MiuixTheme.colorScheme.onSurfaceVariantSummary, textAlign = TextAlign.Center)
                     PrimaryButton(onClick = { nav.back(); nav.go(Route.Connect) }, modifier = Modifier.fillMaxWidth(), color = MiuixTheme.colorScheme.primary) {
                         Text(tr(S.setup_flow_connect_an_agent), color = MiuixTheme.colorScheme.onPrimary)
                     }
@@ -101,14 +119,31 @@ fun SetupFlowPage() {
                     val n = items.indexOf(step) + 1
                     Text(tr(S.setup_flow_step_of, n, items.size) + if (step.key in OPTIONAL) tr(S.setup_flow_optional) else "",
                         fontSize = 13.sp, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
-                    Text(step.label, fontSize = 22.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
-                    Text(step.detail, fontSize = 14.sp, lineHeight = 20.sp, color = MiuixTheme.colorScheme.onSurfaceVariantSummary, textAlign = TextAlign.Center)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        SettingsIconBadge(setupIcon(step.key))
+                        Text(step.label, fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
+                    }
+                    val detail = if (step.key == "detector" && revisitDetector) {
+                        tr(S.setup_helps_agents_find_buttons_without) + com.kilon.agentvscreen.core.VScreenDetector.licenseNote()
+                    } else step.detail
+                    if (step.key == "detector" || (detail.length <= 100 && '\n' !in detail)) {
+                        Text(detail, fontSize = 14.sp, lineHeight = 20.sp, color = MiuixTheme.colorScheme.onSurfaceVariantSummary, textAlign = TextAlign.Center)
+                    } else {
+                        var expanded by remember(step.key, detail) { mutableStateOf(false) }
+                        LinkButton(onClick = { expanded = !expanded }, compact = true) {
+                            Text(tr(if (expanded) S.connect_hide else S.connect_details))
+                        }
+                        if (expanded) Note(detail)
+                    }
                     val ready = pv.state == ShizukuManager.State.READY
                     val starting = root && rootPhase == com.kilon.agentvscreen.host.RootBackend.Phase.STARTING
                     val providerName = ShizukuManager.providerLabel() ?: "Shizuku"
                     val (label, act) = when {
                         step.key == "detector" -> tr(S.detector_i_understand_turn_on) to {
-                            com.kilon.agentvscreen.core.VScreenDetector.acceptLicense(ctx); refresh(); Unit
+                            com.kilon.agentvscreen.core.VScreenDetector.acceptLicense(ctx)
+                            revisitDetector = false
+                            skipped -= step.key
+                            refresh(); Unit
                         }
                         step.key == "privilege" && root -> (if (starting) tr(S.setup_flow_starting) else tr(S.setup_flow_start_with_root)) to {
                             choose(com.kilon.agentvscreen.host.Privileged.Via.ROOT); Unit
@@ -124,7 +159,18 @@ fun SetupFlowPage() {
                         }
                         ready && step.key != "accessibility" -> (if (busy) tr(S.setup_flow_setting_up) else tr(S.setup_flow_turn_it_on)) to {
                             busy = true
-                            scope.launch { log = withContext(Dispatchers.IO) { Setup.grantAll(ctx) }; busy = false; Overlay.refresh(); refresh() }; Unit
+                            log = emptyList()
+                            scope.launch {
+                                try {
+                                    val results = withContext(Dispatchers.IO) { Setup.grantAll(ctx) }
+                                    // grantAll also returns unmarked single lines for 'all set' and 'not ready'.
+                                    log = results.filterNot { it.startsWith("✓ ") || it == tr(S.setup_all_set) }
+                                    Overlay.refresh()
+                                    refresh()
+                                } finally {
+                                    busy = false
+                                }
+                            }; Unit
                         }
                         else -> tr(S.setup_flow_open_system_settings) to {
                             open(when (step.key) {
@@ -161,21 +207,34 @@ fun SetupFlowPage() {
                     }
                     if (step.key in OPTIONAL) LinkButton(onClick = {
                         skipped += step.key
-                        if (step.key == "detector") { com.kilon.agentvscreen.core.VScreenDetector.decline(ctx); refresh() }
+                        if (step.key == "detector") { revisitDetector = false; com.kilon.agentvscreen.core.VScreenDetector.decline(ctx); refresh() }
                     }) { Text(tr(S.setup_flow_skip_this_step)) }
                     if (step.key == "accessibility" && ready) Text(tr(S.setup_flow_only_you_can_turn_accessibility),
                         fontSize = 12.sp, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
                 }
             }
         }
-        log.forEach { Footnote(it) }
-        Group(tr(S.setup_flow_all_items)) {
-            items.forEach { it ->
-                BasicComponent(title = it.label + if (it.key in OPTIONAL) tr(S.setup_flow_optional_2) else "", summary = it.detail,
-                    startAction = { Box(Modifier.padding(end = 12.dp)) { Dot(if (it.ok) Palette.takeover else if (it.key in OPTIONAL) Palette.idle else Palette.stopped, 10.dp) } },
-                    onClick = if (!it.ok && it.key in skipped) ({ skipped -= it.key }) else null)
+        if (step != null) log.forEach { Footnote(it) }
+        val remaining = items.filterNot { it == step }
+        if (remaining.isNotEmpty()) Group {
+            remaining.forEach { item ->
+                val skippedItem = (!item.ok && item.key in skipped) || (item.key == "detector" &&
+                    com.kilon.agentvscreen.core.VScreenDetector.declined(ctx) && !com.kilon.agentvscreen.core.VScreenDetector.licenseAccepted(ctx))
+                BasicComponent(title = item.label,
+                    startAction = { SettingsIconBadge(setupIcon(item.key)) },
+                    endActions = {
+                        when {
+                            skippedItem -> Value(tr(S.setup_flow_skipped))
+                            item.ok -> Value(tr(S.settings_ready), Palette.takeover)
+                            else -> Value(tr(S.setup_flow_pending))
+                        }
+                    },
+                    onClick = when {
+                        skippedItem && item.key == "detector" -> ({ skipped -= item.key; revisitDetector = true })
+                        skippedItem -> ({ skipped -= item.key })
+                        else -> null
+                    })
             }
         }
-        Footnote(H.setup)
     }
 }

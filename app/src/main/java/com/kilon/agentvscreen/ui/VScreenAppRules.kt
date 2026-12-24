@@ -1,23 +1,18 @@
 package com.kilon.agentvscreen.ui
 
-import com.kilon.agentvscreen.S
-import top.yukonga.miuix.kmp.theme.MiuixTheme
-import top.yukonga.miuix.kmp.basic.Text
-import com.kilon.agentvscreen.tr
-
-import android.content.Intent
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.AddCircleOutline
+import androidx.compose.material.icons.outlined.Block
+import androidx.compose.material.icons.outlined.FrontHand
+import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -27,118 +22,99 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
+import com.kilon.agentvscreen.S
+import com.kilon.agentvscreen.core.AppCatalog
 import com.kilon.agentvscreen.core.VScreenStore
+import com.kilon.agentvscreen.core.VScreenStore.Rule
+import com.kilon.agentvscreen.tr
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import top.yukonga.miuix.kmp.basic.BasicComponent
+import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.preference.ArrowPreference
+import top.yukonga.miuix.kmp.theme.MiuixTheme
 
-/**
- * Per-app rules (禁止操作 / 只读), drawn inside the home page's common card (MainActivity.Block) like every other
- * section. Only the user changes these; the agent sees them in `status` and is refused by them.
- * (The idle power-saving switch lives with the other switches in 设置.)
- */
+private fun Rule.label() = tr(when (this) {
+    Rule.BLOCK -> S.vscreen_app_rules_blocked_no_opening_reading_or
+    Rule.READONLY -> S.vscreen_app_rules_read_only_look_and_scroll
+    Rule.ASK -> S.vscreen_app_rules_confirm_every_time_asks_you
+})
+
+/** Picking an app never changes access. Only a named rule or explicit removal writes to the store. */
 @Composable
 fun VScreenAppRules() {
     val rules by VScreenStore.rules.collectAsState()
-    val ctx = LocalContext.current
     var adding by remember { mutableStateOf(false) }
-    var labels by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
-    var apps by remember { mutableStateOf<List<Pair<String, String>>>(emptyList()) }
-
+    var editing by remember { mutableStateOf<String?>(null) }
+    var labels by remember { mutableStateOf<Map<String, String>?>(null) }
     LaunchedEffect(Unit) {
-        apps = withContext(Dispatchers.IO) {
-            // 1.4.2: from the catalog read once (AppCatalog).
-            com.kilon.agentvscreen.core.AppCatalog.launchable().map { it.label to it.pkg }
-        }
-        labels = apps.associate { it.second to it.first }
+        labels = withContext(Dispatchers.IO) { AppCatalog.launchable().associate { it.pkg to it.label } }
     }
+    fun name(pkg: String) = labels?.get(pkg) ?: pkg.substringAfterLast('.')
+    fun close() { editing = null; adding = false }
 
-    if (rules.isEmpty()) {
-        Text(tr(S.vscreen_app_rules_no_rules_yet_every_app), fontSize = 13.sp, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
-    } else {
-        rules.entries.sortedBy { labels[it.key] ?: it.key }.forEach { (pkg, rule) ->
-            Row(
-                Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(MiuixTheme.colorScheme.surfaceContainerHigh)
-                    .padding(start = 12.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Column(Modifier.weight(1f)) {
-                    Text(labels[pkg] ?: pkg, fontSize = 14.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text(
-                        "${rule.zh} · $pkg", fontSize = 12.sp,
-                        color = if (rule == VScreenStore.Rule.BLOCK) MiuixTheme.colorScheme.error else MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                        maxLines = 1, overflow = TextOverflow.Ellipsis,
-                    )
+    if (rules.isEmpty()) BasicComponent(title = tr(S.vscreen_app_rules_no_rules_yet_every_app))
+    rules.entries.sortedBy { name(it.key) }.forEach { (pkg, rule) ->
+        ArrowPreference(title = name(pkg), startAction = { PackageIcon(pkg) },
+            endActions = { StatusChip(rule.label(), if (rule == Rule.BLOCK) Palette.stopped else MiuixTheme.colorScheme.primary) },
+            onClick = { editing = pkg })
+    }
+    ArrowPreference(title = tr(S.vscreen_app_rules_add_app), startAction = { SettingsIconBadge(Icons.Outlined.AddCircleOutline) },
+        onClick = { adding = true })
+
+    val pkg = editing
+    if (pkg != null) {
+        val current = rules[pkg]
+        GlassDialog(
+            onDismissRequest = ::close,
+            title = { DialogTitle(name(pkg)) },
+            text = {
+                // Disambiguate same-name apps before relaxing a rule, not on every list row.
+                Note(pkg)
+                Rule.entries.forEach { rule ->
+                    SelectRow(title = rule.label(), selected = current == rule,
+                        icon = when (rule) {
+                            Rule.BLOCK -> Icons.Outlined.Block
+                            Rule.READONLY -> Icons.Outlined.Visibility
+                            Rule.ASK -> Icons.Outlined.FrontHand
+                        }, onClick = { VScreenStore.setRule(pkg, rule); close() })
                 }
-                LinkButton(onClick = {
-                    val all = VScreenStore.Rule.values()
-                    VScreenStore.setRule(pkg, all[(all.indexOf(rule) + 1) % all.size])
-                }) { Text(tr(S.vscreen_app_rules_change)) }
-                LinkButton(onClick = { VScreenStore.setRule(pkg, null) }) { Text(tr(S.sound_page_remove)) }
-            }
-        }
-    }
-    SoftButton(onClick = { adding = true }, modifier = Modifier.fillMaxWidth()) { Text(tr(S.vscreen_app_rules_add_app)) }
-
-    if (adding) AddRuleDialog(apps, rules.keys, onDismiss = { adding = false }) { pkg, rule ->
-        VScreenStore.setRule(pkg, rule)
-        adding = false
-    }
-}
-
-
-@Composable
-private fun AddRuleDialog(
-    apps: List<Pair<String, String>>,
-    existing: Set<String>,
-    onDismiss: () -> Unit,
-    onPick: (String, VScreenStore.Rule) -> Unit,
-) {
-    var query by remember { mutableStateOf("") }
-    var picked by remember { mutableStateOf<Pair<String, String>?>(null) }
-    GlassDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(picked?.first ?: tr(S.vscreen_app_rules_choose_app)) },
-        text = {
-            val p = picked
-            if (p == null) {
+            },
+            dismissButton = {
+                LinkButton(onClick = { if (adding) editing = null else close() }) {
+                    Text(tr(if (adding) S.app_back else S.app_picker_cancel))
+                }
+            },
+            confirmButton = {
+                if (current != null) LinkButton(onClick = { VScreenStore.setRule(pkg, null); close() }) {
+                    Text(tr(S.sound_page_remove), color = Palette.stopped)
+                }
+            },
+        )
+    } else if (adding) {
+        var query by remember { mutableStateOf("") }
+        GlassDialog(onDismissRequest = ::close, title = { DialogTitle(tr(S.vscreen_app_rules_choose_app)) },
+            text = {
                 Column {
                     AvsField(value = query, onValueChange = { query = it }, placeholder = tr(S.app_picker_search_name_or_package))
-                    Spacer(Modifier.height(8.dp))
-                    val q = query.trim().lowercase()
-                    val shown = apps.filter { it.second !in existing && (q.isEmpty() || it.first.lowercase().contains(q) || it.second.lowercase().contains(q)) }
+                    val q = query.trim()
+                    val shown = labels.orEmpty().filter { (id, label) ->
+                        id !in rules && (label.contains(q, ignoreCase = true) || id.contains(q, ignoreCase = true))
+                    }
+                    if (labels == null) Note(tr(S.app_picker_loading_apps))
                     LazyColumn(Modifier.fillMaxWidth().height(360.dp)) {
-                        items(shown, key = { it.second }) { a ->
-                            Column(Modifier.fillMaxWidth().clickable { picked = a }.padding(vertical = 8.dp)) {
-                                Text(a.first, style = MiuixTheme.textStyles.body1, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                Text(a.second, style = MiuixTheme.textStyles.footnote1, color = MiuixTheme.colorScheme.onSurfaceVariantSummary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        items(shown.keys.toList(), key = { it }) { id ->
+                            Row(Modifier.fillMaxWidth().clickable { editing = id }.padding(vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically) {
+                                PackageIcon(id)
+                                Text(name(id), maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
                         }
                     }
                 }
-            } else {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(p.second, style = MiuixTheme.textStyles.footnote1, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
-                    SoftButton(onClick = { onPick(p.second, VScreenStore.Rule.BLOCK) }, modifier = Modifier.fillMaxWidth()) {
-                        Text(tr(S.vscreen_app_rules_blocked_no_opening_reading_or))
-                    }
-                    SoftButton(onClick = { onPick(p.second, VScreenStore.Rule.READONLY) }, modifier = Modifier.fillMaxWidth()) {
-                        Text(tr(S.vscreen_app_rules_read_only_look_and_scroll))
-                    }
-                    SoftButton(onClick = { onPick(p.second, VScreenStore.Rule.ASK) }, modifier = Modifier.fillMaxWidth()) {
-                        Text(tr(S.vscreen_app_rules_confirm_every_time_asks_you))
-                    }
-                }
-            }
-        },
-        confirmButton = {},
-        dismissButton = {
-            LinkButton(onClick = { if (picked != null) picked = null else onDismiss() }) { Text(if (picked != null) tr(S.app_back) else tr(S.app_picker_cancel)) }
-        },
-    )
+            },
+            confirmButton = { LinkButton(onClick = ::close) { Text(tr(S.app_picker_cancel)) } })
+    }
 }

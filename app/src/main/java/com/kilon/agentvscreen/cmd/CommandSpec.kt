@@ -345,7 +345,7 @@ internal object CommandSpec {
             positional = "\"<what to show>\"",
             body = listOf(
                 "ask the user to do it once on the background screen (a lesson): a request appears on the phone, the user takes over the screen, does it, reviews it, and it is saved as a segment of the app. Returns the segment name, steps, and a start-to-end storyboard contact sheet; then act \"use <name> <values>…\" runs it. Words the user typed become blanks {1} {2}… by default, and taps on saved icons record as tap icon:<name>.",
-                "For flows that are hard to describe, keep failing, or the user knows better. Launch the app first, reset the page to a clean starting state (clear typed text, leftover results, dialogs), and look once before sending. After receiving a lesson, follow the reply's next to verify safely and refine; if use returns NOT_AT_START, reset outside the segment first.",
+                "For flows that are hard to describe, keep failing, or the user knows better. Launch the app first, reset the page to a clean starting state (clear typed text, leftover results, dialogs), and look once before sending. After receiving a lesson, follow the reply's next to verify safely and refine; if use warns NOT_AT_START, check the storyboard and result before retrying or resetting.",
             ),
             opts = listOf(
                 Opt("name", Kind.VALUE, "name", "suggested segment name (the user may change it)"),
@@ -356,7 +356,7 @@ internal object CommandSpec {
             long = true,
             sum = "ask the user to show it once on the screen; saved as a segment you can replay",
             mcp = "Ask the user to demonstrate a hard or failing flow once on the background screen. Launch the app and reset to a clean starting state before calling. " +
-                "Returns segment name, steps, and a start-to-end storyboard; follow the reply's `next` to verify (when safe to repeat) and refine, resetting outside the segment on `NOT_AT_START`. " +
+                "Returns segment name, steps, and a start-to-end storyboard; follow the reply's `next` to verify (when safe to repeat) and refine (if `use` warns `NOT_AT_START`, it still runs — verify against the storyboard). " +
                 "Full workflow: call `vscreen` with `command=\"help teach\"`.",
         ),
         Cmd(
@@ -491,12 +491,14 @@ internal object CommandSpec {
 
     private val rules: String get() = tr(S.command_spec_after_a_user_takeover_or)
 
+    private const val LOOKUP = "One option or code: help act --hold / help codes <CODE>."
+
     /** `help all`. */
     fun fullHelp(): String = buildString {
         append(head).append('\n')
         commands.filterNot { it.hidden }.forEach { c -> c.help().forEach { append(it).append('\n') } }
         append("  guide\n        ").append(tr(S.command_spec_the_one_page_quick_usage)).append('\n')
-        append("  help [all|codes|<topic>|<command>]\n        ").append(tr(S.command_spec_the_full_reference_the_code)).append('\n')
+        append("  help [all|codes|<topic>|<command>]\n        ").append(tr(S.command_spec_the_full_reference_the_code)).append(' ').append(LOOKUP).append('\n')
         append('\n').append(rules)
     }
 
@@ -517,11 +519,17 @@ internal object CommandSpec {
             }
         }
         append(tr(S.command_spec_old_forms)).append(OLD_FORMS.entries.joinToString("; ") { "${it.key} = ${it.value}" }).append('\n')
-        append(tr(S.command_spec_success_is_in_the_exit))
+        append(LOOKUP).append('\n').append(tr(S.command_spec_success_is_in_the_exit))
     }
 
     /** `help <command>`; null when there is no such command. */
     fun helpFor(name: String): String? = of(name)?.help()?.joinToString("\n")
+
+    fun helpFor(name: String, opt: String): String? {
+        val key = opt.removePrefix("--")
+        val option = of(name)?.allOpts?.firstOrNull { !it.deprecated && it.name == key } ?: return null
+        return "$name ${option.usage()}: ${option.text}"
+    }
 
     // ── generated reference (docs/REFERENCE.md) and MCP schemas ──────────────
 
@@ -548,7 +556,7 @@ internal object CommandSpec {
                 "args",
                 JSONObject().put("type", "string").put(
                     "description",
-                    tr(S.command_spec_one_string_not_an_array) + c.positional.trim('[', ']').replace("\"", "") +
+                    tr(S.command_spec_one_string_not_an_array) + c.positional.replace("\"", "") +
                         (if (optional) tr(S.command_spec_optional) else ""),
                 ),
             )

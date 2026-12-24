@@ -625,6 +625,9 @@ internal object ActHold {
         diagHistory.joinToString("\n  ") { it.formatLine() }
     }
 
+    fun knownUnavailable(sid: String, pkg: String): Boolean = deviceFreezeUnsupported ||
+        synchronized(holdLock) { refusedBySession[sid]?.containsKey(pkg) == true }
+
     fun clearSessionBreaker(sid: String) {
         synchronized(holdLock) { refusedBySession.remove(sid) }
     }

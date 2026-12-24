@@ -183,17 +183,8 @@ internal fun RoutineReviewBody(
                         fontWeight = FontWeight.Medium,
                     )
                 }
-            } else {
-                Text(
-                    tr(S.teach_review_no_agent_is_waiting_for),
-                    fontSize = 12.5.sp,
-                    lineHeight = 18.sp,
-                    color = cs.onSurfaceVariantSummary,
-                    modifier = Modifier.padding(horizontal = Edge.text, vertical = 6.dp),
-                )
             }
 
-            SmallTitle(tr(S.teach_review_name_agents_call_it_with))
             Card(
                 Modifier.fillMaxWidth().padding(horizontal = Edge.card),
                 insideMargin = PaddingValues(12.dp),
@@ -255,12 +246,16 @@ internal fun RoutineReviewBody(
             }
 
             if (keep.isNotEmpty()) {
-                SmallTitle(tr(S.teach_review_how_an_agent_runs_it))
+                var preview by remember(r) { mutableStateOf(false) }
                 Card(
                     Modifier.fillMaxWidth().padding(horizontal = Edge.card),
                     insideMargin = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
                 ) {
-                    Text(
+                    Row(Modifier.fillMaxWidth().clickable { preview = !preview }, verticalAlignment = Alignment.CenterVertically) {
+                        Text(tr(S.teach_review_how_an_agent_runs_it), modifier = Modifier.weight(1f))
+                        Value(tr(if (preview) S.connect_hide else S.connect_show))
+                    }
+                    if (preview) Text(
                         "act \"use $name" + (1..params).joinToString("") { " <$it>" } + "\"",
                         fontSize = 13.sp,
                         fontFamily = FontFamily.Monospace,
@@ -343,6 +338,7 @@ private fun StepRow(
     onCheck: (String?) -> Unit = {},
 ) {
     val cs = MiuixTheme.colorScheme
+    var expanded by remember(l) { mutableStateOf(false) }
     val shown = when {
         l.kind == "value" && l.typed != null && !lit -> l.head + " until " + l.until.orEmpty().replaceFirst("text:${l.typed} in ", "text:{$params} in ")
         l.kind != "type" -> l.head + (l.until?.let { " until $it" } ?: "")
@@ -352,7 +348,7 @@ private fun StepRow(
     Row(
         Modifier
             .fillMaxWidth()
-            .clickable(onClick = onKeep)
+            .clickable { expanded = !expanded }
             .padding(horizontal = 14.dp, vertical = 12.dp),
         verticalAlignment = Alignment.Top,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -374,19 +370,25 @@ private fun StepRow(
                     )
                 }
                 Text(
-                    l.why.ifBlank { shown },
+                    l.why.ifBlank { l.kind },
+                    modifier = Modifier.weight(1f), maxLines = if (expanded) Int.MAX_VALUE else 2, overflow = TextOverflow.Ellipsis,
                     fontSize = 14.sp,
                     fontWeight = FontWeight.Medium,
                     color = if (kept) cs.onSurface else cs.onSurfaceVariantSummary,
                 )
+                Value(if (expanded) "−" else "+")
             }
+            l.warn?.let { Text(it, fontSize = 12.sp, color = Palette.stopped) }
+            if (kept && l.kind == "type" && l.secret) {
+                Text(tr(S.teach_review_the_password_is_not_saved), fontSize = 12.sp, color = cs.primary)
+            }
+            if (!expanded) return@Column
             Text(
                 shown,
                 fontSize = 12.sp,
                 fontFamily = FontFamily.Monospace,
                 color = cs.onSurfaceVariantSummary,
             )
-            l.warn?.let { Text(it, fontSize = 12.sp, color = Palette.stopped) }
             if (kept) {
                 if (check == null) {
                     Text(
@@ -421,18 +423,14 @@ private fun StepRow(
                         modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable(onClick = onLiteral).padding(vertical = 2.dp),
                     )
                 }
-                if (l.kind == "type") {
-                    if (l.secret) {
-                        Text(tr(S.teach_review_the_password_is_not_saved), fontSize = 12.sp, color = cs.primary)
-                    } else {
-                        Text(
-                            if (lit) tr(S.teach_review_always_types_this_text_tap)
-                            else tr(S.teach_review_filled_by_the_agent_each, params),
-                            fontSize = 12.sp,
-                            color = cs.primary,
-                            modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable(onClick = onLiteral).padding(vertical = 2.dp),
-                        )
-                    }
+                if (l.kind == "type" && !l.secret) {
+                    Text(
+                        if (lit) tr(S.teach_review_always_types_this_text_tap)
+                        else tr(S.teach_review_filled_by_the_agent_each, params),
+                        fontSize = 12.sp,
+                        color = cs.primary,
+                        modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable(onClick = onLiteral).padding(vertical = 2.dp),
+                    )
                 }
             }
         }

@@ -155,8 +155,9 @@ class Notes {
     fun addAll(o: Notes) { o.list.forEach { n -> if (list.none { it.code == n.code && it.text == n.text }) list += n } }
     val isEmpty: Boolean get() = list.isEmpty()
     /** The code that decides the reply's outcome: the first coded note that is not mere information. */
-    fun firstBlocking(): String? = list.firstOrNull { it.code != null && Codes.of(it.code)?.next != Codes.Next.NONE && it.code !in INFO }?.code
-    companion object { val INFO = setOf("NO_CHANGE", "SNAP_BACK", "MAIN_SCREEN_CHANGED", "KEEP_LIMIT", "OCR_DOWN", "HOLD_UNSUPPORTED", "HOLD_REFUSED", "RULE_OFF") }
+    fun firstBlocking(): String? = list.firstOrNull { it.code == "CANCELLED" ||
+        (it.code != null && Codes.of(it.code)?.next != Codes.Next.NONE && it.code !in INFO) }?.code
+    companion object { val INFO = setOf("NO_CHANGE", "SNAP_BACK", "MAIN_SCREEN_CHANGED", "KEEP_LIMIT", "OCR_DOWN", "HOLD_UNSUPPORTED", "HOLD_REFUSED", "RULE_OFF", "NOT_AT_START") }
 }
 
 /**
@@ -171,6 +172,8 @@ class StepOut(val n: String, val step: String, var status: String, var text: Str
     var waitMet: Boolean? = null
     var waitMs: Long? = null
     var point: Pair<Int, Int>? = null
+    /** A tap in the caller's steps (including blocks), not a long press or saved prelude. */
+    internal var isAgentTap = false
     /** false = the picture did not visibly change after this action. */
     var changed: Boolean? = null
     /** 2.0.0-beta3 (3.2): true when a `type` step confirmed its text landed in the input box. */

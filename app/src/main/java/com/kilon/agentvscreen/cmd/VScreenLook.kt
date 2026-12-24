@@ -3,6 +3,9 @@ package com.kilon.agentvscreen.cmd
 import com.kilon.agentvscreen.S
 import com.kilon.agentvscreen.core.BackgroundOperation
 import com.kilon.agentvscreen.core.BackgroundOperation.ActionError
+import com.kilon.agentvscreen.core.Clock
+import com.kilon.agentvscreen.core.VScreenPerception
+import com.kilon.agentvscreen.core.VScreenShell
 import com.kilon.agentvscreen.tr
 
 // [vscreen] 1.4.0-beta2: one image request.
@@ -65,6 +68,8 @@ internal object LookBudget {
 internal fun OffloadArgs.marks(): Boolean = when (get("marks")?.lowercase()) { null, "on", "true", "1" -> true; "off", "false", "0" -> false
     else -> throw ActionError("INVALID_ARGS", tr(S.vscreen_look_marks_is_on_or_off)) }
 
+internal fun OffloadArgs.isReplay(): Boolean = get("last", "from", "to", "count", "every", "page") != null
+
 /** `look [x1,y1,x2,y2] [--last|--from|--to|--count|--every|--page] [--detail] [--layout] [--marks]`. [as]: zoom or frames when called by their old names. */
 internal fun VScreenOffloadHandler.lookCmd(sid: String?, args: OffloadArgs, `as`: String = "look"): NativeOffloadResult {
     if (args.hasFlag("field") || args.get("field") != null) return readField(sid, args)
@@ -73,7 +78,7 @@ internal fun VScreenOffloadHandler.lookCmd(sid: String?, args: OffloadArgs, `as`
     if (region != null && !REGION.matches(region.replace(" ", "")))
         throw ActionError("INVALID_ARGS", tr(S.vscreen_look_cannot_read_a_region_is, region))
     BackgroundOperation.requireNotParked(sid)
-    val stretch = `as` == "frames" || listOf("last", "from", "to", "count", "every", "page").any { args.get(it) != null }
+    val stretch = `as` == "frames" || args.isReplay()
     return when {
         region != null && stretch -> throw ActionError("INVALID_ARGS", tr(S.vscreen_look_one_thing_at_a_time))
         // 1.4.0-beta5: a scale alone means the whole screen at that scale (beta4 refused `zoom --scale 1.5`).
@@ -91,7 +96,9 @@ private fun VScreenOffloadHandler.lookNow(sid: String?, args: OffloadArgs): Nati
     return BackgroundOperation.agentAction(s, null, isRead = true, describe = tr(S.vscreen_look_look_at_the_screen)) { d ->
         val frame = freshFrameOf(d)
         val ref = picture(s, d, frame, null, "look", emptyList(), detail, marks)
-        text(tr(S.vscreen_look_the_screen_now, detail.key) + (ref ?: tr(S.vscreen_look_not_saved)) +
-            tr(S.vscreen_look_clearer_detail_high_a_region))
+        val hint = if (ref == null) null else KeptRecall.lookHint(
+            s, VScreenShell.topPackage(d.displayId), d.displayId, Clock.monoMs(), VScreenPerception.mask(d.displayId)?.mostly == true,
+        )
+        text(tr(S.vscreen_look_the_screen_now, detail.key) + (ref ?: tr(S.vscreen_look_not_saved)) + hint?.let { "\n$it" }.orEmpty())
     }
 }

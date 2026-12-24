@@ -4,6 +4,17 @@ import com.kilon.agentvscreen.S
 import androidx.compose.material.icons.outlined.School
 
 import androidx.compose.material.icons.outlined.Alarm
+import androidx.compose.material.icons.outlined.CalendarMonth
+import androidx.compose.material.icons.outlined.HourglassEmpty
+import androidx.compose.material.icons.outlined.PlayCircle
+import androidx.compose.material.icons.outlined.PowerSettingsNew
+import androidx.compose.material.icons.outlined.Repeat
+import androidx.compose.material.icons.outlined.Schedule
+import androidx.compose.material.icons.outlined.StopCircle
+import androidx.compose.material.icons.outlined.Timer
+import androidx.compose.material.icons.outlined.TouchApp
+import androidx.compose.ui.graphics.vector.ImageVector
+import com.kilon.agentvscreen.cmd.Steps
 
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.basic.Text
@@ -132,20 +143,17 @@ internal fun SchedulesCards(tick: Int, showEmpty: Boolean = true) {
         return
     }
     list.forEach { e ->
-        val j = e.json()
-        val big = when {
-            e.spec.everyMin > 0 -> tr(S.automation_every_min, e.spec.everyMin)
-            else -> e.spec.times.joinToString("  ") { hm(it) }
-        }
+        val next = e.json().optString("next_local").takeUnless { it.isBlank() || it == "null" }
         Row(
             Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(MiuixTheme.colorScheme.secondaryContainer.copy(alpha = 0.6f))
                 .clickable { editing = e }.padding(horizontal = 14.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Column(Modifier.weight(1f).alpha(if (e.on) 1f else 0.45f)) {
-                Text(big, fontSize = 28.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(e.spec.describe() + tr(S.automation_min, e.forMin), fontSize = 12.5.sp, color = MiuixTheme.colorScheme.onSurfaceVariantSummary, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text((if (e.on) tr(S.automation_next, j.optString("next_local", "—")) else tr(S.automation_off)) + " · ${e.name} · ${e.by}",
+            SettingsIconBadge(Icons.Outlined.Alarm)
+            Column(Modifier.weight(1f).alpha(if (e.on) 1f else 0.6f)) {
+                Text(if (e.on) tr(S.automation_next, next ?: "—") else tr(S.automation_off),
+                    fontSize = 19.sp, fontWeight = FontWeight.SemiBold)
+                Text("${e.name} · ${e.by}" + tr(S.automation_min, e.forMin),
                     fontSize = 12.sp, color = MiuixTheme.colorScheme.onSurfaceVariantSummary, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             Switch(checked = e.on, onCheckedChange = { v ->
@@ -181,10 +189,10 @@ private fun ScheduleEditor(e: Wake.Entry, onClose: () -> Unit) {
 
             when (d.kind) {
                 1 -> {
-                    EditGroup(tr(S.automation_every)) {
+                    EditGroup(tr(S.automation_every), Icons.Outlined.Timer) {
                         Stepper("${d.every} " + tr(S.automation_min_2), { d = d.copy(every = (d.every - 30).coerceAtLeast(Wake.MIN_EVERY_MIN)) }, { d = d.copy(every = (d.every + 30).coerceAtMost(24 * 60)) })
                     }
-                    EditGroup(tr(S.automation_between)) {
+                    EditGroup(tr(S.automation_between), Icons.Outlined.Schedule) {
                         Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
                             TimeChip(hm(d.from)) { pickTime(ctx, d.from) { d = d.copy(from = it) } }
                             Text("–", fontSize = 18.sp)
@@ -192,7 +200,7 @@ private fun ScheduleEditor(e: Wake.Entry, onClose: () -> Unit) {
                         }
                     }
                 }
-                else -> EditGroup(tr(S.automation_times)) {
+                else -> EditGroup(tr(S.automation_times), Icons.Outlined.Schedule) {
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         d.times.forEachIndexed { i, t ->
                             TimeChip(hm(t), onRemove = if (d.times.size > 1) ({ d = d.copy(times = d.times.filterIndexed { k, _ -> k != i }) }) else null) {
@@ -208,12 +216,12 @@ private fun ScheduleEditor(e: Wake.Entry, onClose: () -> Unit) {
                 }
             }
 
-            if (d.kind == 2) EditGroup(tr(S.automation_day)) {
+            if (d.kind == 2) EditGroup(tr(S.automation_day), Icons.Outlined.CalendarMonth) {
                 TimeChip("${d.date.monthValue}-${d.date.dayOfMonth}") {
                     DatePickerDialog(ctx, { _, y, m, day -> d = d.copy(date = LocalDate.of(y, m + 1, day)) }, d.date.year, d.date.monthValue - 1, d.date.dayOfMonth)
                         .apply { datePicker.minDate = System.currentTimeMillis() - 1000 }.show()
                 }
-            } else EditGroup(tr(S.automation_repeat)) {
+            } else EditGroup(tr(S.automation_repeat), Icons.Outlined.Repeat) {
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     dayLabels().forEachIndexed { i, l ->
                         val on = d.days and (1 shl i) != 0
@@ -234,11 +242,11 @@ private fun ScheduleEditor(e: Wake.Entry, onClose: () -> Unit) {
                 }
             }
 
-            EditGroup(tr(S.automation_keep_ready_for)) {
+            EditGroup(tr(S.automation_keep_ready_for), Icons.Outlined.HourglassEmpty) {
                 Stepper("${d.forMin} " + tr(S.automation_min_2), { d = d.copy(forMin = (d.forMin - 1).coerceAtLeast(1)) }, { d = d.copy(forMin = (d.forMin + 1).coerceAtMost(Wake.MAX_FOR_MIN)) })
             }
 
-            SwitchRow(tr(S.automation_on), checked = d.on) { d = d.copy(on = it) }
+            SwitchRow(tr(S.automation_on), checked = d.on, icon = Icons.Outlined.PowerSettingsNew) { d = d.copy(on = it) }
 
             error?.let { Text(it, fontSize = 13.sp, color = Palette.stopped) }
 
@@ -264,9 +272,12 @@ private fun ScheduleEditor(e: Wake.Entry, onClose: () -> Unit) {
 }
 
 @Composable
-private fun EditGroup(title: String, content: @Composable () -> Unit) {
+private fun EditGroup(title: String, icon: ImageVector, content: @Composable () -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(title, fontSize = 13.sp, fontWeight = FontWeight.Medium, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            SettingsIconBadge(icon)
+            Text(title, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+        }
         content()
     }
 }
@@ -321,12 +332,18 @@ private fun catalogIcon(pkg: String): ImageBitmap? = produceState<ImageBitmap?>(
     }
 }.value
 
-private data class HabitItem(val pkg: String, val key: String, val title: String, val fullText: String)
+@Composable
+internal fun PackageIcon(pkg: String) {
+    androidx.compose.runtime.key(pkg) { AppBadge(catalogIcon(pkg), 32.dp) }
+    Spacer(Modifier.width(12.dp))
+}
+
+private data class HabitItem(val pkg: String, val key: String, val title: String, val fullText: String, val count: Int? = null)
 
 private fun visibleHabitItems(pkg: String, habits: Map<String, String>): List<HabitItem> = listOfNotNull(
-    habits["before"]?.takeIf { it.isNotBlank() }?.let { HabitItem(pkg, "before", tr(S.automation_before_every_act, it), tr(S.automation_before_every_act, it)) },
-    habits["after"]?.takeIf { it.isNotBlank() }?.let { HabitItem(pkg, "after", tr(S.automation_after_every_act, it), tr(S.automation_after_every_act, it)) },
-    habits["human"]?.takeIf { it == "true" }?.let { HabitItem(pkg, "human", tr(S.automation_human_pacing), tr(S.automation_human_pacing)) },
+    habits["before"]?.takeIf { it.isNotBlank() }?.let { HabitItem(pkg, "before", tr(S.automation_before), tr(S.automation_before_every_act, it), Steps.split(it).size) },
+    habits["after"]?.takeIf { it.isNotBlank() }?.let { HabitItem(pkg, "after", tr(S.automation_after), tr(S.automation_after_every_act, it), Steps.split(it).size) },
+    habits["human"]?.takeIf { it == "true" }?.let { HabitItem(pkg, "human", tr(S.automation_human), tr(S.automation_human_pacing)) },
 )
 
 private fun segKeyOf(pkg: String, seg: VScreenMap.Segment): String = "$pkg/${seg.name}"
@@ -589,7 +606,7 @@ fun AppRoutinesPage(pkg: String) {
     val shownSegs = if (q.isEmpty()) segments else segments.filter { s -> lessonMatches(q, s.name, appLabel, pkg, s.steps) }
     val shownNotes = if (q.isEmpty()) notes else notes.filter { n -> lessonMatches(q, n.text, appLabel, pkg) }
     val shownIcons = if (q.isEmpty()) icons else icons.filter { ic -> lessonMatches(q, ic.name, ic.note, appLabel, pkg) }
-    val shownHabits = if (q.isEmpty()) habitItems else habitItems.filter { h -> lessonMatches(q, h.fullText, appLabel, pkg) }
+    val shownHabits = if (q.isEmpty()) habitItems else habitItems.filter { h -> lessonMatches(q, h.title, h.fullText, appLabel, pkg) }
 
     MiuixPage(title = appLabel, subtitle = summary, marqueeTitle = true) {
         Column(Modifier.padding(horizontal = 12.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -708,10 +725,13 @@ fun AppRoutinesPage(pkg: String) {
                             Modifier.fillMaxWidth().clickable { habitDetail = h }.padding(horizontal = 16.dp, vertical = 12.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                Text(h.title, fontSize = 14.5.sp, lineHeight = 20.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                                Text(tr(S.automation_a_habit_of_this_app), fontSize = 12.sp, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
-                            }
+                            SettingsIconBadge(when (h.key) {
+                                "before" -> Icons.Outlined.PlayCircle
+                                "after" -> Icons.Outlined.StopCircle
+                                else -> Icons.Outlined.TouchApp
+                            })
+                            Text(h.title, modifier = Modifier.weight(1f), fontSize = 15.sp)
+                            Value(h.count?.let { steps(it) } ?: tr(S.connect_on))
                             Spacer(Modifier.width(8.dp))
                             Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = MiuixTheme.colorScheme.onSurfaceVariantSummary, modifier = Modifier.size(18.dp))
                         }
@@ -955,7 +975,6 @@ private fun HabitDetailSheet(
     ) {
         val h = target ?: return@OverlayBottomSheet
         Column(Modifier.fillMaxWidth().padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text(tr(S.automation_a_habit_of_this_app), fontSize = 12.5.sp, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
             Column(
                 Modifier.fillMaxWidth().weight(1f, fill = false).heightIn(max = 360.dp)
                     .clip(RoundedCornerShape(16.dp)).background(MiuixTheme.colorScheme.surfaceContainerHigh)

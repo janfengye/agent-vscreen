@@ -143,6 +143,9 @@ internal class ActLoudCtx(
     val rulesFired: List<RuleFired> = emptyList(),
     val hasRules: Boolean = false,
     val usedHold: Boolean = false,
+    val hasBefore: Boolean = false,
+    val beforeFailed: Boolean = false,
+    val segmentSig: Int? = null,
     val afterStartMonoAt: Long = Clock.monoMs(),
 )
 
@@ -486,7 +489,14 @@ internal class Snap(val frame: Bitmap?, val version: Long, val items: List<VScre
                     /** Set when the words could not be read (both engines failed) or the accurate one fell back: said in 【注意】. */
                     val ocrProblem: String? = null, val ocrFallback: String? = null,
                     /** 1.4.2: set when the picture is an old one the screen could not refresh (asleep / parked): said in 【注意】. */
-                    val staleNote: String? = null)
+                    val staleNote: String? = null, val taskCount: Int? = null)
+
+internal fun Notes.addTaskNote(taskCount: Int?) {
+    when (taskCount) {
+        null -> add("NOT_CONNECTED", tr(S.vscreen_tasks_unreadable))
+        0 -> add("NO_APP", tr(S.vscreen_report_no_app_on_the_screen))
+    }
+}
 
 /**
  * 1.4.2 (pure): whether the picture must be called old. No new frame since the look asked for one is normal for a still
@@ -530,7 +540,7 @@ internal fun VScreenOffloadHandler.snapshot(d: VScreenDisplay, freshMs: Long = 1
             if (fields) throw BackgroundOperation.ActionError("NO_FRAME", tr(S.field_unavailable))
             emptyList()
         }
-        val actF = snapPool.submit<String?> { runCatching { VScreenShell.topActivity(d.displayId) }.getOrNull() }
+        val tasksF = snapPool.submit(java.util.concurrent.Callable { VScreenShell.taskSource(d.displayId) })
         // 2.0.0-beta8 (D): the optional detector runs concurrently with OCR on the shared non-spinning ORT thread pool.
         val iconsF = if (!fields && fv != null && com.kilon.agentvscreen.core.VScreenDetector.active())
             snapPool.submit<List<Rect>?> { runCatching { com.kilon.agentvscreen.core.VScreenDetector.detectFrame(d.displayId, fv.first, fv.second)?.map { it.box } }.getOrNull() } else null
@@ -554,7 +564,8 @@ internal fun VScreenOffloadHandler.snapshot(d: VScreenDisplay, freshMs: Long = 1
                     }
         }
         val raw = readTree()
-        val act = runCatching { actF.get(3, java.util.concurrent.TimeUnit.SECONDS) }.getOrNull()
+        val tasks = runCatching { tasksF.get(3, java.util.concurrent.TimeUnit.SECONDS) }.getOrNull()
+        val act = tasks?.let(VScreenShell::frontActivity)
         val after = d.latestWithVersion()
         val mask = if (fields) null else VScreenPerception.mask(d.displayId)
         if (attempt == 0 && fv != null && after != null && after.second != fv.second) {
@@ -588,7 +599,7 @@ internal fun VScreenOffloadHandler.snapshot(d: VScreenDisplay, freshMs: Long = 1
             }
         } else baseElements
         return Snap(fv?.first, fv?.second ?: -1L, items, elements, act, reused, mask,
-            problem ?: VScreenOcr.downLine(null), fellBack, stale)
+            problem ?: VScreenOcr.downLine(null), fellBack, stale, tasks?.size)
     }
 }
 
@@ -913,6 +924,7 @@ internal data class PicEvents(
     val changed: Boolean,
     val maxShare: Double = 0.0,
     val hasPopup: Boolean = false,
+    val popup: KeptRecall.Popup? = null,
 ) {
     val allLines: List<String> get() = listOfNotNull(maskLine) + detailLines
     val hasSignificantChange: Boolean get() = maxShare >= Loud.CHANGE_RATIO || hasPopup
@@ -956,6 +968,7 @@ internal fun pictureEvents(
         val firstLast = analysis.firstLast
         val readings = VScreenPerception.readings(d.displayId, from, to)
         val priorWords = readings.firstOrNull()?.words?.map { VScreenOcr.norm(it) }?.toSet().orEmpty()
+        var popup: KeptRecall.Popup? = null
         fun popupWords(sp: PicSpan): String {
             val box = sp.popupArea ?: return ""
             val found = LinkedHashSet<String>()
@@ -972,7 +985,10 @@ internal fun pictureEvents(
                 }
                 if (found.size >= 3) break
             }
-            return if (found.isEmpty()) "" else tr(S.agent_guide_colon) + found.joinToString(" / ")
+            if (found.isEmpty()) { popup = null; return "" }
+            val popupSig = "${box.centerX() / 64}:${box.centerY() / 64}:${found.take(2).hashCode()}"
+            popup = KeptRecall.Popup(box, popupSig)
+            return tr(S.agent_guide_colon) + found.joinToString(" / ")
         }
 
         // 3.6: keep at most MAX_PIC_SPANS (3) spans (prioritizing popups, then size*duration), chronological order.
@@ -1004,6 +1020,7 @@ internal fun pictureEvents(
             changed = firstLast?.let { it.first >= Report.MIN_SPAN_SHARE } ?: true,
             maxShare = analysis.maxShare,
             hasPopup = analysis.hasPopup,
+            popup = popup,
         )
     } finally { pics.forEach { it.second.recycle() } }
 }
@@ -1262,7 +1279,7 @@ internal fun formatShortReplyWithShown(
     val stepCount = exec.size
     val totalSec = "${(maxOf(0L, totalMs) / 100) / 10.0}s"
     val safeTitle = ScreenText.clean(card.title, maxLen = 24)
-    val pageTag = "P${card.id} $safeTitle".trim()
+    val pageTag = "P${card.id}"
     val timeHint = timeHintPart(sinceLastMs)
     sb.append(
         tr(S.vscreen_report_turn_as_expected, turn, timeHint, pageTag, stepCount, totalSec, com.kilon.agentvscreen.steps(stepCount))
@@ -1291,10 +1308,6 @@ internal fun formatShortReplyWithShown(
         sb.append(
             tr(S.vscreen_report_now_p_vs_turn_unchanged, card.id, card.prevSeenTurn, diff.added.size, diff.removed.size, modPart, diff.unchanged.size)
         ).append('\n')
-    } else {
-        sb.append(
-            tr(S.vscreen_report_now_p_new_page_elements, card.id, safeTitle, els.size)
-        ).append('\n')
     }
 
     val diffEntries = ArrayList<Pair<String, El?>>()
@@ -1312,7 +1325,11 @@ internal fun formatShortReplyWithShown(
         diffEntries += ("~ #${now.n} $oLbl → $nLbl [${Report.box(now.box)}]") to now
     }
     val keptEntries = diffEntries.take(Report.MAX_QUIET_DIFF)
-    keptEntries.forEach { sb.append(it.first).append('\n') }
+    ScreenText.fence(buildList {
+        if (card.isNew) add(tr(S.vscreen_report_now_p_new_page_elements, card.id, safeTitle, els.size))
+        else if (keptEntries.isNotEmpty() && safeTitle.isNotEmpty()) add("$pageTag $safeTitle")
+        keptEntries.forEach { add(it.first) }
+    }).forEach { sb.appendLine(it) }
     val shown = keptEntries.mapNotNull { it.second }
     if (diffEntries.size > Report.MAX_QUIET_DIFF) {
         val extra = diffEntries.size - Report.MAX_QUIET_DIFF
@@ -1512,7 +1529,7 @@ internal fun VScreenOffloadHandler.fourBlocks(
     val lookMs0 = SystemClock.elapsedRealtime() - snapAt
 
     fun attachSnapNotes(s: Snap) {
-        if (s.activity == null) notes.add("NO_APP", tr(S.vscreen_report_no_app_on_the_screen))
+        notes.addTaskNote(s.taskCount)
         com.kilon.agentvscreen.core.VScreenOwnership.takeNotes(sid).forEach { notes += it }
         com.kilon.agentvscreen.core.VScreenDownscale.takeNote(d.displayId)?.let { notes += it }
         s.ocrProblem?.let { notes.add("OCR_DOWN", it) } ?: s.ocrFallback?.let { notes += it }
@@ -1628,11 +1645,6 @@ internal fun VScreenOffloadHandler.fourBlocks(
         }
     }
 
-    // 5.3: track consecutive BEFORE full replies across BOTH quiet (resets streak) and full paths.
-    val showBeforeHint = if (actLoud != null) {
-        Loud.recordBeforeAndShouldHint(sid, reasons, ActHold.sdkIntFn(), actLoud.usedHold)
-    } else false
-
     val ruleLines = actLoud?.rulesFired?.map { it.line(now) }.orEmpty()
     val doneWithRules = if (ruleLines.isEmpty()) lines else lines + ruleLines
 
@@ -1642,11 +1654,15 @@ internal fun VScreenOffloadHandler.fourBlocks(
     val appPkg = snap.activity?.substringBefore('/')
 
     // What was kept for this app / page, brought up when it can be used (entering, a lesson's start, stuck).
-    if (appPkg != null && appPkg != context.packageName) runCatching {
+    val kept = if (appPkg != null && appPkg != context.packageName) runCatching {
         val words = snap.els
         KeptRecall.lines(sid, appPkg, snap.activity, { w -> val p = TextPat(w); words.any { p.hit(it.text) } }, failed = !ok, map = VScreenMap.load(appPkg))
-            .forEach { notes += it }
+    }.getOrNull().orEmpty() else emptyList()
+    kept.forEach { notes += it }
+    val hint = actLoud?.let {
+        KeptRecall.actHint(sid, appPkg, d.displayId, it, steps, outcome, reasons, notes, recalled = kept.isNotEmpty())
     }
+    if (hint != null) notes += hint
 
     // ── Quiet short reply path (act only, loudReasons empty) ──
     if (actLoud != null && reasons.isEmpty()) {
@@ -1693,11 +1709,8 @@ internal fun VScreenOffloadHandler.fourBlocks(
     }
 
     // ── Full reply path (loud act, launch, handoff) ──
-    if (showBeforeHint) {
-        notes += tr(S.vscreen_report_the_screen_kept_changing_while)
-    }
     // 3.8: NO_EXPECT coaching hint (only when NO_EXPECT is the sole reason, at most once every 10 turns per sid).
-    if (actLoud != null && reasons == listOf(Loud.NO_EXPECT) && actLoud.firstNoExpectStep != null && Loud.allowNoExpectHint(sid, turn)) {
+    if (hint == null && kept.isEmpty() && actLoud != null && reasons == listOf(Loud.NO_EXPECT) && actLoud.firstNoExpectStep != null && Loud.allowNoExpectHint(sid, turn)) {
         val stN = actLoud.firstNoExpectStep
         notes += tr(S.vscreen_report_step_has_no_until_so, stN)
     }
@@ -1724,6 +1737,7 @@ internal fun VScreenOffloadHandler.fourBlocks(
     }
 
     val picEv = runCatching { picF.get(5, java.util.concurrent.TimeUnit.SECONDS) }.getOrDefault(PicEvents(null, emptyList(), 0, false))
+    if (actLoud?.replayWindow == null) KeptRecall.sawPopup(sid, appPkg, d.displayId, picEv.popup)
     val picked = cellsF?.let { runCatching { it.get(5, java.util.concurrent.TimeUnit.SECONDS) }.getOrDefault(Picked(emptyList(), 0, 0, 0)) }
         ?: Picked(emptyList(), 0, 0, 0)
     val cells = picked.cells
@@ -1945,6 +1959,7 @@ private fun buildNowSection(
 ): Triple<String, List<String>, Set<El>> {
     val safeTitle = ScreenText.clean(card.title, maxLen = 24)
     val safeAct = snap.activity?.let { ScreenText.clean(it, maxLen = 80) }
+        ?: if (snap.taskCount == 0) tr(S.vscreen_report_no_app_on_the_screen_2) else "?"
     val picSuffix = if (pic != null) {
         val desc = when {
             usedRegionPic && hasSheet -> tr(S.vscreen_report_left_thumb_right_changed_regions)
@@ -1956,7 +1971,7 @@ private fun buildNowSection(
     } else ""
 
     if (els.isEmpty()) {
-        val header = "${Blocks.now} P${card.id} $safeTitle  ${safeAct ?: tr(S.vscreen_report_no_app_on_the_screen_2)}${tr(S.vscreen_report_screen)}${d.width}x${d.height}$picSuffix"
+        val header = "${Blocks.now} P${card.id} $safeTitle  $safeAct${tr(S.vscreen_report_screen)}${d.width}x${d.height}$picSuffix"
         val emptyLine = if (snap.items == null) tr(S.vscreen_report_no_text_read_ocr_returned)
         else tr(S.vscreen_report_no_readable_text_or_widgets)
         return Triple(header, listOf(emptyLine), emptySet())
@@ -1983,7 +1998,7 @@ private fun buildNowSection(
         return Triple(header, outLines, shown)
     }
 
-    val header = "${Blocks.now} P${card.id} $safeTitle  ${safeAct ?: tr(S.vscreen_report_no_app_on_the_screen_2)}${tr(S.vscreen_report_screen)}${d.width}x${d.height}$picSuffix"
+    val header = "${Blocks.now} P${card.id} $safeTitle  $safeAct${tr(S.vscreen_report_screen)}${d.width}x${d.height}$picSuffix"
     val ordered = els.sortedWith(compareBy({ it.box.centerY() }, { it.box.centerX() }))
     val taken = ordered.take(limit)
     val outLines = ArrayList<String>(taken.size + 1)

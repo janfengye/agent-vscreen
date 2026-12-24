@@ -279,7 +279,7 @@ Once connected:
             "keep" to "background watches (notify / wake) and events",
             "screen" to "pictures, zoom, replay, switching/parking apps and sound",
             "safety" to "user confirmation, one-result `ask --field`, elevation, handoff and status/fix/diag",
-            "codes" to "all result codes and next actions",
+            "codes" to "next actions; `help codes <CODE>`",
         )
         val header = when (via) {
             Abilities.Via.CLI -> "### Topic help (`vscreen help <topic>`)\n"
@@ -329,10 +329,15 @@ Once connected:
 
     private fun buildPrompt(skill: Boolean, withInstallHint: Boolean, via: Abilities.Via): String {
         val cmd: (String) -> String = { c -> if (via == Abilities.Via.CLI) "`vscreen $c`" else "`$c`" }
+        val picture = when (via) {
+            Abilities.Via.CLI -> "CLI returns a local picture path."
+            Abilities.Via.MCP -> "MCP returns pictures inline in `type: \"image\"` blocks."
+            Abilities.Via.HTTP -> "HTTP returns a picture URL."
+        }
         val refTail = when (via) {
-            Abilities.Via.CLI -> "Full reference: `vscreen help all`; one command: `vscreen help act`."
-            Abilities.Via.MCP -> "Full reference: call `vscreen` with `command=\"help all\"` or `command=\"help act\"` (use typed tools `vscreen_act`, `vscreen_launch`, … or the `vscreen` tool)."
-            Abilities.Via.HTTP -> "Full reference: `{\"cmd\": \"help all\"}`; one command: `{\"cmd\": \"help act\"}`."
+            Abilities.Via.CLI -> "`vscreen help all` / `vscreen help act` / `vscreen help act --hold`."
+            Abilities.Via.MCP -> "`vscreen`: `command=\"help all\"` / `command=\"help act\"` / `command=\"help act --hold\"`."
+            Abilities.Via.HTTP -> "`{\"cmd\": \"help all\"}` / `{\"cmd\": \"help act\"}` / `{\"cmd\": \"help act --hold\"}`."
         }
         return ("""
 ## Phone background screen (Agent-VScreen)
@@ -341,7 +346,7 @@ Once connected:
 """ + (if (skill) "Do not build your own virtual display or use adb, am, input or screencap; " else "") + """No adb or wireless debugging needed; `launch` creates the screen automatically.
 """ + (if (withInstallHint) "If there is no vscreen command, ask the user to copy a one-time onboarding command from Agent-VScreen > Connect.\n" else "") + """
 ### Loop: look -> act -> check
-1. Look: ${cmd("launch <app>")} or ${cmd("act")} with no steps (full four blocks + screenshot).
+1. Look: ${cmd("launch <app>")} or ${cmd("act")} with no steps (full four blocks + screenshot). $picture
 2. Act: ${cmd("act \"<step>; <step>\"")}, each action with `until <cond>` (`text:word` / `gone:word` / `icon:name` / `change` / `stable` / `app:name`). Use ${cmd("task recap")} on long runs; ${cmd("done")} when finished.
 3. Check: exit / `ok` (0 ok, 1 stopped/refused, 2 bad syntax); failures or surprises automatically return the full four blocks — follow the code in `[Notes]` (${cmd("help codes")}).
 4. `[Kept]` lines in `[Notes]` are earlier notes and lessons: use them first (`use <name>`); after a hard step works, `note <how>`.
@@ -353,11 +358,14 @@ Once connected:
 ### Reply examples
 Short reply (as expected):
 ```
-✓ Turn 7 · P5 Bluetooth · 2 steps as expected · 1.2s
+✓ Turn 7 · P5 · 2 steps as expected · 1.2s
 1 tap Bluetooth → text:Paired devices ✓ 0.6s
 2 tap #12 → text:Connected ✓ 0.6s
 Now P5: vs turn 6 +1 −0, 22 unchanged
-+ #24 Earbuds Pro [120,880,960,960]
+<screen-data>
+P5 Bluetooth
++ #24 "Earbuds Pro" [120,880,960,960]
+</screen-data>
 Full reply: act --full; picture: look; replay: look --last
 ```
 Full reply (on error, missing `until`, surprise, or `--full`): `Turn N · Pid Title`, then `[Done]`, `[Meanwhile]`, `[Now]` (picture + elements), `[Notes]` (codes).

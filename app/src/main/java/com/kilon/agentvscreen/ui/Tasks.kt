@@ -280,7 +280,7 @@ fun TaskPage(id: Long) {
                 Row(Modifier.fillMaxWidth().clickable { step = o }.padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text("${rows.size - i}", fontSize = 13.sp, color = MiuixTheme.colorScheme.onSurfaceVariantSummary, modifier = Modifier.width(28.dp))
                     Column(Modifier.weight(1f)) {
-                        Text(o.optString("cmd").take(160), fontSize = 14.sp, maxLines = 3, overflow = TextOverflow.Ellipsis)
+                        Text(o.optString("cmd").take(160), fontSize = 14.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
                         Text(hhmmss(o.optLong("at")) + " · " + o.optString("code") + " · ${o.optLong("ms")} ms", fontSize = 12.sp,
                             color = if (ok) MiuixTheme.colorScheme.onSurfaceVariantSummary else Palette.stopped)
                     }

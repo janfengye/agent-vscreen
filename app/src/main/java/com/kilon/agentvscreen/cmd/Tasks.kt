@@ -55,10 +55,10 @@ internal object Tasks {
             ?: throw ActionError("BUSY", tr(S.tasks_tasks_are_already_running_task, RunBook.ASYNC_ACTIVE_LIMIT))
         // 1.3: a task is part of its session's turn for as long as it runs. Before, only the request that started it
         // counted, so after the quiet minutes the turn ended (screen paused, takeover dropped) under a task still working.
-        com.kilon.agentvscreen.api.Turns.begin(sid)
+        val turn = com.kilon.agentvscreen.api.Turns.begin(sid)
         val run = I18n.carry {
             try { h.handleAs(NativeOffloadRequest(listOf("vscreen") + argv, sid), caller) }
-            finally { com.kilon.agentvscreen.api.Turns.end(sid) }
+            finally { com.kilon.agentvscreen.api.Turns.endCommand(turn) }
         }
         pool.execute {
             t.run.begin()

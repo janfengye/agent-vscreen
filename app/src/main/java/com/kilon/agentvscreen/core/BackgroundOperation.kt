@@ -75,6 +75,7 @@ object BackgroundOperation {
         val recording: Boolean = true,
         val connection: Connection = Connection.DISCONNECTED,
         val connectionError: String? = null,
+        val shellExecReady: Boolean = false,
         /** True after 停止并释放 / feature off / failure: the agent may not auto-connect. */
         val needsExplicitReconnect: Boolean = false,
         val displayId: Int? = null,
@@ -116,6 +117,7 @@ object BackgroundOperation {
         val titleSession: String? = null,
     ) {
         val agentTitle: String? get() = titleText?.takeIf { titleSession != null && titleSession == ownerSessionId }
+        val displayServiceReady: Boolean get() = connection == Connection.READY && VScreenRemoteDisplay.isConnected()
     }
 
     private val _state = MutableStateFlow(State())
@@ -522,6 +524,7 @@ object BackgroundOperation {
         _state.update {
             var next = it.copy(
                 privilege = priv,
+                shellExecReady = it.shellExecReady && priv == Privilege.READY,
                 accessibilityConnected = VScreenAccessibilityService.getInstance() != null,
                 screenWidth = w, screenHeight = h, screenDpi = dpi,
             )
@@ -539,18 +542,28 @@ object BackgroundOperation {
             }
             next
         }
-        if (_state.value.connection == Connection.ERROR && display != null) releaseScreen(tr(S.background_operation_connection_lost))
+        // A failed UserService probe must not tear down the user's fallback screen.
+        if (_state.value.connection == Connection.ERROR && display != null && (priv != Privilege.READY || display?.shellOwned == true))
+            releaseScreen(tr(S.background_operation_connection_lost))
     }
 
     // ── connection ─────────────────────────────────────────────────────────
 
-    /** Explicit 连接. Verifies the privileged channel for real; does not create a screen. */
-    fun connect(): State {
+    /** The command channel can still work after a UserService death. Do not probe or release on the callback thread. */
+    internal fun displayServiceLost() {
+        _state.update {
+            if (it.connection != Connection.READY || VScreenRemoteDisplay.isConnected()) it
+            else it.copy(connection = Connection.ERROR, connectionError = tr(S.vscreen_remote_display_disconnected), needsExplicitReconnect = true)
+        }
+    }
+
+    /** Verify shell execution and the display service independently, without creating a screen. */
+    fun connect(force: Boolean = false): State {
         if (!_state.value.enabled) {
-            _state.update { it.copy(connection = Connection.ERROR, connectionError = tr(S.background_operation_turn_on_background_operation_first)) }
+            _state.update { it.copy(connection = Connection.ERROR, shellExecReady = false, connectionError = tr(S.background_operation_turn_on_background_operation_first)) }
             return _state.value
         }
-        _state.update { it.copy(connection = Connection.CONNECTING, connectionError = null) }
+        _state.update { it.copy(connection = Connection.CONNECTING, shellExecReady = false, connectionError = null) }
         refreshStatus()
         if (_state.value.privilege != Privilege.READY &&
             com.kilon.agentvscreen.host.Privileged.via == com.kilon.agentvscreen.host.Privileged.Via.ROOT &&
@@ -561,7 +574,7 @@ object BackgroundOperation {
             refreshStatus()
         }
         val s = _state.value
-        val error: String? = when (s.privilege) {
+        val shellError: String? = when (s.privilege) {
             Privilege.NOT_INSTALLED, Privilege.NOT_RUNNING, Privilege.NOT_AUTHORIZED -> com.kilon.agentvscreen.host.Privileged.notReadyHint()
             Privilege.READY -> {
                 val r = VScreenShell.run(arrayOf("id"), 5_000L)
@@ -569,11 +582,14 @@ object BackgroundOperation {
                 else null
             }
         }
+        val serviceError = if (shellError == null) VScreenRemoteDisplay.verifyService(force).exceptionOrNull() else null
+        val error = shellError ?: serviceError?.let { it.message ?: it.javaClass.simpleName }
         _state.update {
-            if (error == null) it.copy(connection = Connection.READY, connectionError = null, needsExplicitReconnect = false)
-            else it.copy(connection = Connection.ERROR, connectionError = error, needsExplicitReconnect = true)
+            if (it.connection != Connection.CONNECTING) it
+            else it.copy(connection = if (error == null) Connection.READY else Connection.ERROR,
+                shellExecReady = shellError == null, connectionError = error, needsExplicitReconnect = error != null)
         }
-        AppLogger.info(TAG, "connect -> ${_state.value.connection} ${error ?: ""}")
+        AppLogger.info(TAG, "connect shell_exec_ready=${shellError == null} display_service_ready=${error == null} ${serviceError?.techMessage().orEmpty()}")
         return _state.value
     }
 
@@ -583,7 +599,7 @@ object BackgroundOperation {
      */
     fun privilegeChanged() {
         releaseScreen(tr(S.background_operation_permission_source_changed))
-        _state.update { it.copy(connection = Connection.DISCONNECTED, connectionError = null, needsExplicitReconnect = false, operating = false) }
+        _state.update { it.copy(connection = Connection.DISCONNECTED, shellExecReady = false, connectionError = null, needsExplicitReconnect = false, operating = false) }
         refreshStatus()
     }
 
@@ -605,6 +621,7 @@ object BackgroundOperation {
         _state.update {
             it.copy(
                 connection = Connection.DISCONNECTED,
+                shellExecReady = false,
                 connectionError = null,
                 needsExplicitReconnect = true,
                 displayId = null,
@@ -729,15 +746,14 @@ object BackgroundOperation {
             cancelIdleRelease(); mainHandler.removeCallbacks(idlePark); _state.update { it.copy(idle = false) }
             display?.takeIf { it.parked }?.let { d -> Thread { runCatching { unpark(d) } }.apply { isDaemon = true }.start() }
         }
-        val activeSnap = synchronized(lock) {
+        synchronized(lock) {
             // 1.4.2-beta4: a re-read owed from between turns (hand-back after the turn ended) carries into the new turn.
             tasks[sessionId] = TaskInfo(sessionId).also { t ->
                 if (rereadOwed.owes(sessionId)) { t.rereadRequired = true; t.rereadReason = rereadOwed.settle(sessionId) }
             }
             turns.add(sessionId)
-            turns.toSet()
+            _activeTurns.value = turns.toSet()
         }
-        _activeTurns.value = activeSnap
         // A window the user hid during the previous turn comes back for the new one.
         if (_state.value.windowHidden) _state.update { it.copy(windowHidden = false) }
         VScreenAwake.kick("task started")
@@ -749,8 +765,11 @@ object BackgroundOperation {
      */
     fun onTaskFinished(sessionId: String) {
         if (sessionId.isEmpty()) return
-        val activeSnap = synchronized(lock) { tasks.remove(sessionId); turns.remove(sessionId); turns.toSet() }
-        _activeTurns.value = activeSnap
+        synchronized(lock) {
+            tasks.remove(sessionId)
+            turns.remove(sessionId)
+            _activeTurns.value = turns.toSet()
+        }
         clearParking(sessionId)
         // 2.0.0: the phone's screen is let go as soon as the turn ends, not at the keeper's next check.
         VScreenAwake.syncScreenLock()
@@ -824,16 +843,11 @@ object BackgroundOperation {
      */
     fun releaseOwnerForHandover(sessionId: String) {
         if (sessionId.isEmpty()) return
-        Control.bump()
-        com.kilon.agentvscreen.api.Turns.forceFinish(sessionId)
-        com.kilon.agentvscreen.host.Needs.clearOwner(sessionId)
-        val activeSnap = synchronized(lock) { tasks.remove(sessionId); turns.remove(sessionId); turns.toSet() }
-        _activeTurns.value = activeSnap
-        clearParking(sessionId)
-        TaskLog.onTurnEnd(sessionId, false)
-        _state.update { st ->
+        // Detach the live display before draining the old turn. A late completion has no owner to resume.
+        controlChange(agentAllowedAfter = true) { st ->
             if (st.ownerSessionId == sessionId) {
                 st.copy(
+                    ownerSessionId = null,
                     operating = false,
                     action = null,
                     idle = true,
@@ -845,8 +859,13 @@ object BackgroundOperation {
                 )
             } else st
         }
-        if (display != null && _state.value.ownerSessionId == sessionId) {
-            mainHandler.post { scheduleIdleRelease() }
+        com.kilon.agentvscreen.api.Turns.forceFinish(sessionId)
+        com.kilon.agentvscreen.host.Needs.clearOwner(sessionId)
+        mainHandler.post {
+            if (display != null && _state.value.ownerSessionId == null) {
+                scheduleIdleRelease()
+                scheduleIdlePark()
+            }
         }
         AppLogger.info(TAG, "user freed screen ownership from $sessionId for handover")
     }
@@ -896,10 +915,9 @@ object BackgroundOperation {
     private fun agentMayAct(s: State) = !s.userStopped && s.takeoverSessionId == null
 
     /** Tell the service the current control on a screen this process just made or adopted. */
-    private fun fenceNow(d: VScreenDisplay) {
-        runCatching { VScreenRemoteDisplay.fence(d.displayId, Control.epoch, agentMayAct(_state.value)) }
-            .onFailure { AppLogger.warning(TAG, "fence on ${d.displayId}: ${it.message}") }
-    }
+    internal fun fenceNow(displayId: Int): Result<Int> = runCatching {
+        VScreenRemoteDisplay.fence(displayId, Control.epoch, agentMayAct(_state.value)).getOrThrow()
+    }.onFailure { AppLogger.warning(TAG, "fence on $displayId: ${it.techMessage()}") }
 
     fun beginTakeover(sessionId: String): Boolean {
         val s = _state.value
@@ -1063,6 +1081,9 @@ object BackgroundOperation {
             if (com.kilon.agentvscreen.host.ThermalGuard.locked) com.kilon.agentvscreen.host.ThermalGuard.throwStopped()
             val cur = display
             val s = _state.value
+            // Never let a revoked command adopt an idle screen (or recreate one) before its input check.
+            if (!Control.isUser() && Control.planned() < Control.epoch && sid !in turns)
+                throw ActionError("CONTROL_CHANGED", Control.message("CONTROL_CHANGED"))
             if (cur != null && !cur.released) {
                 if (s.ownerSessionId == sid) {
                     cancelIdleRelease()
@@ -1099,8 +1120,12 @@ object BackgroundOperation {
             }
             // A previous process of this app may have left its screen in the Shizuku service: adopt it.
             if (!adoptTried) {
+                val existing = VScreenRemoteDisplay.list().getOrElse {
+                    displayServiceLost()
+                    AppLogger.warning(TAG, "list before adoption failed: ${it.techMessage()}")
+                    throw ActionError("NOT_CONNECTED", tr(S.background_operation_background_connection_failed_it_will, it.message))
+                }
                 adoptTried = true
-                val existing = VScreenRemoteDisplay.list().getOrNull().orEmpty()
                 // No screen survived a crash: settings saved for it are stale, put them back first.
                 if (existing.isEmpty()) runCatching { VScreenDownscale.restoreAll() }
                 existing.drop(1).forEach { runCatching { VScreenRemoteDisplay.release(it.displayId) } }
@@ -1111,7 +1136,7 @@ object BackgroundOperation {
                 }?.let { d ->
                     display = d
                     setupGeometry(d)
-                    fenceNow(d)
+                    fenceNow(d.displayId)
                     if (!tasks.containsKey(sid)) tasks[sid] = TaskInfo(sid)
                     val prevPid = runCatching { prefs.getInt(K_HOST_PID, 0) }.getOrDefault(0)
                     val why = tr(S.background_operation_the_agent_vscreen_process_restarted, if (prevPid > 0) "原进程 $prevPid，" else "", android.os.Process.myPid(), if (prevPid > 0) "old process $prevPid, " else "")
@@ -1146,7 +1171,7 @@ object BackgroundOperation {
             display = d
             setupGeometry(d)
             rememberHostPid()
-            fenceNow(d)
+            if (d.shellOwned || VScreenRemoteDisplay.isConnected()) fenceNow(d.displayId)
             if (!tasks.containsKey(sid)) tasks[sid] = TaskInfo(sid)
             _state.update {
                 it.copy(displayId = d.displayId, generation = d.generation, ownerSessionId = sid, idle = false, note = null)
@@ -1377,6 +1402,9 @@ object BackgroundOperation {
             throw ActionError("STALE_SCREEN", tr(S.background_operation_this_action_was_planned_for, expectedGeneration, d.generation))
         }
         val task = synchronized(lock) {
+            // Handover may have finished the turn while acquire/remote touch was in progress.
+            if (_state.value.ownerSessionId != sid || (!user && !isRead && plan < Control.epoch))
+                throw ActionError("CONTROL_CHANGED", Control.message("CONTROL_CHANGED"))
             tasks.getOrPut(sid) { TaskInfo(sid) }.also { t ->
                 // 1.4.2-beta4: a re-read owed from between turns applies to a task made without onTaskStarted too.
                 if (rereadOwed.owes(sid)) { t.rereadRequired = true; t.rereadReason = rereadOwed.settle(sid) ?: t.rereadReason }
@@ -1416,7 +1444,7 @@ object BackgroundOperation {
             throw e
         } finally {
             if (focus0 != null) runCatching { guardFocus(focus0, d.displayId) }
-            Handler(Looper.getMainLooper()).postDelayed({ _state.update { it.copy(operating = false) } }, 600)
+            mainHandler.postDelayed({ _state.update { if (it.ownerSessionId == sid) it.copy(operating = false) else it } }, 600)
         }
     }
 

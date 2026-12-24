@@ -6,21 +6,34 @@ import com.kilon.agentvscreen.S
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.Icon
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.HelpOutline
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -36,6 +49,8 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -118,12 +133,53 @@ fun Help(title: String, body: String, tint: Color = top.yukonga.miuix.kmp.theme.
 
 /** A switch row (miuix switch preference): title, a few words under it, the "?" when there is more to say. */
 @Composable
-fun SwitchRow(title: String, sub: String? = null, checked: Boolean, help: String? = null, onChange: (Boolean) -> Unit) {
+fun SwitchRow(title: String, sub: String? = null, checked: Boolean, help: String? = null, icon: ImageVector? = null, onChange: (Boolean) -> Unit) {
     top.yukonga.miuix.kmp.preference.SwitchPreference(
         checked = checked, onCheckedChange = onChange, title = title, summary = sub,
+        startAction = if (icon != null) { { SettingsIconBadge(icon) } } else null,
         endActions = { if (help != null) Help(title, help) },
         insideMargin = androidx.compose.foundation.layout.PaddingValues(vertical = 8.dp),
     )
+}
+
+/** Match the 16.dp preference inset and reserve the trailing check even when unselected. */
+@Composable
+internal fun SelectRow(
+    title: String,
+    selected: Boolean,
+    icon: ImageVector,
+    summary: String? = null,
+    onClick: () -> Unit,
+) {
+    val c = MiuixTheme.colorScheme
+    val bg by animateColorAsState(if (selected) c.primary.copy(alpha = 0.08f) else Color.Transparent, tween(180), label = "rowBg")
+    val color by animateColorAsState(if (selected) c.primary else c.onSurface, tween(180), label = "rowTitle")
+    Row(
+        Modifier.fillMaxWidth().padding(vertical = 2.dp).clip(RoundedCornerShape(12.dp)).background(bg)
+            .selectable(selected, role = Role.RadioButton, onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        SettingsIconBadge(icon, selected = selected)
+        Column(Modifier.weight(1f)) {
+            Text(title, style = MiuixTheme.textStyles.body1, color = color,
+                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium)
+            if (summary != null) AnimatedVisibility(
+                visible = selected && summary.isNotBlank(),
+                enter = fadeIn() + expandVertically(), exit = fadeOut() + shrinkVertically(),
+            ) {
+                Text(summary, style = MiuixTheme.textStyles.footnote1, color = c.onSurfaceVariantSummary)
+            }
+        }
+        Box(Modifier.size(24.dp), contentAlignment = Alignment.Center) {
+            androidx.compose.animation.AnimatedVisibility(
+                visible = selected, enter = fadeIn() + scaleIn(initialScale = 0.7f),
+                exit = fadeOut() + scaleOut(targetScale = 0.7f),
+            ) {
+                Icon(Icons.Filled.Check, null, tint = c.primary, modifier = Modifier.size(18.dp))
+            }
+        }
+    }
 }
 
 /** A short grey line. One line where it can be. */

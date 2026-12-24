@@ -184,7 +184,7 @@ scope: `operate`
 ### `teach "<what to show>" [--name <name>] [--wait <duration>] [--again] [--async]`
 
 ask the user to do it once on the background screen (a lesson): a request appears on the phone, the user takes over the screen, does it, reviews it, and it is saved as a segment of the app. Returns the segment name, steps, and a start-to-end storyboard contact sheet; then act "use <name> <values>…" runs it. Words the user typed become blanks {1} {2}… by default, and taps on saved icons record as tap icon:<name>.
-For flows that are hard to describe, keep failing, or the user knows better. Launch the app first, reset the page to a clean starting state (clear typed text, leftover results, dialogs), and look once before sending. After receiving a lesson, follow the reply's next to verify safely and refine; if use returns NOT_AT_START, reset outside the segment first.
+For flows that are hard to describe, keep failing, or the user knows better. Launch the app first, reset the page to a clean starting state (clear typed text, leftover results, dialogs), and look once before sending. After receiving a lesson, follow the reply's next to verify safely and refine; if use warns NOT_AT_START, check the storyboard and result before retrying or resetting.
 
 - `--name <name>` suggested segment name (the user may change it)
 - `--wait <duration>` how long to wait (default 50s, at most 5m; not done yet is ASK_PENDING, send the same teach again later for the result)
@@ -369,7 +369,7 @@ scope: `look`
 | `ASK_PENDING` | `user_on_phone` | The question (or teach's request to demonstrate) is on the phone and the user has not done it yet. The user may not have seen the notification: send them the line under [Waiting for the user], and once they say it's done, send the same ask / teach again to get the result (valid for 10 minutes). |
 | `ASK_DECLINED` | `ask_user` | The user chose not to answer. Don't ask the same again; go another way or tell the user where you stopped. |
 | `USER_FEEDBACK` | `ask_user` | The user did not answer the way you asked but said something instead (in feedback, verbatim). Most likely the question, the page or your reading was off: adjust to it; don't ask the same again. |
-| `NOT_AT_START` | `look` | The lesson was recorded from a certain page and clean starting state, and the screen does not match now, so nothing was done. Reset the page/state outside the segment first, then run use. |
+| `NOT_AT_START` | `none` | The screen differs from where the lesson was recorded (page or starting input state), so the segment still ran. Compare [Now] and the attached storyboard to verify the result. |
 | `KEEP_LIMIT` | `fix_command` | Too many watches at once: turn one off with keep off. |
 | `TASK_NOT_FOUND` | `fix_command` | No such task id (results are kept 30 minutes). task lists this session's tasks. |
 | `TASK_RUNNING` | `retry_later` | The task is still running. |

@@ -2,6 +2,7 @@ package com.kilon.agentvscreen.host
 
 import android.content.Context
 import com.kilon.agentvscreen.S
+import com.kilon.agentvscreen.trEn
 import com.kilon.agentvscreen.core.BackgroundOperation
 import com.kilon.agentvscreen.core.LoopWatchdog
 import com.kilon.agentvscreen.core.VScreenDisplay
@@ -74,15 +75,10 @@ object DiagTriage {
         val problemText = facts.problems.joinToString("\n") { "${it.tag}: ${it.message}" }
         val combined = "$remoteText\n$problemText".lowercase()
 
-        val shizukuTimeout = combined.contains("timed out waiting for shizuku") ||
-            combined.contains("falling back to an app-owned display") ||
-            facts.shellOwned == false
-        if (shizukuTimeout) {
+        // A refused CREATE can also produce an app-owned screen. It says nothing about bind latency.
+        if (facts.privilegeVia == "shizuku" && combined.contains(trEn(S.vscreen_remote_display_timed_out_waiting_for_shizuku).lowercase())) {
             val xiaomi = isXiaomiFamily(facts.vendor, facts.os)
-            val detail = when {
-                xiaomi -> "Shizuku UserService timed out / fell back to untrusted app-owned display (touch injection blocked; likely Xiaomi/HyperOS 'USB debugging (Security settings)' or Shizuku background restriction)"
-                else -> "Shizuku UserService timed out / fell back to untrusted app-owned display (touch injection blocked by Android)"
-            }
+            val detail = "Shizuku UserService bind timed out. Shell UID 2000 does not confirm a display service connection."
             out += Finding(
                 code = "SHIZUKU_USERSERVICE_TIMEOUT",
                 severity = Severity.ERROR,

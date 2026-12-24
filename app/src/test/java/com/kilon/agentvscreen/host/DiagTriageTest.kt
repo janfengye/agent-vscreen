@@ -45,7 +45,17 @@ class DiagTriageTest {
         assertTrue(f.setupAction)
         val brief = DiagTriage.formatBrief(findings)!!
         assertTrue(brief.contains("SHIZUKU_USERSERVICE_TIMEOUT"))
-        assertTrue(brief.contains("USB debugging (Security settings)"))
+        assertTrue(brief.contains("Shell UID 2000"))
+        assertFalse(brief.contains("USB debugging"))
+    }
+
+    @Test fun appOwnedScreenDoesNotProveShizukuTimedOut() {
+        val facts = DiagTriage.Facts(vendor = "Xiaomi", os = "HyperOS", shellOwned = false,
+            lastRemoteError = "CREATE refused; falling back to an app-owned display")
+        assertTrue(DiagTriage.diagnose(facts).isEmpty())
+        assertTrue(DiagTriage.diagnose(facts.copy(lastBindError = "Display service disconnected")).isEmpty())
+        assertTrue(DiagTriage.diagnose(facts.copy(privilegeVia = "root",
+            lastBindError = "Timed out waiting for Shizuku to start the screen service")).isEmpty())
     }
 
     @Test fun healthyStateProducesZeroTriageNoise() {

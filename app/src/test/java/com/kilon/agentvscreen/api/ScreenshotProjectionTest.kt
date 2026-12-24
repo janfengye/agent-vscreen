@@ -123,4 +123,23 @@ class ScreenshotProjectionTest {
         assertEquals(ref(second), data.getJSONArray("frames").getJSONArray(1).getString(0))
     }
 
+    @Test
+    fun lessonStoryboardIsKeptUncompactedEvenWhenScreenDidNotChange() {
+        val actShot = "vscreen_act_999.jpg"
+        val lesson = "vscreen_lesson_999.jpg"
+        val res = NativeOffloadResult(
+            0,
+            "ok ${ref(actShot)} ${ref(lesson)}",
+            data = JSONObject().put("picture_changed", false).put("steps", JSONArray().put(JSONObject())),
+        )
+        assertEquals(listOf(lesson), ImagePolicy.pick(res, listOf(actShot, lesson)))
+        assertEquals(lesson, ImagePolicy.sendName(ctx, res, lesson))
+        val changed = NativeOffloadResult(
+            0,
+            "ok ${ref(actShot)} ${ref(lesson)}",
+            data = JSONObject().put("picture_changed", true).put("steps", JSONArray().put(JSONObject())),
+        )
+        assertEquals(listOf(actShot, lesson), ImagePolicy.pick(changed, listOf(actShot, lesson)))
+    }
+
 }

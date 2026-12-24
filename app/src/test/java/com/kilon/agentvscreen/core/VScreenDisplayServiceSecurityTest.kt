@@ -13,6 +13,9 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import java.io.File
 import java.nio.file.Files
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.FutureTask
+import java.util.concurrent.TimeUnit.SECONDS
 
 /**
  * Security unit tests for [VScreenDisplayService] UID authorization, GATE op 0 validation,
@@ -279,6 +282,32 @@ class VScreenDisplayServiceSecurityTest {
         assertFalse(callBool(VScreenDisplayService.HIDE_IME) { it.writeInt(0) })
         assertFalse(callBool(VScreenDisplayService.RESTORE_MAIN_FOCUS) { it.writeInt(0); it.writeInt(42) })
         assertFalse(callBool(VScreenDisplayService.RESTORE_MAIN_FOCUS) { it.writeInt(99); it.writeInt(42) })
+    }
+
+    @Test fun startupRecoveryPrecedesNewHoldsWithoutBlockingConstruction() {
+        val file = File.createTempFile("avs-holds-", ".txt").apply { writeText("com.example.old\n") }
+        val thawing = CountDownLatch(1)
+        val resume = CountDownLatch(1)
+        val commands = mutableListOf<String>()
+        val gate = Gate(null, startWatchThread = false, holdFile = file, resolveLaunchers = { emptySet() },
+            readWchan = { emptyList() }, shell = Gate.Shell { argv, _ ->
+                commands += argv.joinToString(" ")
+                if (argv.last() == "com.example.old") { thawing.countDown(); resume.await(3, SECONDS) }
+                0
+            })
+        try {
+            assertTrue(commands.isEmpty())
+            gate.startCleanup()
+            assertTrue(thawing.await(2, SECONDS))
+            val holding = FutureTask { gate.hold(listOf("com.example.new")) }
+            Thread(holding).start()
+            assertFalse(holding.isDone)
+            resume.countDown()
+            assertEquals(1, holding.get(3, SECONDS))
+            assertEquals(listOf("am unfreeze --sticky com.example.old", "am unfreeze com.example.old",
+                "am freeze --sticky com.example.new"), commands)
+            assertEquals("com.example.new", file.readText().trim())
+        } finally { resume.countDown(); gate.stop(); file.delete() }
     }
 
     @Test

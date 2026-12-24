@@ -114,7 +114,11 @@ internal fun AskQuick(a: UserAsk.Ask, count: Int, k: Float, modifier: Modifier =
             if (count > 1) Text(tr(S.asks_more_count, count - 1), color = cs.onSurfaceVariantSummary, fontSize = (10 * k).sp)
         }
         Text(a.title, color = cs.onSurface, fontSize = (13.5f * k).sp, lineHeight = (18 * k).sp, fontWeight = FontWeight.SemiBold, maxLines = 4, overflow = TextOverflow.Ellipsis)
-        if (a.detail.isNotBlank()) Text(a.detail, color = cs.onSurfaceVariantSummary, fontSize = (10.5f * k).sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        if (a.kind == UserAsk.Kind.CONFIRM && a.detail.isNotBlank()) {
+            Text(a.detail, color = cs.onSurfaceVariantSummary, fontSize = (10.5f * k).sp)
+        } else if (a.kind != UserAsk.Kind.CONFIRM && a.detail.isNotBlank()) {
+            AskDetails(a)
+        }
         when (a.kind) {
             UserAsk.Kind.CONFIRM -> Row(horizontalArrangement = Arrangement.spacedBy((8 * k).dp)) {
                 GlassPill(tr(S.ask_activity_allow), true, k, Modifier.weight(1f)) { AskWords.answer(ctx, a, true) }
@@ -151,6 +155,19 @@ internal fun AskQuick(a: UserAsk.Ask, count: Int, k: Float, modifier: Modifier =
     }
 }
 
+/** Never hide the context of an approval behind a disclosure. */
+@Composable
+internal fun AskDetails(a: UserAsk.Ask) {
+    var expanded by remember(a.id) { mutableStateOf(false) }
+    if (a.kind != UserAsk.Kind.CONFIRM) {
+        Text(tr(if (expanded) S.connect_hide else S.connect_details), color = MiuixTheme.colorScheme.primary, fontSize = 13.sp,
+            modifier = Modifier.clickable { expanded = !expanded }.padding(vertical = 5.dp))
+        if (!expanded) return
+    }
+    Note(tr(S.asks_session, a.session))
+    if (a.detail.isNotBlank()) Text(a.detail, fontSize = 14.sp, lineHeight = 20.sp)
+}
+
 /** Native Miuix card, at the top of the app's home page. */
 @Composable
 internal fun HomeAskCard(a: UserAsk.Ask, count: Int) {
@@ -171,12 +188,12 @@ internal fun HomeAskCard(a: UserAsk.Ask, count: Int) {
             Spacer(Modifier.width(10.dp))
             Column(Modifier.weight(1f)) {
                 Text(AskWords.who(a), fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = MiuixTheme.colorScheme.primary)
-                Text(tr(S.ask_activity_session_left, a.session, AskWords.left(a, now)) + if (count > 1) tr(S.asks_more, count - 1) else "",
-                    fontSize = 11.sp, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
+                if (count > 1) Note(tr(S.asks_more_count, count - 1))
             }
+            StatusChip(AskWords.left(a, now), cs.primary)
         }
         Text(a.title, fontSize = 17.sp, lineHeight = 24.sp, fontWeight = FontWeight.SemiBold)
-        if (a.detail.isNotBlank()) Text(a.detail, fontSize = 13.sp, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
+        AskDetails(a)
         when (a.kind) {
             UserAsk.Kind.CONFIRM -> Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 PrimaryButton(onClick = { AskWords.answer(ctx, a, true) }, modifier = Modifier.weight(1f)) { Text(tr(S.ask_activity_allow)) }

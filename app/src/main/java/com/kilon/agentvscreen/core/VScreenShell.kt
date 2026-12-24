@@ -121,7 +121,8 @@ internal object VScreenShell {
         var top: String? = null
         for (i in 0 until 6) {
             Thread.sleep(300)
-            top = topPackage(displayId)
+            val tasks = taskSource(displayId) ?: return fail("NOT_CONNECTED", tr(S.vscreen_tasks_unreadable))
+            top = frontActivity(tasks)?.substringBefore('/')
             if (top == targetPkg) return ok((if (intent != null) tr(S.vscreen_shell_opened_directly_on_screen, prefix, displayId, what) else tr(S.vscreen_shell_started_home_page_on_screen, prefix, displayId, component)) + separate)
         }
         // Not when it was already there before this launch: then it says nothing about where this start went.
@@ -130,7 +131,7 @@ internal object VScreenShell {
             val why = VScreenDisplay.lastRemoteError?.let { tr(S.vscreen_shell_shizuku_screen_service_unavailable_only, it) } ?: ""
             fail("LAUNCHED_ON_MAIN_SCREEN", tr(S.vscreen_shell_the_system_opened_on_the, targetPkg, displayId, why))
         } else if (top == null) {
-            ok(tr(S.vscreen_shell_asked_to_start_on_screen, displayId, what))
+            fail("LAUNCH_FAILED", tr(S.vscreen_shell_asked_to_start_on_screen, displayId, what))
         } else {
             fail("LAUNCH_NOT_ON_TOP", tr(S.vscreen_shell_the_top_of_screen_is, displayId, top, targetPkg))
         }
@@ -167,7 +168,10 @@ internal object VScreenShell {
         { id -> VScreenRemoteDisplay.listTasksIfConnected(id) }
 
     /** "pkg/.Activity" in front on [displayId]; null when nothing is there or the display service is not connected. */
-    fun topActivity(displayId: Int): String? = taskSource(displayId)?.let { list -> front(list)?.let { it.rootTop ?: it.component } }
+    fun topActivity(displayId: Int): String? = taskSource(displayId)?.let(::frontActivity)
+
+    internal fun frontActivity(tasks: List<VScreenRemoteDisplay.DisplayTask>): String? =
+        front(tasks)?.let { it.rootTop ?: it.component }
 
     /**
      * v41: the task really in front. The system's list is not always in z-order (v40 field test: `stop` closed
@@ -502,7 +506,7 @@ internal object VScreenShell {
         if (displayId <= android.view.Display.DEFAULT_DISPLAY) {
             return fail("IME_POLICY_FAILED", tr(S.vscreen_shell_refused_to_modify_main_display))
         }
-        val direct = runCatching { VScreenRemoteDisplay.hideIme(displayId) }.getOrNull()
+        val direct = if (VScreenRemoteDisplay.isConnected()) VScreenRemoteDisplay.hideIme(displayId) else null
         if (direct?.getOrNull() == true) {
             return ok(tr(S.vscreen_shell_keyboard_policy_no_keyboard_on))
         }

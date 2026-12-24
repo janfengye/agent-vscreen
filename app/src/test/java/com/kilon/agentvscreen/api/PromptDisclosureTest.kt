@@ -4,8 +4,11 @@ import com.kilon.agentvscreen.BuildConfig
 import com.kilon.agentvscreen.I18n
 import com.kilon.agentvscreen.cmd.Codes
 import com.kilon.agentvscreen.cmd.CommandSpec
+import com.kilon.agentvscreen.cmd.NativeOffloadRequest
+import com.kilon.agentvscreen.cmd.VScreenOffloadHandler
 import com.kilon.agentvscreen.core.Meter
 import org.junit.After
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
@@ -69,6 +72,7 @@ class PromptDisclosureTest {
         val cliGuide = AgentGuide.guide(Abilities.Via.CLI)
         assertTrue(cliMem.contains("`vscreen guide`"))
         assertTrue(cliGuide.contains("`vscreen help <topic>`"))
+        assertTrue("local picture path" in cliGuide)
         assertTrue(Meter.of(cliGuide, emptyList()).estTokens <= AgentGuide.CORE_GUIDE_MAX_TOKENS)
 
         // MCP: B2 conditional guide loading, explicit `vscreen` tool help pointer, no shell `vscreen ` prefix.
@@ -78,6 +82,7 @@ class PromptDisclosureTest {
         assertTrue(mcpMem.contains("follow this server's instructions directly"))
         assertTrue(mcpMem.contains("only call `vscreen` with `command=\"guide\"` if"))
         assertFalse(mcpGuide.contains("`vscreen help"))
+        assertTrue("inline" in mcpGuide && "type: \"image\"" in mcpGuide)
         assertTrue(mcpGuide.contains("command=\"help <topic>\""))
         assertTrue(instr.contains("command=\"help act\""))
         assertTrue(Meter.of(mcpGuide, emptyList()).estTokens <= AgentGuide.CORE_GUIDE_MAX_TOKENS)
@@ -91,6 +96,8 @@ class PromptDisclosureTest {
         assertFalse("remote HTTP memory must not fall back to localhost", httpRemoteMem.contains("127.0.0.1"))
         assertFalse("remote HTTP memory must not fall back to Bearer auth", httpRemoteMem.contains("Authorization: Bearer"))
         assertTrue(httpGuide.contains("{\"cmd\": \"help <topic>\"}"))
+        assertTrue("picture URL" in httpGuide)
+        assertTrue(Mcp.toolsList().toString().length <= 28_000)
         assertTrue(Meter.of(httpGuide, emptyList()).estTokens <= AgentGuide.CORE_GUIDE_MAX_TOKENS)
     }
 
@@ -107,6 +114,12 @@ class PromptDisclosureTest {
             val tool = byName["vscreen_$cmdName"]!!
             val desc = tool.getString("description")
             assertTrue("vscreen_$cmdName should use compact MCP contract", desc.length < spec.description.length)
+        }
+
+        for ((cmd, first) in mapOf("note" to "[text]", "task" to "[task id]", "sound" to "[list]", "schedule" to "[when]")) {
+            val args = byName.getValue("vscreen_$cmd").getJSONObject("inputSchema").getJSONObject("properties")
+                .getJSONObject("args").getString("description")
+            assertTrue(args, args.contains("$first |"))
         }
 
         val actDesc = byName["vscreen_act"]!!.getString("description")
@@ -127,6 +140,33 @@ class PromptDisclosureTest {
             .getJSONObject("properties").getJSONObject("field").getString("type")
         assertTrue(askFieldType == "boolean")
         assertTrue(lookFieldType == "string")
+    }
+
+    @Test fun helpLooksUpExactlyOneOptionOrCodeWithoutFallingBackToAChapter() {
+        I18n.choice = I18n.Lang.EN
+        val handler = VScreenOffloadHandler(RuntimeEnvironment.getApplication())
+        fun help(query: String) = handler.handle(NativeOffloadRequest(listOf("vscreen", "help") + query.split(' '), "s"))
+        for ((query, usage) in listOf(
+            "act --hold" to "--hold", "act hold" to "--hold", "act --async" to "--async", "teach --again" to "--again",
+            "act --watch" to "--watch <duration>", "act --save" to "--save <name>",
+        )) {
+            val cmd = query.substringBefore(' ')
+            val opt = CommandSpec.of(cmd)!!.allOpts.single { it.name == usage.substringBefore(' ').removePrefix("--") }
+            val result = help(query)
+            assertEquals(0, result.exitCode)
+            assertEquals("$cmd $usage: ${opt.text}\n", result.output)
+        }
+        val code = Codes.of("STEP_MISSED")!!
+        assertEquals("STEP_MISSED (look)  ${code.text}\n", help("codes STEP_MISSED").output)
+        assertEquals(AgentGuide.topic("teach") + "\n", help("teach").output)
+        for ((query, expected) in mapOf(
+            "act --bogus" to "UNKNOWN_OPTION", "codes NO_SUCH_CODE" to "INVALID_ARGS", "no_such_cmd --x" to "UNKNOWN_COMMAND",
+        )) {
+            val result = help(query)
+            assertEquals(2, result.exitCode)
+            assertEquals(expected, result.code)
+            assertEquals(result.output, 1, result.output.trim().lines().size)
+        }
     }
 
     @Test fun v21AbilitiesAreDiscoverableAcrossAllLayersAndReachOlderAgentsViaNews() {

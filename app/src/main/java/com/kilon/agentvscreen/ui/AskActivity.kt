@@ -162,9 +162,9 @@ class AskActivity : PageActivity() {
                 Spacer(Modifier.width(10.dp))
                 Column(Modifier.weight(1f)) {
                     Text(AskWords.who(a), fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = cs.primary, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    @Suppress("UNUSED_EXPRESSION") now
-                    Text(tr(S.ask_activity_session_left, a.session, AskWords.left(a, now)), fontSize = 12.sp, color = cs.onSurfaceVariantSummary)
                 }
+                StatusChip(AskWords.left(a, now), cs.primary)
+                Spacer(Modifier.width(8.dp))
                 Box(
                     Modifier.size(36.dp).clip(CircleShape).background(cs.secondaryContainer).clickable { back() },
                     contentAlignment = Alignment.Center,
@@ -180,9 +180,7 @@ class AskActivity : PageActivity() {
                 Card(Modifier.fillMaxWidth(), insideMargin = PaddingValues(18.dp)) {
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text(a.title, fontSize = 20.sp, lineHeight = 28.sp, fontWeight = FontWeight.Bold, color = cs.onSurface)
-                        if (a.detail.isNotBlank()) {
-                            Text(a.detail, fontSize = 14.sp, lineHeight = 20.sp, color = cs.onSurfaceVariantSummary)
-                        }
+                        AskDetails(a)
                     }
                 }
                 when (a.kind) {

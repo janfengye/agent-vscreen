@@ -5,9 +5,10 @@ import androidx.compose.foundation.border
 
 import androidx.compose.material.icons.filled.Check
 
-import androidx.compose.material.icons.filled.Block
-
-import androidx.compose.material.icons.filled.Bolt
+import androidx.compose.material.icons.outlined.Block
+import androidx.compose.material.icons.outlined.Bolt
+import androidx.compose.material.icons.outlined.PowerSettingsNew
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.filled.Close
 
 import androidx.compose.material.icons.filled.Fullscreen
@@ -44,6 +45,7 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -206,11 +208,8 @@ fun OverviewTab(bottom: Dp) {
             // what is left, until then.
             val agentsNow by com.kilon.agentvscreen.api.AgentLedger.agents.collectAsState()
             if (home != Home.FIRST && agentsNow.values.any { it.lastCallAt > 0 } && agentsNow.values.none { it.remembered }) {
-                Card(Modifier.padding(horizontal = 12.dp, vertical = 6.dp).fillMaxWidth().clickable { nav.tab(TAB_CONNECT) }, insideMargin = PaddingValues(16.dp)) {
-                    Text(tr(S.overview_next_have_the_agent_save), fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-                    Text(tr(S.overview_connected_but_it_has_not),
-                        fontSize = 13.sp, lineHeight = 19.sp, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
-                }
+                Text(tr(S.overview_next_have_the_agent_save), fontSize = 14.sp, color = MiuixTheme.colorScheme.primary,
+                    modifier = Modifier.fillMaxWidth().clickable { nav.tab(TAB_CONNECT) }.padding(horizontal = Edge.text, vertical = 12.dp))
             }
             if (home != Home.FIRST) {
                 NextUp()
@@ -431,11 +430,10 @@ private fun FixCard(problems: List<Readiness.Item>, setupLeft: Boolean) {
     var busy by remember { mutableStateOf(false) }
     Card(Modifier.fillMaxWidth(), insideMargin = PaddingValues(20.dp)) {
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Box(Modifier.size(48.dp).clip(RoundedCornerShape(15.dp)).background(Palette.stopped.copy(alpha = 0.14f)), contentAlignment = Alignment.Center) {
-                Text("!", fontSize = 24.sp, fontWeight = FontWeight.Bold, color = Palette.stopped)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(title, modifier = Modifier.weight(1f), fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = Palette.stopped)
+                Help(title, body)
             }
-            Text(title, fontSize = 19.sp, fontWeight = FontWeight.SemiBold)
-            Text(body, fontSize = 14.sp, lineHeight = 21.sp, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
             PrimaryButton(enabled = !busy, modifier = Modifier.fillMaxWidth(), onClick = {
                 when (first?.code) {
                     "no_accessibility", "accessibility_cannot_see_display" -> {
@@ -472,7 +470,7 @@ private fun FixCard(problems: List<Readiness.Item>, setupLeft: Boolean) {
     }
 }
 
-/** Before any agent ever connected: three steps, the current one lit; the stage takes over once one does. */
+/** Before any agent ever connected: four steps, the current one lit; the stage takes over once one does. */
 @Composable
 private fun FirstUse(setupLeft: Boolean) {
     val nav = LocalNav.current
@@ -480,8 +478,6 @@ private fun FirstUse(setupLeft: Boolean) {
     Card(Modifier.fillMaxWidth(), insideMargin = PaddingValues(20.dp)) {
         Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
             Text(tr(S.overview_connect_an_agent_to_this), fontSize = 19.sp, fontWeight = FontWeight.SemiBold)
-            Text(tr(S.overview_once_connected_the_agent_operates),
-                fontSize = 14.sp, lineHeight = 21.sp, color = c.onSurfaceVariantSummary)
             // 1.4.0-beta10 (rainbow: is there a guide for new users?): the steps follow what has really happened, read
             // from the phone: permissions, an agent connected (its first call), the agent saved the note (remembered).
             val agents by com.kilon.agentvscreen.api.AgentLedger.agents.collectAsState()
@@ -493,7 +489,14 @@ private fun FirstUse(setupLeft: Boolean) {
                 tr(S.overview_first_connection) to tr(S.overview_once_the_agent_follows_the),
                 tr(S.connect_ability_note_saved) to tr(S.overview_new_conversations_will_know_they),
             )
-            val cur = when { setupLeft -> 0; !connected -> 1; !saved -> 3; else -> 4 }
+            val tokens by Tokens.list.collectAsState()
+            val cur = when {
+                setupLeft -> 0
+                !connected && tokens.none { it.id != Tokens.MAIN } -> 1
+                !connected -> 2
+                !saved -> 3
+                else -> 4
+            }
             steps.forEachIndexed { i, (t, sub) ->
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Box(Modifier.size(28.dp).clip(CircleShape).background(when { i < cur -> Palette.takeover; i == cur -> c.primary; else -> c.surfaceContainerHigh }),
@@ -501,11 +504,14 @@ private fun FirstUse(setupLeft: Boolean) {
                         Text(if (i < cur) "✓" else "${i + 1}", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = if (i <= cur) Color.White else c.onSurfaceVariantSummary)
                     }
                     Spacer(Modifier.width(12.dp))
-                    Column { Text(t, fontSize = 15.sp, fontWeight = FontWeight.SemiBold); Text(sub, fontSize = 13.sp, color = c.onSurfaceVariantSummary) }
+                    Column {
+                        Text(t, fontSize = 15.sp, fontWeight = if (i == cur) FontWeight.SemiBold else FontWeight.Normal)
+                        if (i == cur) Text(sub, fontSize = 13.sp, color = c.onSurfaceVariantSummary)
+                    }
                 }
             }
-            PrimaryButton(onClick = { nav.go(if (setupLeft) Route.Setup else Route.NewAgent) }, modifier = Modifier.fillMaxWidth()) {
-                Text(if (setupLeft) tr(S.overview_grant_permissions) else tr(S.connect_connect_a_new_agent))
+            PrimaryButton(onClick = { nav.go(when (cur) { 0 -> Route.Setup; 1 -> Route.NewAgent; else -> Route.Connect }) }, modifier = Modifier.fillMaxWidth()) {
+                Text(tr(when (cur) { 0 -> S.overview_grant_permissions; 1 -> S.connect_connect_a_new_agent; else -> S.app_connect }))
             }
         }
     }
@@ -555,7 +561,7 @@ private fun NeedsGroup() {
                 NeedCard(ReviewWords.title(r), ReviewWords.who(r), tr(S.asks_review_and_save), { ReviewWords.open(ctx) },
                     if (sureDiscard) tr(S.asks_discard_for_sure) else tr(S.asks_discard)) { if (sureDiscard) ReviewWords.discard(ctx, r) else sureDiscard = true }
             }
-            given.forEach { g ->
+            FoldedRows(given, keep = 1) { g ->
                 val app = remember(g.pkg) { com.kilon.agentvscreen.core.VScreenOwnership.label(ctx, g.pkg) }
                 val who = com.kilon.agentvscreen.api.Agents.nameOfSession(g.session)
                 NeedCard(tr(S.overview_is_under_your_control, app),
@@ -570,7 +576,7 @@ private fun NeedsGroup() {
                     ctx.packageManager.getLaunchIntentForPackage(g.pkg)?.let { MainDisplay.start(ctx, it.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) }
                 }
             }
-            queue.forEach { w ->
+            FoldedRows(queue, keep = 1) { w ->
                 val who = com.kilon.agentvscreen.api.Agents.nameOfSession(w.session)
                 val owner = s.ownerSessionId ?: w.owner
                 val holder = com.kilon.agentvscreen.api.Agents.nameOfSession(owner)
@@ -662,8 +668,9 @@ private fun ShieldSheet(show: Boolean, close: () -> Unit) {
     val st = remember(show, app.tick) { if (show) com.kilon.agentvscreen.host.ThermalGuard.sampleNow(); ServiceControl.now(ctx) }
     val awake by HostService.alive.collectWhileVisible(HostService.isAlive)
     OverlayBottomSheet(show = show, title = tr(S.overview_service), onDismissRequest = close) {
-        Column(Modifier.padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text(ServiceControl.title(ctx) + (ServiceControl.sub(ctx)?.let { " · $it" } ?: ""), fontSize = 13.sp,
+        Column(Modifier.heightIn(max = 520.dp).verticalScroll(rememberScrollState()).padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            val reason = if (com.kilon.agentvscreen.host.ThermalGuard.locked || awake) ServiceControl.sub(ctx) else null
+            Text(ServiceControl.title(ctx) + (reason?.let { " · $it" } ?: ""), fontSize = 13.sp,
                 color = MiuixTheme.colorScheme.onSurfaceVariantSummary, modifier = Modifier.padding(horizontal = 12.dp))
             fun pick(to: ServiceControl.State) {
                 if (to != ServiceControl.State.BLOCKED && com.kilon.agentvscreen.host.ThermalGuard.locked && !com.kilon.agentvscreen.host.ThermalGuard.resumeFromPowerSheet()) { host.say(com.kilon.agentvscreen.host.ThermalGuard.reason()); return }
@@ -678,14 +685,14 @@ private fun ShieldSheet(show: Boolean, close: () -> Unit) {
                 }
                 app.serviceOn = com.kilon.agentvscreen.host.Prefs.serviceOn(ctx); app.bump(); close()
             }
-            ServiceChoice(Icons.Filled.PowerSettingsNew, tr(S.overview_always_running),
+            ServiceChoice(Icons.Outlined.PowerSettingsNew, tr(S.overview_always_running),
                 tr(S.overview_keeps_running_with_a_persistent),
                 st == ServiceControl.State.ON) { pick(ServiceControl.State.ON) }
-            ServiceChoice(Icons.Filled.Bolt, tr(S.connect_on_demand),
+            ServiceChoice(Icons.Outlined.Bolt, tr(S.connect_on_demand),
                 if (st == ServiceControl.State.HIDDEN && awake) tr(S.overview_started_by_an_agent_tap)
                 else tr(S.overview_not_running_normally_starts_when),
                 st == ServiceControl.State.HIDDEN) { pick(ServiceControl.State.HIDDEN) }
-            ServiceChoice(Icons.Filled.Block, tr(S.overview_off),
+            ServiceChoice(Icons.Outlined.Block, tr(S.overview_off),
                 tr(S.overview_everything_stops_including_public_and),
                 st == ServiceControl.State.BLOCKED, danger = true) { pick(ServiceControl.State.BLOCKED) }
             Box(Modifier.fillMaxWidth().padding(horizontal = 12.dp), contentAlignment = Alignment.CenterEnd) {
@@ -693,8 +700,15 @@ private fun ShieldSheet(show: Boolean, close: () -> Unit) {
                     Text(tr(S.close_behavior_shield_link), fontSize = 13.sp)
                 }
             }
-            HostService.server?.lastError?.let { e -> Note(e, Palette.stopped, Modifier.padding(horizontal = 24.dp, vertical = 8.dp)) }
-            if (HostService.server?.lastError == null) HostService.server?.portNote?.let { n -> Note(n, MiuixTheme.colorScheme.onSurfaceVariantSummary, Modifier.padding(horizontal = 24.dp, vertical = 8.dp)) }
+            val error = HostService.server?.lastError
+            (error ?: HostService.server?.portNote)?.let { raw ->
+                var expanded by remember(show, raw) { mutableStateOf(false) }
+                val tint = if (error != null) Palette.stopped else MiuixTheme.colorScheme.onSurfaceVariantSummary
+                LinkButton(onClick = { expanded = !expanded }) {
+                    Text(tr(if (expanded) S.connect_hide else if (error != null) S.overview_service_error else S.connect_details), color = tint)
+                }
+                if (expanded) Note(raw, tint, Modifier.padding(horizontal = 24.dp))
+            }
         }
     }
 }
@@ -707,10 +721,7 @@ private fun ServiceChoice(icon: ImageVector, title: String, sub: String, on: Boo
         .background(if (on) tint.copy(alpha = 0.12f) else c.surfaceContainer)
         .border(1.5.dp, if (on) tint else Color.Transparent, RoundedCornerShape(16.dp))
         .clickable(onClick = onClick).padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.size(40.dp).clip(CircleShape).background(tint.copy(alpha = 0.14f)), contentAlignment = Alignment.Center) {
-            Icon(icon, null, tint = tint, modifier = Modifier.size(20.dp))
-        }
-        Spacer(Modifier.width(12.dp))
+        SettingsIconBadge(icon)
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(title, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = if (on) tint else c.onSurface)
             Text(sub, fontSize = 12.5.sp, lineHeight = 17.sp, color = c.onSurfaceVariantSummary)

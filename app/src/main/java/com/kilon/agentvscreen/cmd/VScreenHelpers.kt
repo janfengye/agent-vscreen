@@ -128,9 +128,19 @@ internal fun VScreenOffloadHandler.zoomCmd(sid: String?, args: OffloadArgs): Nat
         val inside = synchronized(VScreenOffloadHandler.lastElements) { VScreenOffloadHandler.lastElements[s] }
             ?.takeIf { it.generation == d.generation }?.list?.filter { Rect.intersects(it.box, r) }.orEmpty()
         val sb = StringBuilder(run { val x = "%.1f".format(k); tr(S.vscreen_helpers_region_zoomed, Report.box(r), x) } + (path?.let { tr(S.vscreen_helpers_text_2, it) } ?: tr(S.vscreen_helpers_picture_not_saved)) + tr(S.vscreen_helpers_screen_coordinates_on_the_edges))
-        if (inside.isNotEmpty()) { sb.append(tr(S.vscreen_helpers_elements_from_the_last_list)); inside.forEach { sb.append(it.line()).append('\n') } }
+        sb.appendZoomElements(inside)
+        if (!whole) {
+            val pkg = VScreenShell.topPackage(d.displayId)
+            KeptRecall.zoomHint(s, pkg, d.displayId, r.takeIf { path != null })?.let { sb.append('\n').append(it) }
+        }
         text(sb.toString())
     }
+}
+
+internal fun StringBuilder.appendZoomElements(inside: List<El>) {
+    if (inside.isEmpty()) return
+    append(tr(S.vscreen_helpers_elements_from_the_last_list))
+    ScreenText.fence(inside.map { it.line() }).forEach { appendLine(it) }
 }
 
 /** Char bigrams of a normalised text (for "is this the same entry read twice"). */

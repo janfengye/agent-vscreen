@@ -38,6 +38,27 @@ object Changes {
     /** Releases ordered newest first. Add a new [Release] entry whenever versionCode bumps. */
     val releases: List<Release> = listOf(
         Release(
+            versionCode = 114,
+            versionName = "2.1.0",
+            items = listOf(
+                Item(Kind.IMPROVED, Audience.USER, "全站视觉与排版定版对齐",
+                    "全部单选行统一为固定缩进高亮动效的 SelectRow；配置页统一补齐淡紫图标徽章，声音与应用规则页接入真实应用图标；修复公网检查行、双重边距与长域名换行间距，清理冗余说明文字。",
+                    "Final UI and icon alignment across config pages",
+                    "Replaced indented radio rows with fixed-inset animated SelectRow, added uniform lavender icon badges across config pages and real app icons in Sound & App Rules, fixed Public Access check-card layout, padding, and URL wrapping, and trimmed redundant labels.",
+                    Route.Main),
+                Item(Kind.IMPROVED, Audience.BOTH, "断线取消、交接防冲突与特权绑定加固（#146 / #149）",
+                    "特权 Gate 完整转发客户端断线 EOF 并随版本号升至 114 自动重绑；长等待期间结束占用后不再残留 BUSY；加固 Shizuku UserService 绑定生命周期、Gate 回退与任务列表不可读提示。",
+                    "Disconnect cancellation, handover isolation, and display-binding hardening (#146 / #149)",
+                    "Gate forwards client disconnect EOF (fresh daemon bound at code 114); releasing an owner mid-wait no longer leaves stale BUSY; hardened UserService binding, Gate fallback, and unreadable task-list handling.",
+                    Route.Lifecycle),
+                Item(Kind.IMPROVED, Audience.AGENT, "非阻断示教起点提示、原尺寸拼图交付与精细披露",
+                    "示教起点或输入状态不同时改为非阻断 NOT_AT_START 提醒并附原尺寸拼图（ImagePolicy 不丢弃、不压缩），照常播放便于相似页面复用；补齐 help 参数/结果码查询、行为触发式提示、三端图片交付说明、短差分与区域 zoom 的 <screen-data> 隔离、AMBIGUOUS 坐标、熄屏阻断优先级与启动清遮罩。",
+                    "Non-blocking lesson start warnings, uncompacted storyboards, and finer disclosure",
+                    "Start/state mismatch now warns NOT_AT_START with the full uncompacted storyboard instead of blocking playback; added help option/code lookup, behavior-triggered hints, picture-delivery lines per channel, <screen-data> fencing on short diffs and zooms, AMBIGUOUS coordinates, INPUT_BLOCKED_SCREEN_OFF priority, and motion-mask reset on launch.",
+                    Route.Lessons),
+            ),
+        ),
+        Release(
             versionCode = 113,
             versionName = "2.1.0-beta4",
             items = listOf(

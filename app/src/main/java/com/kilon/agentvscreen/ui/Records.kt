@@ -310,10 +310,17 @@ private fun Plans() {
         watches.forEach { l ->
             val running = !l.stopped
             val who = if (tokens.size > 1) " · " + com.kilon.agentvscreen.api.Agents.name(l.spec.agentId) else ""
+            var details by remember(l.spec) { mutableStateOf(false) }
+            val status = watchSummary(l)
             BasicComponent(
                 title = tr(S.records_watch) + l.spec.name + who,
-                summary = l.spec.describe() + " · " + watchSummary(l),
+                startAction = { SettingsIconBadge(Icons.Outlined.Visibility) },
+                summary = if (details) l.spec.describe() + " · " + status else null,
+                onClick = { details = !details },
                 endActions = {
+                    Box(Modifier.widthIn(max = 120.dp)) {
+                        Value(status, if (running) Palette.takeover else MiuixTheme.colorScheme.onSurfaceVariantSummary)
+                    }
                     LinkButton(onClick = { if (running) VScreenRules.stop(l.spec.agentId, l.spec.name) else VScreenRules.clearEnded(l.spec.agentId, l.spec.name) }) {
                         Text(if (running) tr(S.connect_stop) else tr(S.records_clear))
                     }
@@ -359,8 +366,6 @@ fun SchedulesPage() {
     val app = LocalApp.current
     MiuixPage(tr(S.records_schedules)) {
         Column(Modifier.padding(horizontal = 12.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) { SchedulesCards(app.tick) }
-        Text(tr(S.records_3_minutes_before_the_service),
-            fontSize = 12.sp, color = top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme.onSurfaceVariantSummary, modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp))
     }
 }
 
@@ -706,6 +711,7 @@ fun FeedbackPage() {
 
     MiuixPage(tr(S.feedback_page_title)) {
         if (findings.isNotEmpty()) {
+            var details by remember(findings) { mutableStateOf(false) }
             val hasError = findings.any { it.severity == DiagTriage.Severity.ERROR }
             val accent = if (hasError) Palette.stopped else c.primary
             val tintBg = (if (hasError) Palette.stopped.copy(alpha = 0.08f) else c.primary.copy(alpha = 0.08f))
@@ -723,12 +729,19 @@ fun FeedbackPage() {
                 }
                 Spacer(Modifier.height(10.dp))
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    findings.take(3).forEach { f ->
+                    (if (details) findings else findings.take(1)).forEach { f ->
                         Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
                             Text(tr(f.titleKey), fontSize = 14.5.sp, fontWeight = FontWeight.SemiBold, color = c.onSurface)
-                            Text(tr(f.hintKey), fontSize = 12.5.sp, lineHeight = 18.sp, color = c.onSurfaceVariantSummary)
+                            if (details) Text(tr(f.hintKey), fontSize = 12.5.sp, lineHeight = 18.sp, color = c.onSurfaceVariantSummary)
                         }
                     }
+                }
+                LinkButton(onClick = { details = !details }, compact = true) {
+                    Text(when {
+                        details -> tr(S.app_collapse)
+                        findings.size > 1 -> tr(S.app_more, findings.size - 1)
+                        else -> tr(S.connect_details)
+                    })
                 }
                 if (findings.any { it.setupAction }) {
                     Spacer(Modifier.height(12.dp))

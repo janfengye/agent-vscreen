@@ -4,7 +4,9 @@ import android.os.Parcel
 import com.kilon.agentvscreen.api.ApiConfig
 import com.kilon.agentvscreen.api.ApiServer
 import com.kilon.agentvscreen.api.PortHolder
+import com.kilon.agentvscreen.core.BackgroundOperation
 import com.kilon.agentvscreen.core.Gate
+import com.kilon.agentvscreen.core.withTestDisplay
 import com.kilon.agentvscreen.core.VScreenDisplayService
 import com.kilon.agentvscreen.host.Liveness
 import org.json.JSONObject
@@ -687,6 +689,98 @@ class V200Beta2Test {
             assertEquals(3, pdCalls.get())
         } finally {
             com.kilon.agentvscreen.core.VScreenOcr.resetSelfTestForTests(ctx)
+        }
+    }
+
+    private fun withGateServer(test: (ApiServer, Int) -> Unit) {
+        ApiConfig.init(ctx)
+        com.kilon.agentvscreen.api.Tokens.init(ctx)
+        com.kilon.agentvscreen.host.Audit.init(ctx)
+        val srv = ApiServer(ctx)
+        val gate = Gate(null, { 1_000L }, { _, _ -> 0 }, startWatchThread = false)
+        val wasAlive = com.kilon.agentvscreen.host.HostService.isAlive
+        com.kilon.agentvscreen.host.HostService.setAliveForTest(true)
+        try {
+            assertTrue(srv.startInternalForTests(freePort()))
+            test(srv, gate.start(freePort(), srv.internalPort, ctx.packageName, ctx.packageName, 34))
+        } finally {
+            gate.stop(); srv.stop()
+            com.kilon.agentvscreen.host.HostService.setAliveForTest(wasAlive)
+        }
+    }
+
+    @Test fun gatePropagatesShutdownImmediately() = checkShutdown(false)
+    @Test fun gatePropagatesShutdownAfterRequestIdGrace() = checkShutdown(true)
+
+    private fun checkShutdown(indexed: Boolean) = withGateServer { srv, port ->
+        val started = CountDownLatch(1)
+        val finished = CountDownLatch(1)
+        val tail = AtomicInteger()
+        srv.execOverride = { _, _ ->
+            started.countDown()
+            val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(6)
+            while (Call.current()?.cancelled != true && System.nanoTime() < deadline) Thread.sleep(10)
+            val cancelled = Call.current()?.cancelled == true
+            if (!cancelled) tail.incrementAndGet()
+            finished.countDown()
+            if (cancelled) NativeOffloadResult(1, "cancelled", "CANCELLED") else NativeOffloadResult(0, "tail")
+        }
+        val target = if (indexed) "/v2/run?format=text&request_id=shutdown" else "/v2/run"
+        val body = """{"args":["act","wait 6s; tap Next"]}"""
+        val req = "POST $target HTTP/1.1\r\nHost: 127.0.0.1:$port\r\nAuthorization: Bearer ${ApiConfig.token}\r\nContent-Length: ${body.length}\r\n\r\n$body"
+        val closedAt = Socket("127.0.0.1", port).use { client ->
+            client.getOutputStream().write(req.toByteArray())
+            assertTrue(started.await(3, TimeUnit.SECONDS))
+            Thread.sleep(200)
+            System.nanoTime().also { client.shutdownOutput() }
+        }
+        assertTrue(finished.await(7, TimeUnit.SECONDS))
+        val elapsed = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - closedAt)
+        assertEquals("tail ran after disconnect", 0, tail.get())
+        assertTrue("cancelled after ${elapsed}ms", elapsed in (if (indexed) ApiServer.GRACE_MS..4999L else 0L..999L))
+    }
+
+    @Test fun clientEofThroughGateInterruptsWaitBeforeTailAndRetryReplaysCancellation() = withTestDisplay("a") { d ->
+        val tail = AtomicInteger()
+        withGateServer { srv, port ->
+            for (query in listOf("", "?request_id=wait-test", "?request_id=rejoin")) {
+                val rejoin = query.endsWith("rejoin")
+                val started = CountDownLatch(1)
+                val outcome = java.util.concurrent.CompletableFuture<String>()
+                srv.execOverride = { _, _ ->
+                    started.countDown()
+                    val code = try {
+                        waitOn(d, null, 10_000, null)
+                        tail.incrementAndGet()
+                        "OK"
+                    } catch (e: BackgroundOperation.ActionError) {
+                        Notes().apply { add(e.code, e.code) }.firstBlocking() ?: "STEP_MISSED"
+                    }
+                    outcome.complete(code)
+                    NativeOffloadResult(if (code == "OK") 0 else 1, code, code)
+                }
+                val body = """{"args":["act","wait 10s; tap 6"]}"""
+                val req = "POST /v2/run$query HTTP/1.1\r\nHost: 127.0.0.1:$port\r\nAuthorization: Bearer ${ApiConfig.token}\r\nContent-Length: ${body.length}\r\n\r\n$body"
+                Socket("127.0.0.1", port).use { client ->
+                    client.getOutputStream().write(req.toByteArray())
+                    assertTrue(started.await(3, TimeUnit.SECONDS))
+                }
+                val retry = if (rejoin) java.util.concurrent.CompletableFuture.supplyAsync { readHttpRaw(port, req) } else null
+                // Tick the frame clock past the real 3s grace, then let only the rejoined wait finish.
+                val until = System.nanoTime() + 3_600_000_000L
+                while (!outcome.isDone && System.nanoTime() < until) {
+                    org.robolectric.shadows.ShadowSystemClock.advanceBy(java.time.Duration.ofMillis(100))
+                    Thread.sleep(100)
+                }
+                if (rejoin) org.robolectric.shadows.ShadowSystemClock.advanceBy(java.time.Duration.ofSeconds(10))
+                val expected = if (rejoin) "OK" else "CANCELLED"
+                assertEquals(expected, outcome.get(1, TimeUnit.SECONDS))
+                if (query.isNotEmpty()) {
+                    val reply = retry?.get(2, TimeUnit.SECONDS) ?: readHttpRaw(port, req)
+                    assertTrue(reply, "\"replayed\":true" in reply && "\"code\":\"$expected\"" in reply)
+                }
+                assertEquals(if (rejoin) 1 else 0, tail.get())
+            }
         }
     }
 

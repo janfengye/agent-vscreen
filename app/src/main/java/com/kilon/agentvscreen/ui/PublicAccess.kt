@@ -7,16 +7,36 @@ import android.app.admin.DevicePolicyManager
 import android.content.Intent
 import android.net.Uri
 import android.provider.Settings
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.outlined.Alarm
+import androidx.compose.material.icons.outlined.Cloud
+import androidx.compose.material.icons.outlined.HelpOutline
+import androidx.compose.material.icons.outlined.Hub
+import androidx.compose.material.icons.outlined.LockClock
+import androidx.compose.material.icons.outlined.NetworkCheck
+import androidx.compose.material.icons.outlined.Password
+import androidx.compose.material.icons.outlined.PowerSettingsNew
+import androidx.compose.material.icons.outlined.Public
+import androidx.compose.material.icons.outlined.Refresh
+import androidx.compose.material.icons.outlined.Schedule
+import androidx.compose.material.icons.outlined.SmartToy
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.key
+import top.yukonga.miuix.kmp.basic.BasicComponent
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -27,11 +47,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
@@ -41,6 +63,7 @@ import com.kilon.agentvscreen.api.ApiConfig
 import com.kilon.agentvscreen.api.PublicOAuth
 import com.kilon.agentvscreen.api.Tokens
 import com.kilon.agentvscreen.host.PublicAccess
+import com.kilon.agentvscreen.host.PublicAccess.CheckId
 import com.kilon.agentvscreen.host.StrongConfirm
 import com.kilon.agentvscreen.host.Tailnet
 import com.kilon.agentvscreen.tr
@@ -91,17 +114,17 @@ fun PublicOnlineTime() {
     var more by remember { mutableStateOf(false) }
     Group {
         if (level != com.kilon.agentvscreen.host.ServiceControl.State.HIDDEN) {
-            top.yukonga.miuix.kmp.basic.BasicComponent(title = tr(S.reach_online_time),
+            BasicComponent(title = tr(S.reach_online_time), startAction = { SettingsIconBadge(Icons.Outlined.Schedule) },
                 endActions = { Value(com.kilon.agentvscreen.host.Reach.onlineTime(level)) })
             return@Group
         }
-        ArrowPreference(title = tr(S.reach_online_time),
+        ArrowPreference(title = tr(S.reach_online_time), startAction = { SettingsIconBadge(Icons.Outlined.Schedule) },
             endActions = { Value(com.kilon.agentvscreen.host.Reach.onlineTime(level)) }, onClick = { more = !more })
         if (more) {
-            ArrowPreference(title = tr(S.connect_switch_to_always_running), onClick = {
+            ArrowPreference(title = tr(S.connect_switch_to_always_running), startAction = { SettingsIconBadge(Icons.Outlined.PowerSettingsNew) }, onClick = {
                 com.kilon.agentvscreen.host.ServiceControl.turnOn(ctx, "public online time"); more = false
             })
-            ArrowPreference(title = tr(S.reach_book_window), onClick = { nav.go(Route.Schedules) })
+            ArrowPreference(title = tr(S.reach_book_window), startAction = { SettingsIconBadge(Icons.Outlined.Alarm) }, onClick = { nav.go(Route.Schedules) })
         }
     }
 }
@@ -125,7 +148,6 @@ fun PublicAccessPage() {
 
     MiuixPage(
         title = tr(S.connect_cloud_public_mcp_experimental),
-        subtitle = tr(S.public_access_experimental_for_cloud_mcp_clients, channel.title),
         resetScrollKey = enabled,
     ) {
         HoldServiceWhileShown("public")
@@ -148,22 +170,15 @@ fun PublicAccessPage() {
             PublicChecklistSection(showEnableButton = true)
         }
 
-        Group(tr(S.public_access_authorized_public_clients, publicClients.size), padded = true) {
-            if (publicClients.isEmpty()) {
-                Text(
-                    tr(S.public_access_no_authorized_public_clients_yet),
-                    fontSize = 13.sp,
-                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+        if (publicClients.isNotEmpty()) Group(tr(S.public_access_authorized_public_clients, publicClients.size), padded = true) {
+            publicClients.forEach { t ->
+                ArrowPreference(
+                    title = t.name,
+                    insideMargin = PaddingValues(vertical = 8.dp),
+                    startAction = { SettingsIconBadge(Icons.Outlined.SmartToy) },
+                    endActions = { Value(tr(if (t.scope == "operate") S.public_access_look_operate else S.public_access_look_only)) },
+                    onClick = { nav.go(Route.Agent(t.id)) },
                 )
-            } else {
-                publicClients.forEach { t ->
-                    ArrowPreference(
-                        title = t.name,
-                        summary = if (t.scope == "operate")
-                            tr(S.public_access_look_operate) else tr(S.public_access_look_only),
-                        onClick = { nav.go(Route.Agent(t.id)) },
-                    )
-                }
             }
             SoftButton(
                 onClick = {
@@ -175,7 +190,6 @@ fun PublicAccessPage() {
                         host.say(tr(S.public_access_revoked_public_clients, n))
                     }
                 },
-                enabled = publicClients.isNotEmpty(),
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Text(
@@ -195,25 +209,29 @@ fun PublicChannelPicker() {
     val nav = LocalNav.current
     val channel by PublicAccess.channelFlow.collectAsState()
     Group(tr(S.public_access_public_channel)) {
-        top.yukonga.miuix.kmp.preference.RadioButtonPreference(
+        SelectRow(
             title = PublicAccess.Channel.TAILSCALE.title,
+            icon = Icons.Outlined.Hub,
             summary = tr(S.public_access_no_domain_needed_a_ts),
             selected = channel == PublicAccess.Channel.TAILSCALE,
             onClick = { PublicAccess.setChannel(actx, PublicAccess.Channel.TAILSCALE) },
         )
-        top.yukonga.miuix.kmp.preference.RadioButtonPreference(
+        SelectRow(
             title = PublicAccess.Channel.CLOUDFLARE.title,
+            icon = Icons.Outlined.Cloud,
             summary = tr(S.public_access_uses_your_own_domain_needs),
             selected = channel == PublicAccess.Channel.CLOUDFLARE,
             onClick = { PublicAccess.setChannel(actx, PublicAccess.Channel.CLOUDFLARE) },
         )
-        top.yukonga.miuix.kmp.preference.RadioButtonPreference(
+        SelectRow(
             title = PublicAccess.Channel.NGROK.title,
+            icon = Icons.Outlined.Public,
             summary = tr(S.public_access_no_domain_needed_free_accounts),
             selected = channel == PublicAccess.Channel.NGROK,
             onClick = { PublicAccess.setChannel(actx, PublicAccess.Channel.NGROK) },
         )
-        ArrowPreference(title = tr(S.public_access_who_it_suits_and_common), summary = tr(S.public_access_the_setup_steps_are_right, channel.title),
+        ArrowPreference(title = tr(S.public_guide_setup_guide), startAction = { SettingsIconBadge(Icons.Outlined.HelpOutline) },
+            endActions = { Value(channel.title) },
             onClick = { nav.go(Route.PublicGuide(channel.key)) })
     }
 }
@@ -292,6 +310,8 @@ fun PublicPairingCodeCard() {
         // stayed queued because several cards were already open.
         ArrowPreference(
             title = tr(S.public_access_find_a_request_by_its),
+            insideMargin = PaddingValues(vertical = 8.dp),
+            startAction = { SettingsIconBadge(Icons.Outlined.Password) },
             endActions = { Value(if (byCode) tr(S.connect_hide) else tr(S.connect_show)) },
             onClick = { byCode = !byCode },
         )
@@ -334,7 +354,8 @@ fun PublicPairingCodeCard() {
         }
         SwitchRow(
             title = tr(S.public_access_only_allow_new_pairings_during),
-            sub = tr(S.public_access_authorized_clients_are_not_affected),
+            icon = Icons.Outlined.LockClock,
+            help = tr(S.public_access_authorized_clients_are_not_affected) + "\n" + tr(S.public_access_new_clients_can_initiate_pairing),
             checked = strictWindow,
             onChange = { PublicAccess.setStrictPairingWindow(actx, it) },
         )
@@ -343,16 +364,11 @@ fun PublicPairingCodeCard() {
             if (leftMs > 0L) {
                 val sec = (leftMs + 999L) / 1000L
                 val fmt = "%d:%02d".format(java.util.Locale.ROOT, sec / 60, sec % 60)
-                InfoCard(
-                    Palette.takeover,
-                    tr(S.public_access_pairing_window_open_left, fmt),
-                    tr(S.public_access_new_clients_can_initiate_pairing),
-                )
-                SoftButton(
-                    onClick = { PublicAccess.closePairingWindow() },
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Text(tr(S.public_access_close_window_now), color = MiuixTheme.colorScheme.error)
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                    StatusChip(fmt, Palette.takeover)
+                    LinkButton(onClick = { PublicAccess.closePairingWindow() }) {
+                        Text(tr(S.public_access_close_window_now), color = MiuixTheme.colorScheme.error)
+                    }
                 }
             } else {
                 SoftButton(
@@ -384,39 +400,22 @@ fun PublicRunningSection(
         val tunnel = channel.tunnel
         if (tunnel != null) TunnelRunning(tunnel, mcpUrl) else when (ts.funnel) {
             "on" -> {
-                InfoCard(
-                    Palette.takeover,
-                    tr(S.public_access_public_access_is_on),
-                    tr(S.public_access_https_certificate_is_ready_cloud),
-                )
-                if (mcpUrl != null) {
-                    WrappableCode(mcpUrl) { host.copy(tr(S.public_access_mcp_url), mcpUrl) }
-                    Column(Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) {
-                        PrimaryButton(
-                            onClick = { host.copy(tr(S.public_access_mcp_url), mcpUrl) },
-                            modifier = Modifier.fillMaxWidth(),
-                            color = MiuixTheme.colorScheme.primary,
-                        ) {
-                            Text(tr(S.public_access_copy_mcp_url), color = MiuixTheme.colorScheme.onPrimary)
-                        }
-                    }
-                }
+                BasicComponent(title = tr(S.public_access_public_access_is_on), endActions = { Dot(Palette.takeover, 8.dp) })
+                if (mcpUrl != null) WrappableCode(mcpUrl) { host.copy(tr(S.public_access_mcp_url), mcpUrl) }
             }
             "cert" -> {
-                InfoCard(
-                    Palette.standby,
-                    tr(S.public_access_requesting_https_certificate),
-                    tr(S.public_access_requesting_https_certificate_first_time) + (mcpUrl?.let { "\n$it" } ?: ""),
-                )
+                BasicComponent(title = tr(S.public_access_requesting_https_certificate),
+                    summary = tr(S.public_access_requesting_https_certificate_first_time), endActions = { Dot(Palette.standby, 8.dp) })
             }
             "error" -> {
                 val msg = PublicAccess.translateFunnelError(ts.funnelReason)
-                InfoCard(
-                    Palette.stopped,
-                    msg?.title ?: tr(S.public_access_funnel_failed_to_start),
-                    msg?.fix ?: ts.funnelReason.orEmpty(),
-                )
                 val raw = ts.funnelReason.orEmpty()
+                var details by remember(raw) { mutableStateOf(false) }
+                BasicComponent(title = msg?.title ?: tr(S.public_access_funnel_failed_to_start),
+                    summary = if (details) msg?.fix else null,
+                    endActions = { Value(tr(if (details) S.connect_hide else S.connect_details), Palette.stopped) },
+                    onClick = { details = !details })
+                if (details && raw.isNotBlank()) WrappableCode(raw) { host.copy(tr(S.connect_details), raw) }
                 val helpUrl = when {
                     raw.contains("HTTPS must be enabled") -> PublicAccess.ADMIN_DNS_URL
                     raw.contains("funnel") || raw.contains("443") -> PublicAccess.ADMIN_ACL_URL
@@ -431,11 +430,7 @@ fun PublicRunningSection(
                 }
             }
             else -> {
-                InfoCard(
-                    Palette.standby,
-                    tr(S.public_access_starting_tailscale_funnel),
-                    (mcpUrl?.let { "$it\n" } ?: "") + tr(S.public_access_waiting_for_funnel_startup_and),
-                )
+                BasicComponent(title = tr(S.public_access_starting_tailscale_funnel), endActions = { Dot(Palette.standby, 8.dp) })
             }
         }
         if (onDisable != null) {
@@ -548,10 +543,39 @@ fun PublicChecklistSection(
         }
     }
 
-    PublicChannelSteps(channel, here = true)
-    Group(tr(S.public_access_prerequisites)) {
-        checklist.items.forEach { item ->
-            ChecklistRow(
+    val (passed, pending) = checklist.items.partition { it.state == PublicAccess.CheckState.OK }
+    // HTTPS, Funnel and port checks all depend on login. Don't repeat a missing prerequisite three times.
+    val todo = pending.filter { item ->
+        when (item.id) {
+            CheckId.HTTPS_CERT, CheckId.FUNNEL_ACL, CheckId.FUNNEL_PORT_443 -> item.action != PublicAccess.CheckAction.NONE
+            else -> true
+        }
+    }
+    var showPassed by remember(channel) { mutableStateOf(false) }
+    Group {
+        Row(
+            Modifier.fillMaxWidth().clickable(enabled = passed.isNotEmpty()) { showPassed = !showPassed }
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            SettingsIconBadge(Icons.Outlined.NetworkCheck)
+            Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(tr(S.public_access_prerequisites), modifier = Modifier.weight(1f, fill = false),
+                    style = MiuixTheme.textStyles.body1, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
+                StatusChip("${passed.size}/${checklist.items.size}", if (checklist.allOk) Palette.takeover else Palette.standby)
+            }
+            IconButton(onClick = ::triggerRecheck, enabled = !checklist.checking) {
+                Icon(Icons.Outlined.Refresh, contentDescription = tr(S.public_access_recheck), modifier = Modifier.size(20.dp),
+                    tint = MiuixTheme.colorScheme.primary.copy(alpha = if (checklist.checking) 0.4f else 1f))
+            }
+            if (passed.isNotEmpty()) ChecklistArrow(showPassed)
+        }
+        val visible = if (showPassed) passed + todo else todo
+        for (item in visible) key(item.id) {
+            if (item.id == CheckId.CF_TOKEN || item.id == CheckId.CF_HOSTNAME ||
+                item.id == CheckId.NGROK_TOKEN || item.id == CheckId.NGROK_DOMAIN) {
+                PublicInput(item.id)
+            } else ChecklistRow(
                 item = item,
                 onAction = {
                     when (item.action) {
@@ -564,14 +588,6 @@ fun PublicChecklistSection(
                 },
                 onCopySnippet = { snippet -> host.copy("nodeAttrs", snippet) },
             )
-        }
-        Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
-            SoftButton(onClick = { triggerRecheck() }, modifier = Modifier.fillMaxWidth()) {
-                Text(
-                    if (checklist.checking) tr(S.public_access_checking) else tr(S.public_access_recheck),
-                    color = MiuixTheme.colorScheme.primary,
-                )
-            }
         }
     }
 
@@ -652,15 +668,15 @@ fun PublicChecklistSection(
             ) {
                 Text(tr(S.public_access_turn_on_public_access), color = MiuixTheme.colorScheme.onPrimary)
             }
-            if (!checklist.allOk) {
-                Text(
-                    tr(S.public_access_complete_all_items_above_first, checklist.items.size),
-                    fontSize = 12.5.sp,
-                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                )
-            }
         }
     }
+}
+
+@Composable
+private fun ChecklistArrow(expanded: Boolean) {
+    val angle by animateFloatAsState(if (expanded) 90f else 0f, tween(180), label = "checklistArrow")
+    Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, modifier = Modifier.size(20.dp).rotate(angle),
+        tint = MiuixTheme.colorScheme.onSurfaceVariantActions)
 }
 
 @Composable
@@ -669,6 +685,7 @@ private fun ChecklistRow(
     onAction: () -> Unit,
     onCopySnippet: (String) -> Unit,
 ) {
+    var details by remember(item.state) { mutableStateOf(false) }
     val (glyph, glyphColor) = when (item.state) {
         PublicAccess.CheckState.OK -> "✓" to Palette.takeover
         PublicAccess.CheckState.FAIL -> "✗" to Palette.stopped
@@ -686,16 +703,11 @@ private fun ChecklistRow(
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             Text(glyph, fontSize = 16.sp, fontWeight = FontWeight.Bold, color = glyphColor)
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(item.title, fontSize = 15.sp, fontWeight = FontWeight.Medium)
-                if (item.detail.isNotBlank()) {
-                    Text(
-                        item.detail,
-                        fontSize = 12.5.sp,
-                        lineHeight = 18.sp,
-                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                    )
-                }
+            val hasDetails = item.detail.isNotBlank() || item.copySnippet != null
+            Row(Modifier.weight(1f).clickable(enabled = hasDetails) { details = !details }.padding(vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically) {
+                Text(item.title, modifier = Modifier.weight(1f), fontSize = 15.sp, fontWeight = FontWeight.Medium)
+                if (hasDetails) ChecklistArrow(details)
             }
             if (item.action != PublicAccess.CheckAction.NONE && item.actionLabel.isNotBlank()) {
                 SoftButton(onClick = onAction) {
@@ -703,7 +715,8 @@ private fun ChecklistRow(
                 }
             }
         }
-        if (item.copySnippet != null) {
+        if (details && item.detail.isNotBlank()) Note(item.detail)
+        if (details && item.copySnippet != null) {
             if (!item.copyGuide.isNullOrBlank()) {
                 Text(
                     item.copyGuide,

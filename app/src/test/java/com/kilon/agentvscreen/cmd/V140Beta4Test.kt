@@ -1,6 +1,8 @@
 package com.kilon.agentvscreen.cmd
 
 import android.graphics.Rect
+import com.kilon.agentvscreen.core.VScreenMap
+import com.kilon.agentvscreen.core.VScreenOcr
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
@@ -60,6 +62,32 @@ class V140Beta4Test {
         assertNull(Teach.atStart(start, "clock", "com.x/.Alarm") { it in setOf("闹钟", "世界时钟") })
         assertNotNull(Teach.atStart(start, "clock", "com.x/.Edit") { false })
         assertNotNull(Teach.atStart(start, "other", "com.x/.Alarm") { true })
+    }
+
+    @Test fun blankNumericEntryWarnsWithStoryboardAndStillRunsSegmentSteps() {
+        val keys = (0..9).map { el(it.toString(), 40, 600 + it * 60, 100, 650 + it * 60) } + el("清除", 20, 500, 120, 570)
+        val start = Teach.startJson(TeachSnap("app", keys, "app/.Entry"))!!
+        assertTrue(start.getBoolean("clean_display"))
+        val body = "tap 1; tap 2; tap 3; tap 4; tap 5"
+        VScreenMap.saveSegment("app", "flow", body, start, taught = true)
+        val saved = VScreenMap.saveSegment("app", "flow", body.replace("tap 5", "tap {1}"))
+        var taps = 0
+        fun use(value: String?): String? {
+            val words = listOfNotNull(value?.let { VScreenOcr.Item(it, Rect(300, 190, 420, 280), emptyList()) })
+            val warn = segmentStartWarning(saved.start!!, saved.name, "app/.Entry", keys, words) { "storyboard.jpg" }
+            Steps.parseAll(Teach.fill(saved.steps, listOf("5")).first).forEach { if (it.kind == StepKind.TAP) taps++ }
+            return warn
+        }
+        for (value in listOf("77", "9")) {
+            val before = taps
+            val warn = use(value)!!
+            assertTrue(warn, "storyboard.jpg" in warn && value in warn)
+            val notes = Notes().apply { add("NOT_AT_START", warn) }
+            assertNull(notes.firstBlocking())
+            assertEquals(before + 5, taps)
+        }
+        assertNull(use(null))
+        assertEquals(15, taps)
     }
 
     @Test fun textConditionTakesAnArea() {

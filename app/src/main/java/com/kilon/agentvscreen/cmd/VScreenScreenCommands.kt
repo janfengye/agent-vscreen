@@ -84,6 +84,8 @@ internal fun VScreenOffloadHandler.status(sid: String?, args: OffloadArgs): Nati
         .put("schedules", JSONArray(com.kilon.agentvscreen.host.Wake.list(context).filter { it.agentId == me }.map { it.json() }))
         .put("enabled", s.enabled)
         .put("connection", s.connection.name)
+        .put("shell_exec_ready", s.shellExecReady)
+        .put("display_service_ready", s.displayServiceReady)
         .put("connection_error", s.connectionError ?: JSONObject.NULL)
         .put("needs_explicit_reconnect", s.needsExplicitReconnect)
         .put("display_id", s.displayId ?: JSONObject.NULL)
@@ -146,13 +148,17 @@ internal fun VScreenOffloadHandler.status(sid: String?, args: OffloadArgs): Nati
                 else tr(S.vscreen_screen_commands_this_phone_ignores_the_no)))
             .put("display_has_own_focus", d.ownFocus)
             .put("shell_owned", d.shellOwned)
-        val act = VScreenShell.topActivity(d.displayId)
+        val tasks = VScreenShell.taskSource(d.displayId)
+        val act = tasks?.let(VScreenShell::frontActivity)
         act?.let { lastActivity[d.displayId] = it }
         data.put("current_app", act?.substringBefore('/') ?: JSONObject.NULL)
             .put("current_activity", act ?: JSONObject.NULL)
-            .put("resume_hint", if (act != null)
-                tr(S.vscreen_screen_commands_the_screen_still_holds_s, act.substringBefore('/'))
-            else tr(S.vscreen_screen_commands_the_screen_exists_but_has))
+            .put("resume_hint", when {
+                act != null -> tr(S.vscreen_screen_commands_the_screen_still_holds_s, act.substringBefore('/'))
+                tasks == null -> tr(S.vscreen_tasks_unreadable)
+                tasks.isEmpty() -> tr(S.vscreen_screen_commands_the_screen_exists_but_has)
+                else -> JSONObject.NULL
+            })
     } else if (s.displayId == null) {
         data.put("resume_hint", tr(S.vscreen_screen_commands_there_is_no_screen_right))
     } else if (s.ownerSessionId != sid) {
@@ -208,7 +214,9 @@ internal fun VScreenOffloadHandler.fix(sid: String?, args: OffloadArgs): NativeO
     } else listOf(when (what) { "accessibility", "a11y" -> "no_accessibility"; "shizuku", "privilege" -> "no_privilege"
         "connect", "reconnect", "connection" -> "not_connected"; "sound", "mute", "audio" -> "silent_apps"
         "tailscale", "remote" -> "remote_down"; "foreground" -> "not_foreground_service"; else -> what })
-    val tried = codes.map { code -> code to runCatching { fixOne(sid, code, args) }.getOrElse { false to tr(S.vscreen_screen_commands_error_while_fixing, it.message) } }
+    // A single auto fix can contain both not_connected and app_owned_display. Force only one bind.
+    val connection by lazy { BackgroundOperation.connect(force = true) }
+    val tried = codes.map { code -> code to runCatching { fixOne(sid, code, args) { connection } }.getOrElse { false to tr(S.vscreen_screen_commands_error_while_fixing, it.message) } }
     BackgroundOperation.refreshStatus()
     val (deg, sug) = degraded(BackgroundOperation.previewDisplayFor(sid ?: ""))
     // 1.4.0-beta13: "fixed" is what the health check says afterwards, not what the attempt claimed.
@@ -221,7 +229,10 @@ internal fun VScreenOffloadHandler.fix(sid: String?, args: OffloadArgs): NativeO
         results.put(JSONObject().put("code", code).put("fixed", fixed).put("message", r.second))
     }
     val quiet = tried.singleOrNull()?.let { it.first == "silent_apps" && it.second.first && what == "auto" } == true
+    val state = BackgroundOperation.state.value
     return ok(args, JSONObject()
+        .put("shell_exec_ready", state.shellExecReady)
+        .put("display_service_ready", state.displayServiceReady)
         .put("checked", JSONArray(codes))
         .put("results", results)
         .put("degraded_now", deg).put("suggestions", sug)
@@ -233,12 +244,30 @@ internal fun VScreenOffloadHandler.fix(sid: String?, args: OffloadArgs): NativeO
 }
 
 /** One repair attempt: (fixed, what happened / what the user must do). */
-internal fun VScreenOffloadHandler.fixOne(sid: String?, code: String, args: OffloadArgs): Pair<Boolean, String> {
+internal fun VScreenOffloadHandler.fixOne(sid: String?, code: String, args: OffloadArgs,
+    reconnect: () -> BackgroundOperation.State = { BackgroundOperation.connect(force = true) },
+): Pair<Boolean, String> {
     val s = BackgroundOperation.state.value
     return when (code) {
-        "not_connected" -> {
-            val r = BackgroundOperation.connect()
-            if (r.connection.name == "READY") true to tr(S.vscreen_screen_commands_reconnected) else false to tr(S.vscreen_screen_commands_reconnect_failed, r.connectionError ?: r.connection.name)
+        "not_connected", "app_owned_display" -> {
+            val rebuild = code == "app_owned_display"
+            if (rebuild && (s.userStopped || s.takeoverSessionId != null)) return false to tr(S.vscreen_screen_commands_hand_back)
+            val r = reconnect()
+            if (!r.displayServiceReady)
+                return false to tr(S.vscreen_screen_commands_reconnect_failed, r.connectionError ?: tr(S.vscreen_remote_display_disconnected))
+            if (!rebuild) return true to tr(S.vscreen_screen_commands_reconnected)
+            val old = sid?.let(BackgroundOperation::previewDisplayFor)
+                ?: return false to tr(S.vscreen_screen_commands_there_is_no_screen_right_2)
+            if (old.shellOwned) return true to tr(S.vscreen_screen_commands_reconnected)
+            // releaseNow and acquire recheck ownership and user control after the possibly slow PING.
+            runCatching {
+                val landscape = BackgroundOperation.nativeLandscape(old)
+                BackgroundOperation.releaseNow(sid)
+                val fresh = BackgroundOperation.acquire(sid, create = true, landscape = landscape)
+                if (fresh.shellOwned && !fresh.released && VScreenRemoteDisplay.isConnected())
+                    true to tr(S.vscreen_screen_commands_reconnected_and_released_the_old, com.kilon.agentvscreen.host.Privileged.name())
+                else false to tr(S.vscreen_screen_commands_rebuild_failed, VScreenDisplay.lastRemoteError ?: tr(S.vscreen_remote_display_disconnected))
+            }.getOrElse { false to tr(S.vscreen_screen_commands_rebuild_failed, it.message) }
         }
         "no_privilege" -> {
             val viaRoot = com.kilon.agentvscreen.host.Privileged.via == com.kilon.agentvscreen.host.Privileged.Via.ROOT
@@ -293,13 +322,6 @@ internal fun VScreenOffloadHandler.fixOne(sid: String?, code: String, args: Offl
                 }
             }
             false to tr(S.vscreen_screen_commands_accessibility_still_cannot_see_the)
-        }
-        "app_owned_display" -> {
-            val r = BackgroundOperation.connect()
-            if (r.connection.name != "READY") return false to tr(S.vscreen_screen_commands_reconnect_failed, r.connectionError)
-            if (sid != null) BackgroundOperation.releaseNow(sid)
-            val srcName = com.kilon.agentvscreen.host.Privileged.name()
-            true to tr(S.vscreen_screen_commands_reconnected_and_released_the_old, srcName)
         }
         "background_network" -> {
             val pw = com.kilon.agentvscreen.core.VScreenPower

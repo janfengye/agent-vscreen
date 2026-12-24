@@ -73,7 +73,7 @@ internal object Loud {
     const val ESCALATE_TURNS = 10
     /** 3.8: NO_EXPECT coaching hint at most once every 10 turns per session. */
     const val NO_EXPECT_HINT_GAP = 10
-    /** 5.3: consecutive BEFORE full replies before showing the one-time --hold / --on hint. */
+    /** 5.3: consecutive BEFORE full replies before showing the one-time --hold hint. */
     const val BEFORE_HINT_STREAK = 3
 
     private const val MAX_USE_DEPTH = 3
@@ -263,6 +263,8 @@ internal object Loud {
         }
     }
 
+    fun resetBeforeStreak(sid: String) { synchronized(sessions) { sessions[sid]?.consecutiveBeforeFull = 0 } }
+
     /**
      * 2.0.0-beta5 (5.3): track consecutive full replies caused by `BEFORE`.
      * Returns true once per session when reaching [BEFORE_HINT_STREAK] (3) on Android 14+ without `--hold`.
@@ -272,6 +274,7 @@ internal object Loud {
         reasons: List<String>,
         sdkInt: Int,
         usedHold: Boolean,
+        canHint: Boolean = true,
     ): Boolean = synchronized(sessions) {
         val st = state(sid)
         val isBeforeFull = reasons.isNotEmpty() && BEFORE in reasons
@@ -280,7 +283,7 @@ internal object Loud {
             return false
         }
         st.consecutiveBeforeFull++
-        if (st.beforeHintShown || sdkInt < com.kilon.agentvscreen.core.Gate.MIN_UNFREEZE_SDK || usedHold) {
+        if (!canHint || st.beforeHintShown || sdkInt < com.kilon.agentvscreen.core.Gate.MIN_UNFREEZE_SDK || usedHold) {
             return false
         }
         if (st.consecutiveBeforeFull >= BEFORE_HINT_STREAK) {

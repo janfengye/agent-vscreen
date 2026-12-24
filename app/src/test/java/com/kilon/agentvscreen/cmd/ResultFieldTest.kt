@@ -89,6 +89,16 @@ class ResultFieldTest {
         refuses("AMBIGUOUS") { FieldPage(activity, listOf(page, rowTitle, rowSub, extraLine), 5, 4).resolve(textRule) }
     }
 
+    @Test fun unchangedNumberDoesNotProveAMissingOcrLabel() {
+        val number = cell("42", 300, 240, tree = false)
+        fun read(mark: String) = FieldPage(activity, fieldElements(800, emptyList(),
+            drawn(page, cell(mark, 30, 240), number)), 2, 1)
+        val rule = FieldRule(activity, page.text, "囲", true, "", layout = FieldLayout.BESIDE)
+        assertEquals("42", read("囲").resolve(rule).value.text)
+        refuses("NOT_FOUND") { read("X").resolve(rule) }
+        assertEquals("42", read("X").resolve(rule.copy(label = "X")).value.text)
+    }
+
     @Test fun resolverToleratesDecorativeLabelChangesButNotDigits() {
         val decorated = label.copy(text = "WINDOW:")
         assertEquals(value, FieldPage(activity, listOf(page, decorated, value), 1, 1).resolve(selected.rule).value)

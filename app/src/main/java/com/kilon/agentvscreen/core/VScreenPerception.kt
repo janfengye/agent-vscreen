@@ -362,6 +362,11 @@ object VScreenPerception {
     /** 1.3.0: an action of ours on [displayId] just happened (its motion is not the page's own). */
     fun noteAction(displayId: Int, spanMs: Long = 0L) { val now = SystemClock.elapsedRealtime(); watcher(displayId)?.motion?.action(now - spanMs, now) }
 
+    /** Opening a page on a reused display must not inherit the previous page's motion mask. */
+    fun noteLaunch(displayId: Int) {
+        watcher(displayId)?.motion?.apply { clear(); action(SystemClock.elapsedRealtime()) }
+    }
+
     fun mask(displayId: Int, minSpanMs: Long = MotionTrack.MIN_SPAN_MS): Mask? = watcher(displayId)?.let { w ->
         val m = w.motion ?: return null
         m.moving(SystemClock.elapsedRealtime(), minSpanMs)?.let { Mask(it, m.cols, m.rows, w.d.width, w.d.height) }

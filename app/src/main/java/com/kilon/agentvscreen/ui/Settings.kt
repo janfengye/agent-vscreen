@@ -7,6 +7,8 @@ import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.Icon
 import android.content.Intent
 import android.net.Uri
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
@@ -22,7 +24,14 @@ import androidx.compose.material.icons.outlined.Campaign
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Description
+import androidx.compose.material.icons.outlined.DeleteSweep
 import androidx.compose.material.icons.outlined.DeviceThermostat
+import androidx.compose.material.icons.outlined.OpenInFull
+import androidx.compose.material.icons.outlined.Preview
+import androidx.compose.material.icons.outlined.Shield
+import androidx.compose.material.icons.outlined.Speed
+import androidx.compose.material.icons.outlined.Thermostat
+import androidx.compose.material.icons.outlined.TouchApp
 import androidx.compose.material.icons.outlined.DocumentScanner
 import androidx.compose.material.icons.outlined.HelpOutline
 import androidx.compose.material.icons.outlined.Hub
@@ -119,20 +128,17 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
  * rare (recognition, language, updates, the raw log, diagnostics) is gathered at the bottom under 关于与诊断.
  */
 
-/**
- * Uniform soft-lavender rounded square badge with a crisp outlined vector icon used at the start of settings rows so
- * users locate sections visually in one glance without reading walls of text.
- */
+/** Selection changes only the badge colours, never the leading icon or text inset. */
 @Composable
-internal fun SettingsIconBadge(icon: ImageVector) {
+internal fun SettingsIconBadge(icon: ImageVector, selected: Boolean = false) {
     val c = MiuixTheme.colorScheme
-    Box(Modifier.padding(end = 12.dp)) {
-        Box(
-            Modifier.size(28.dp).clip(RoundedCornerShape(8.dp)).background(c.secondaryContainer),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(icon, null, tint = c.primary, modifier = Modifier.size(16.dp))
-        }
+    val bg by animateColorAsState(if (selected) c.primary else c.secondaryContainer, tween(180), label = "badgeBg")
+    val tint by animateColorAsState(if (selected) c.onPrimary else c.primary, tween(180), label = "badgeIcon")
+    Box(
+        Modifier.padding(end = 12.dp).size(28.dp).clip(RoundedCornerShape(8.dp)).background(bg),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(icon, null, tint = tint, modifier = Modifier.size(16.dp))
     }
 }
 
@@ -249,15 +255,13 @@ fun SettingsTab(bottom: Dp) {
                 onClick = { nav.go(Route.Setup) },
             )
             val pv by com.kilon.agentvscreen.host.Privileged.snapshot.collectAsState()
-            val detected = com.kilon.agentvscreen.host.ShizukuManager.providerLabel()
-            val pvSummary = when {
-                pv.state == com.kilon.agentvscreen.host.ShizukuManager.State.READY -> pv.label
-                com.kilon.agentvscreen.host.Privileged.isRootSleeping() -> tr(S.privileged_root_on_demand_standby)
-                pv.via == com.kilon.agentvscreen.host.Privileged.Via.SHIZUKU && detected != null ->
-                    tr(S.settings_detected, detected) + com.kilon.agentvscreen.host.Privileged.notReadyHint().take(48)
-                android.os.Build.VERSION.SDK_INT >= 37 && pv.via == com.kilon.agentvscreen.host.Privileged.Via.SHIZUKU ->
-                    tr(S.settings_on_android_17_use_a)
-                else -> com.kilon.agentvscreen.host.Privileged.notReadyHint().take(60)
+            val pvSummary = when (pv.state) {
+                com.kilon.agentvscreen.host.ShizukuManager.State.READY -> null
+                com.kilon.agentvscreen.host.ShizukuManager.State.NOT_RUNNING ->
+                    if (com.kilon.agentvscreen.host.Privileged.isRootSleeping()) null else tr(S.public_guide_not_running)
+                com.kilon.agentvscreen.host.ShizukuManager.State.NOT_INSTALLED ->
+                    tr(if (pv.via == com.kilon.agentvscreen.host.Privileged.Via.ROOT) S.connection_status_privilege_failed else S.connection_status_provider_missing)
+                com.kilon.agentvscreen.host.ShizukuManager.State.NEED_PERMISSION -> tr(S.connection_status_permission_missing)
             }
             OverlayDropdownPreference(
                 items = listOf(tr(S.settings_shizuku_forks), "Root"),
@@ -400,7 +404,7 @@ fun SettingsTab(bottom: Dp) {
 @Composable
 private fun LevelCard(title: String, sub: String, on: Boolean, modifier: Modifier, onClick: () -> Unit) {
     val c = MiuixTheme.colorScheme
-    val bg by androidx.compose.animation.animateColorAsState(if (on) c.primary.copy(alpha = 0.14f) else c.surfaceContainerHigh, androidx.compose.animation.core.tween(240), label = "lvl")
+    val bg by animateColorAsState(if (on) c.primary.copy(alpha = 0.14f) else c.surfaceContainerHigh, tween(240), label = "lvl")
     Column(modifier.clip(RoundedCornerShape(16.dp)).background(bg)
         .border(1.5.dp, if (on) c.primary else Color.Transparent, RoundedCornerShape(16.dp)).clickable(onClick = onClick).padding(14.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -446,9 +450,8 @@ private fun UpdateDialog(u: Updates.Outcome, close: () -> Unit) {
 /** Per-app limits: blocked, read-only, ask every time. */
 @Composable
 fun RulesPage() {
-    MiuixPage(tr(S.settings_app_rules)) {
-        Group(padded = true) { VScreenAppRules() }
-        Footnote(tr(S.settings_applies_only_to_the_background))
+    MiuixPage(tr(S.settings_app_rules), actions = { Help(tr(S.settings_app_rules), H.rules) }) {
+        Group { VScreenAppRules() }
     }
 }
 
@@ -480,6 +483,7 @@ fun TokensPage() {
             Group(tr(S.settings_main_token)) {
                 BasicComponent(
                     title = if (show) token else "•".repeat(12) + token.takeLast(4),
+                    startAction = { SettingsIconBadge(Icons.Outlined.Key) },
                     summary = tr(S.settings_only_for_agents_you_trust),
                     endActions = {
                         IconButton(onClick = { show = !show }) { Icon(if (show) MiuixIcons.Hide else MiuixIcons.Show, tr(S.settings_show_token)) }
@@ -492,7 +496,7 @@ fun TokensPage() {
         if (unused.isNotEmpty()) item(key = "unused") {
             Group {
                 BasicComponent(title = tr(S.settings_remove_never_used_tokens, unused.size),
-                    summary = tr(S.settings_no_request_ever_used_them),
+                    startAction = { SettingsIconBadge(Icons.Outlined.DeleteSweep) },
                     onClick = { askUnused = unused })
             }
         }
@@ -776,6 +780,7 @@ internal object H {
 fun SecurityPage() {
     val c = MiuixTheme.colorScheme
     val levels = Tokens.LEVELS.filter { it != com.kilon.agentvscreen.api.Policy.CUSTOM }
+    var confirmations by remember { mutableStateOf(false) }
     MiuixPage(title = tr(S.settings_permission_levels)) {
         Card(Modifier.padding(horizontal = 12.dp, vertical = 8.dp).fillMaxWidth(), insideMargin = PaddingValues(12.dp)) {
             Row(Modifier.fillMaxWidth().padding(bottom = 6.dp)) {
@@ -793,8 +798,14 @@ fun SecurityPage() {
                 }
             }
         }
-        Footnote(tr(S.settings_pick_a_level_for_each))
-        Group(tr(S.settings_confirmations), padded = true) {
+        Group {
+            ArrowPreference(title = tr(S.settings_confirmations), startAction = { SettingsIconBadge(Icons.Outlined.Shield) },
+                onClick = { confirmations = true })
+        }
+    }
+    OverlayBottomSheet(show = confirmations, title = tr(S.settings_confirmations), onDismissRequest = { confirmations = false }) {
+        Column(Modifier.heightIn(max = 520.dp).verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Note(tr(S.settings_pick_a_level_for_each))
             Text(H.autonomy, fontSize = 14.sp, lineHeight = 22.sp)
         }
     }
@@ -819,16 +830,19 @@ fun FloatingWindowPage() {
                 checked = s.showPreview,
                 onCheckedChange = { BackgroundOperation.setShowPreview(it); if (it) Overlay.refresh() },
                 title = tr(S.settings_show_floating_window),
+                startAction = { SettingsIconBadge(Icons.Outlined.PictureInPictureAlt) },
             )
             SwitchPreference(
                 checked = s.miniShowControls,
                 onCheckedChange = { BackgroundOperation.setMiniShowControls(it) },
                 title = tr(S.settings_show_buttons_on_mini_window),
+                startAction = { SettingsIconBadge(Icons.Outlined.TouchApp) },
             )
             SwitchPreference(
                 checked = s.miniTapToExpand,
                 onCheckedChange = { BackgroundOperation.setMiniTapToExpand(it) },
                 title = tr(S.settings_tap_mini_window_to_expand),
+                startAction = { SettingsIconBadge(Icons.Outlined.OpenInFull) },
             )
             ArrowPreference(
                 title = tr(S.close_behavior_window_title),
@@ -887,13 +901,7 @@ private fun CloseChoiceSheet(
                         .padding(14.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Box(
-                        Modifier.size(36.dp).clip(CircleShape).background(tint.copy(alpha = 0.14f)),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(opt.icon, null, tint = tint, modifier = Modifier.size(18.dp))
-                    }
-                    Spacer(Modifier.width(12.dp))
+                    SettingsIconBadge(opt.icon)
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         Text(opt.title, fontSize = 15.5.sp, fontWeight = FontWeight.SemiBold, color = if (opt.selected) tint else c.onSurface)
                         Text(opt.sub, fontSize = 12.5.sp, lineHeight = 17.sp, color = c.onSurfaceVariantSummary)
@@ -975,13 +983,18 @@ fun LifecyclePage() {
             )
         }
         if (snap.onDemandKeepTailnet || snap.onDemandKeepPublicMcp) {
-            Note(
-                tr(S.close_behavior_ondemand_gate_security_note),
-                modifier = Modifier.padding(horizontal = Edge.text, vertical = 4.dp),
-            )
+            Row(Modifier.padding(horizontal = Edge.text), verticalAlignment = Alignment.CenterVertically) {
+                Note(tr(S.close_behavior_ondemand_gate_security_note), modifier = Modifier.weight(1f))
+                Help(tr(S.close_behavior_section_ondemand_wake), tr(S.close_behavior_ondemand_gate_details))
+            }
         }
 
-        Group(tr(S.close_behavior_section_preview, ServiceControl.title(ctx))) {
+        var preview by remember { mutableStateOf(false) }
+        Group {
+            BasicComponent(title = tr(S.close_behavior_section_preview, ServiceControl.title(ctx)),
+                startAction = { SettingsIconBadge(Icons.Outlined.Preview) },
+                endActions = { Value(tr(if (preview) S.connect_hide else S.connect_show)) }, onClick = { preview = !preview })
+            if (!preview) return@Group
             BasicComponent(
                 title = tr(S.close_behavior_recents_title),
                 endActions = {
@@ -1135,20 +1148,24 @@ fun ThermalPage() {
         Group(tr(S.settings_current_status)) {
             BasicComponent(
                 title = tr(S.settings_battery_temperature),
+                startAction = { SettingsIconBadge(Icons.Outlined.Thermostat) },
                 endActions = { Value(tempText) },
             )
             BasicComponent(
                 title = tr(S.settings_thermal_status),
+                startAction = { SettingsIconBadge(Icons.Outlined.DeviceThermostat) },
                 endActions = { Value(statusText) },
             )
             BasicComponent(
                 title = tr(S.settings_thermal_load),
+                startAction = { SettingsIconBadge(Icons.Outlined.Speed) },
                 endActions = {
                     Value(snap.headroom?.let { "${Math.round(it * 100f)}%" } ?: tr(S.settings_thermal_load_unsupported))
                 },
             )
             BasicComponent(
                 title = tr(S.settings_protection_state),
+                startAction = { SettingsIconBadge(Icons.Outlined.Shield) },
                 summary = if (snap.phase != com.kilon.agentvscreen.host.HeatPolicy.Phase.NORMAL) {
                     com.kilon.agentvscreen.host.ThermalGuard.formatReason(snap)
                 } else null,
@@ -1168,6 +1185,7 @@ fun ThermalPage() {
                 items = modes.map { com.kilon.agentvscreen.host.ThermalGuard.modeName(it) },
                 selectedIndex = modes.indexOf(heatMode),
                 title = tr(S.settings_protection_level),
+                startAction = { SettingsIconBadge(Icons.Outlined.DeviceThermostat) },
                 onSelectedIndexChange = { i ->
                     val want = modes[i]
                     if (want == com.kilon.agentvscreen.host.HeatPolicy.Mode.OFF) {

@@ -614,38 +614,19 @@ internal object Teach {
     // ── the starting page (1.4.0-beta4 & 2.1 initial-state check) ──
 
     private val DISPLAY_EXPR_RE = Regex("^[+-−]?[\\d,]+(?:\\.\\d+)?(?:\\s*[+\\-−×÷*/=]\\s*[\\d,.]+)*$")
-    private val CALC_OPS = setOf("+", "-", "−", "×", "÷", "=", "AC", "C", "CE", "%")
 
     internal fun isCleanDisplay(s: String): Boolean {
         val t = s.trim()
         return t.isEmpty() || t == "0" || t == "0.0" || t == "0.00"
     }
 
-    /** True when [els] looks like a calculator keypad (at least 5 distinct digit keys and an operator/clear key). */
-    private fun looksLikeCalculator(els: List<El>): Boolean {
-        val digits = HashSet<Char>()
-        var hasOp = false
-        for (e in els) {
-            val t = e.text.trim()
-            if (t.length == 1 && t[0] in '0'..'9') digits += t[0]
-            else if (t in CALC_OPS) hasOp = true
-        }
-        return digits.size >= 5 && hasOp
-    }
-
-    /**
-     * Extract dynamic editable / calculator display state (excluding status bar and keypad buttons).
-     * Recognizes both editable inputs and clickable display TextViews (e.g. Honor Calculator's tap-to-copy output).
-     */
+    /** A numeric keypad can have no accessible value when empty. Use the controls, not localized
+     * action labels or OCR digits. A repeated digit above its key can itself be a tappable value. */
     internal fun dynamicDisplayState(els: List<El>): Pair<Boolean, List<String>> {
-        val isCalc = looksLikeCalculator(els)
-        var hasDynamicSlot = isCalc
-        val maxY = els.maxOfOrNull { it.box.bottom } ?: 2000
-        // Keypad buttons sit in the lower portion of a calculator; the result display sits above them.
-        val calcKeypadTop = if (isCalc) {
-            els.filter { val t = it.text.trim(); t.length == 1 && t[0] in '0'..'9' }
-                .minOfOrNull { it.box.top } ?: (maxY / 2)
-        } else maxY
+        val keys = els.filter { it.clickable && !it.editable && it.text.trim().singleOrNull()?.isDigit() == true }
+            .groupBy { it.text.trim() }
+        val keypadTop = keys.takeIf { it.size >= 5 }?.values?.minOf { group -> group.maxOf { it.box.top } }
+        var hasDynamicSlot = keypadTop != null
         val dirty = ArrayList<String>()
         for (e in els) {
             if (e.password || e.box.top < 72) continue
@@ -654,8 +635,8 @@ internal object Teach {
                 hasDynamicSlot = true
                 if (!e.placeholder && !isCleanDisplay(txt)) dirty += txt.take(40)
             } else if (!e.placeholder && txt.length in 1..40 && DISPLAY_EXPR_RE.matches(txt)) {
-                val aboveKeypad = isCalc && e.box.bottom <= calcKeypadTop + 16
-                val largeDisplay = !e.clickable && e.box.height() >= 56 && txt.length >= 2
+                val aboveKeypad = keypadTop != null && e.box.bottom <= keypadTop
+                val largeDisplay = keypadTop == null && !e.clickable && e.box.height() >= 56 && txt.length >= 2
                 if (aboveKeypad || largeDisplay) {
                     hasDynamicSlot = true
                     if (!isCleanDisplay(txt)) dirty += txt
@@ -679,11 +660,7 @@ internal object Teach {
             }
     }
 
-    /**
-     * Whether the screen now matches the lesson's start: same app, same activity/words, AND if the lesson started with
-     * a clean input/calculator display (`clean_display = true`), the live screen must not carry stale leftover text or
-     * numbers (preventing e.g. Calculator `12+18` replaying on top of `30` into `3012+18`).
-     */
+    /** Page identity for recall; replay additionally verifies any recorded empty input state. */
     internal fun atStart(
         start: org.json.JSONObject,
         pkg: String?,
@@ -709,10 +686,8 @@ internal object Teach {
                 "The start is ${app ?: "an app"}" + (sact?.let { " at ${it.substringAfterLast('.')}" } ?: "") + (if (words.isNotEmpty()) ", a page showing \"${words.joinToString("\", \"")}\"" else ""))
         }
         if (start.optBoolean("clean_display", false) && !liveDirtyDisplays.isNullOrEmpty()) {
-            val left = liveDirtyDisplays.joinToString("」「")
-            val leftEn = liveDirtyDisplays.joinToString("\", \"")
-            return trPair("页面是对的，但初始状态不同：示范起点是清空/归零状态，当前画面还残留「$left」。请先清空/复位后再 use，或在段首加入清理步骤（如 try { tap AC }）",
-                "The page matches, but the initial state differs: the lesson started clean/cleared, while the screen still holds \"$leftEn\". Clear/reset first before running use, or add a cleanup step at the start of the segment (e.g. try { tap AC })")
+            val values = liveDirtyDisplays.joinToString(", ") { ScreenText.quote(it) }
+            return "The lesson started with a clear input. Clear $values before running use."
         }
         return null
     }
@@ -1113,7 +1088,7 @@ internal fun VScreenOffloadHandler.teachCmd(sid: String?, args: OffloadArgs): Na
         (st.optString("activity").takeIf { it.isNotEmpty() && it != "null" }?.substringAfterLast('.') ?: r.optString("app")) +
             (if (words.isNotEmpty()) tr(S.vscreen_notes_a_page_showing, words.joinToString("」「"), words.joinToString("\", \"")) else "")
     }
-    val next = "[Post-teach loop] 1. Check [Now] against the storyboard's Start tile. Only when the flow is safe to repeat (NEVER re-execute payments, sends, submissions, or irreversible actions just to test), reset any leftover state outside the segment first (since start verification runs before segment steps; on NOT_AT_START reset outside first, then run use), run `act \"$use\"` once, and verify against the End tile. " +
+    val next = "[Post-teach loop] 1. Check [Now] against the storyboard's Start tile. Only when the flow is safe to repeat (NEVER re-execute payments, sends, submissions, or irreversible actions just to test), reset any leftover state outside the segment when needed (if start differs, `use` warns `NOT_AT_START` with the storyboard and still runs), run `act \"$use\"` once, and verify against the End tile. " +
         "2. Generalise run-specific literals into `{1}` blanks or `*wildcards*`, save textless icons with `note icon <name> x1,y1,x2,y2` and rewrite coordinates to `tap icon:<name>`, add `try`/`if` inside the segment for secondary leftover state after start checks pass, add `until` conditions, and insert `check \"verify against storyboard step N\"` at critical transitions. " +
         "3. Save back with `note save $seg \"<all steps>\"`, record app gotchas with `note \"<lesson>\"`, and re-verify when safe to repeat. `note show $seg` displays steps and storyboard."
     data.put("next", next)

@@ -41,15 +41,12 @@ internal class Gate(
     private val appResponsive: (() -> Boolean)? = null,
     private val holdFile: java.io.File = java.io.File(HOLD_FILE),
     private val readWchan: ((Collection<String>) -> List<Pair<String, String>>?)? = null,
-    private val cleanupOnInit: Boolean = false,
     private val resolveLaunchers: (() -> Set<String>)? = null,
     private val watchdog: LoopWatchdog = if (service != null) LoopWatchdog.process else LoopWatchdog(),
     private val tailnetEndpoint: (() -> TailnetEndpoint?)? = null,
     private val tailWatchMs: Long = TAILNET_WATCH_MS,
     private val allowLoopbackTailnetPeer: Boolean = false,
 ) {
-    constructor(service: VScreenDisplayService) : this(service, SystemClockImpl, ProcessShell, cleanupOnInit = true)
-
     internal data class TailnetEndpoint(val address: InetAddress, val ifIndex: Int)
     /** Atomic forwarding target snapshot read together when opening an upstream connection + writing tailnet preface. */
     private data class ForwardTarget(val internalPort: Int, val tailnetEnabled: Boolean, val tailSecret: String)
@@ -143,11 +140,15 @@ internal class Gate(
     private var consecutiveWakeFails: Int = 0
     private var cooldownUntilMs: Long = 0L
 
-    init {
-        if (cleanupOnInit) {
-            runCatching { cleanupLeftoverHolds() }
-        }
-    }
+    // Start only after the service is initialized. An early hold must not overwrite the recovery file
+    // before this worker even gets scheduled (holdLock alone would not enforce that order).
+    private var startupCleanup: Thread? = null
+    internal fun startCleanup() = Thread({
+        val start = clock.nowMs()
+        runCatching { cleanupLeftoverHolds() }
+            .onSuccess { logInfo("startup cleanup: thawed=$it elapsed=${clock.nowMs() - start}ms") }
+            .onFailure { logWarn("startup cleanup failed after ${clock.nowMs() - start}ms: ${it.message}") }
+    }, "vscreen-gate-cleanup").apply { isDaemon = true; startupCleanup = this; start() }
 
     /**
      * Atomically update loopback port, internal target, and system-Tailscale listener + secret under [lifecycleLock]
@@ -433,6 +434,7 @@ internal class Gate(
      * launcher(s), Shizuku, our own package, and any non-package-shaped process name without relying on App filtering.
      */
     fun hold(processes: List<String>, maxMs: Long = HOLD_MAX_MS): Int {
+        startupCleanup?.join()
         val own = pkg.ifBlank { com.kilon.agentvscreen.BuildConfig.APPLICATION_ID }
         val launchers = runCatching { (resolveLaunchers ?: ::defaultResolveLaunchers)() }.getOrDefault(emptySet())
         val clean = ArrayList<String>()
@@ -1064,8 +1066,10 @@ internal class Gate(
                 if (upstreamReplied.get()) {
                     runCatching { client.close() }
                     runCatching { upstream.close() }
-                } else if (!clientWroteAny.get() && clientClosed.get()) {
-                    runCatching { upstream.close() }
+                } else if (clientClosed.get()) {
+                    // Forward EOF even after a complete request: ApiServer watches it while executing.
+                    // Keep the response direction open for a peer that only half-closed.
+                    runCatching { upstream.shutdownOutput() }.onFailure { runCatching { upstream.close() } }
                 }
             }
         }, "vscreen-gate-c2s").apply { isDaemon = true }

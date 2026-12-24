@@ -1,6 +1,8 @@
 package com.kilon.agentvscreen.core
 
+import com.kilon.agentvscreen.I18n
 import com.kilon.agentvscreen.S
+import com.kilon.agentvscreen.trEn
 import com.kilon.agentvscreen.tr
 
 import android.app.NotificationChannel
@@ -58,7 +60,7 @@ internal object VScreenRules {
         val endsAt = startedAt + spec.forMs
         val startedElapsed = SystemClock.elapsedRealtime()
         @Volatile var checks = 0
-        @Volatile var status = tr(S.vscreen_rules_starting)
+        @Volatile var status = trEn(S.vscreen_rules_starting)
         @Volatile var lastValue: String? = null
         @Volatile var fired = 0
         @Volatile var lastFire: String? = null
@@ -165,7 +167,8 @@ internal object VScreenRules {
         synchronized(live) {
             if (live[l.spec.key] !== l) return
             BackgroundOperation.hold(true)
-            val worker = Thread({ loop(ctx, l, host) }, "vscreen-rule-${l.spec.name.take(12)}").apply { isDaemon = true }
+            // Status, probe facts and queued events outlive the request (including restored watches).
+            val worker = Thread({ I18n.with("en") { loop(ctx, l, host) } }, "vscreen-rule-${l.spec.name.take(12)}").apply { isDaemon = true }
             l.thread = worker
             worker.start()
         }
@@ -236,7 +239,7 @@ internal object VScreenRules {
         return restored.size
     }
 
-    fun stop(agentId: String, name: String, reason: String = tr(S.vscreen_rules_stopped_as_asked)): Boolean {
+    fun stop(agentId: String, name: String, reason: String = trEn(S.vscreen_rules_stopped_as_asked)): Boolean {
         val l = synchronized(live) { live[Key(agentId, name)] } ?: return false
         stopInner(l, reason)
         return true
@@ -256,11 +259,11 @@ internal object VScreenRules {
      */
     internal fun pauseForHeat(reason: String) {
         val all = running()
-        all.forEach { stopInner(it, tr(S.vscreen_rules_paused_for_heat, reason), save = false) }
+        all.forEach { stopInner(it, trEn(S.vscreen_rules_paused_for_heat, reason), save = false) }
         if (all.isNotEmpty()) synchronized(live) { publishCards() }
     }
 
-    fun stopAll(reason: String = tr(S.vscreen_rules_stopped_as_asked)): Int {
+    fun stopAll(reason: String = trEn(S.vscreen_rules_stopped_as_asked)): Int {
         val all = running()
         all.forEach { stopInner(it, reason) }
         // Watches paused by heat are in the saved list only: stopping all ends them too.
@@ -271,7 +274,7 @@ internal object VScreenRules {
     private fun stopInner(l: Live, reason: String, save: Boolean = true) {
         val removed = synchronized(live) {
             if (l.stopped) return
-            l.stopped = true; l.endReason = reason; l.endedAt = System.currentTimeMillis()
+            l.stopped = true; l.endReason = com.kilon.agentvscreen.Strings.toEnglish(reason) ?: reason; l.endedAt = System.currentTimeMillis()
             val r = live.remove(l.spec.key) != null
             ended.removeAll { it.spec.key == l.spec.key }
             ended.addLast(l); while (ended.size > 10) ended.removeFirst()
@@ -349,7 +352,7 @@ internal object VScreenRules {
         l.lastFire = parts.joinToString(tr(S.agent_guide_sep))
         BackgroundOperation.backgroundDone(s.sid)
         AppLogger.info(TAG, "keep ${s.name} fired: ${l.lastFire}")
-        stopInner(l, tr(S.vscreen_rules_seen_2, l.lastFire?.take(160)))
+        stopInner(l, l.lastFire?.take(160) ?: tr(S.vscreen_rules_seen, hit))
     }
 
     // ── keeping it alive: foreground notification + wake lock ─────────────
@@ -370,7 +373,7 @@ internal object VScreenRules {
             }.onFailure { AppLogger.warning(TAG, "startForeground: ${it.message}") }
             pendingAt = 0L
             if (intent?.action == ACTION_STOP) {
-                stopAll(tr(S.vscreen_rules_the_user_tapped_stop_all))
+                stopAll(trEn(S.vscreen_rules_the_user_tapped_stop_all))
                 stopSelfSafely(); return START_NOT_STICKY
             }
             if (com.kilon.agentvscreen.host.ThermalGuard.locked || running().isEmpty()) { stopSelfSafely(); return START_NOT_STICKY }

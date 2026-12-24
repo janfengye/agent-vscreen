@@ -1,5 +1,13 @@
 package com.kilon.agentvscreen.ui
 
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Key
+import androidx.compose.material.icons.outlined.Lan
+import androidx.compose.material.icons.outlined.Link
+import androidx.compose.material.icons.outlined.MonitorHeart
+import androidx.compose.material.icons.outlined.PowerSettingsNew
+import androidx.compose.material.icons.outlined.Refresh
+import androidx.compose.material.icons.outlined.Screenshot
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -54,6 +62,15 @@ private fun levelColor(level: Readiness.Level, neutral: Color): Color = when (le
     Readiness.Level.IDLE -> neutral
 }
 
+private fun checkIcon(step: Readiness.Step) = when (step.title) {
+    S.connection_status_service -> Icons.Outlined.PowerSettingsNew
+    S.connection_status_port -> Icons.Outlined.Lan
+    S.connection_status_pairing -> Icons.Outlined.Link
+    S.connection_status_privilege -> Icons.Outlined.Key
+    S.connection_status_screen -> Icons.Outlined.Screenshot
+    else -> Icons.Outlined.MonitorHeart
+}
+
 /** Where a check's fix lives. Port settings open as a dialog on the page that asked, so that one is passed in. */
 internal fun openNext(nav: Nav, next: Readiness.Next, editPort: () -> Unit) = when (next) {
     Readiness.Next.SERVICE -> nav.tab(0)
@@ -77,12 +94,12 @@ internal fun ConnectionSummary(steps: List<Readiness.Step>?, editPort: () -> Uni
             level == Readiness.Level.WAITING -> tr(S.connection_status_waiting)
             else -> tr(S.connection_status_ok)
         }
-        ArrowPreference(title = tr(S.connection_status_title), endActions = { Value(value, levelColor(level, neutral)) },
+        ArrowPreference(title = tr(S.connection_status_title), startAction = { SettingsIconBadge(Icons.Outlined.MonitorHeart) }, endActions = { Value(value, levelColor(level, neutral)) },
             onClick = { nav.go(Route.ConnectionStatus) })
         steps.orEmpty().filter { it.level == Readiness.Level.PROBLEM }.forEach { step ->
             val next = step.next
-            if (next == null) BasicComponent(title = tr(step.title), summary = tr(step.status))
-            else ArrowPreference(title = tr(step.title), summary = tr(step.status),
+            if (next == null) BasicComponent(title = tr(step.title), startAction = { SettingsIconBadge(checkIcon(step)) }, summary = tr(step.status))
+            else ArrowPreference(title = tr(step.title), startAction = { SettingsIconBadge(checkIcon(step)) }, summary = tr(step.status),
                 endActions = { Value(tr(next.label)) }, onClick = { openNext(nav, next, editPort) })
         }
     }
@@ -105,16 +122,16 @@ fun ConnectionStatusPage() {
                 val next = step.next
                 val status: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit =
                     { Value(tr(step.status), levelColor(step.level, neutral)) }
-                if (next == null) BasicComponent(title = tr(step.title), endActions = status)
-                else ArrowPreference(title = tr(step.title), endActions = status, onClick = { openNext(nav, next, { editPort = true }) })
+                if (next == null) BasicComponent(title = tr(step.title), startAction = { SettingsIconBadge(checkIcon(step)) }, endActions = status)
+                else ArrowPreference(title = tr(step.title), startAction = { SettingsIconBadge(checkIcon(step)) }, endActions = status, onClick = { openNext(nav, next, { editPort = true }) })
             }
         }
         Group(tr(S.connection_status_verify)) {
-            ArrowPreference(title = tr(S.connection_status_open_port_help), onClick = { help = S.connection_status_open_port_help })
-            ArrowPreference(title = tr(S.connection_status_open_screen_help), onClick = { help = S.connection_status_open_screen_help })
+            ArrowPreference(title = tr(S.connection_status_open_port_help), startAction = { SettingsIconBadge(Icons.Outlined.Lan) }, onClick = { help = S.connection_status_open_port_help })
+            ArrowPreference(title = tr(S.connection_status_open_screen_help), startAction = { SettingsIconBadge(Icons.Outlined.Screenshot) }, onClick = { help = S.connection_status_open_screen_help })
         }
         Group {
-            ArrowPreference(title = tr(S.connection_status_recheck), onClick = { refreshed++ })
+            ArrowPreference(title = tr(S.connection_status_recheck), startAction = { SettingsIconBadge(Icons.Outlined.Refresh) }, onClick = { refreshed++ })
         }
     }
     if (editPort) PortDialog(onDone = { editPort = false; refreshed++ })

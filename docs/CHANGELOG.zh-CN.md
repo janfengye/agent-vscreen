@@ -2,6 +2,16 @@
 
 以下按时间倒序列出完整版本历史；另见 [GitHub Releases](https://github.com/kilolonion/agent-vscreen/releases) 与 [English Changelog](CHANGELOG.md)。
 
+## 2.1.0（versionCode 114）
+
+正式版，汇总 2.1.0 测试周期（code 110–113）并完成全应用视觉对齐、渐进式披露、特权绑定稳定性修复（#146 / #149）与真机定版打磨。
+
+- **全应用原生白紫 Miuix 统一与图标层级**。统一首页、接入、公网、设置、全屏、示教保存、提问、强确认与悬浮窗设计语言；以固定缩进带选中高亮动效的 `SelectRow` 替换全部缩进错位的单选行；配置页补齐淡紫 `SettingsIconBadge` 图标徽章、声音与应用规则页接入真实应用图标；修复公网自检行拥挤、双重边距与长域名换行间距，并清理全应用冗余说明文字。
+- **按需远程唤醒与生命周期一致性（#145）**。特权 Gate（协议 26）在按需休眠期间托管内置 Tailscale 与公网 MCP 唤醒并原子切换所有者；补齐「从最近任务中隐藏」与各入口关闭策略、手动结束/让出 Agent 占用（基于 `Turn` 对象引用隔离，长等待交接不再残留 `BUSY`）、切回常驻时的状态栏复位，以及 Gate 客户端断线 EOF 转发（升级至 code 114 后强制重绑新 Gate 进程）。
+- **Agent 提示词英文单一真源与精细渐进式披露**。Agent 提示词、命令表、结果码、盯守状态与事件（修复 `seen: seen:` 重复词）统一英文单一真源；支持 `help <cmd> --opt` 与 `help codes <CODE>`；上线行为触发式轻提示（`field`、`popup`、`segment`、`hold`、`bare`，且 `before` 失败时不被 `[Kept]` 抑制）；三端 `guide` 标明图片交付方式（本地路径 / MCP `type: "image"` / HTTP URL）；短差分与区域 zoom 统一 `<screen-data>` 隔离、`AMBIGUOUS` 候选补齐 `(x,y)` 坐标、熄屏 `input=blocked` 优先返回 `INPUT_BLOCKED_SCREEN_OFF`。
+- **智能示教拼图、视觉图标库与非阻断起点提示**。支持裁剪无字图标模板（`icon:<名称>`）与跨 `done`/`release` 保留示教拼图；数字键盘空态检测摆脱固定英文运算符，**起点不同或残留输入时改为非阻断 `NOT_AT_START` 提醒并附原尺寸示教拼图（`ImagePolicy` 不丢弃、不压缩），照常播放以便相似页面复用动作**；修复重启页面后旧运动遮罩过滤数字 OCR 的问题。
+- **特权绑定、诊断与 OAuth 加固（#146 / #149）**。重构 `VScreenRemoteDisplay` 绑定状态机（`bindGen` 合并并发、子线程 `PING`、显式重连跳过冷却），收敛 Gate `op 7 -> 6 -> 0` 回退与异步清理残留冻结，`fix` 真校验 `PING`，区分无法读取任务列表与 `NO_APP`，延迟创建公网 OAuth 授权记录，新增 `McpDiag` 线缆诊断与 `CrashStore` 崩溃落盘。
+
 ## 2.1.0-beta4（versionCode 113）
 
 按需模式特权 Gate 托管远程/公网唤醒（#145）、手动释放 Agent 占用与状态栏复位、公网 OAuth 延迟建档与 MCP 线缆诊断、帮助页分层改版，以及 Agent 提示词英文单一真源与三端渐进式披露重构。

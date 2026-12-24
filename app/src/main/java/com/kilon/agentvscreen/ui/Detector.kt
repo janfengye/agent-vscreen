@@ -2,6 +2,8 @@ package com.kilon.agentvscreen.ui
 
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.CropFree
+import androidx.compose.material.icons.outlined.Memory
+import androidx.compose.material.icons.outlined.Download
 import com.kilon.agentvscreen.S
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -25,7 +27,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.preference.ArrowPreference
-import top.yukonga.miuix.kmp.preference.RadioButtonPreference
 import top.yukonga.miuix.kmp.preference.SwitchPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
@@ -90,13 +91,8 @@ fun DetectorPreference() {
         title = { DialogTitle(tr(S.detector_icon_without_text_detection)) },
         text = {
             Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(
-                    tr(S.detector_finds_tappable_items_without_words),
-                    fontSize = 13.sp,
-                    lineHeight = 19.sp,
-                    color = small,
-                )
                 if (!accepted) {
+                    Text(tr(S.detector_finds_tappable_items_without_words), fontSize = 13.sp, lineHeight = 19.sp, color = small)
                     Text(tr(S.detector_license) + VScreenDetector.licenseNote(), fontSize = 13.sp, lineHeight = 19.sp)
                 } else if (inst != null) {
                     SwitchPreference(
@@ -108,9 +104,11 @@ fun DetectorPreference() {
                             }
                         },
                         title = tr(S.detector_enable_icon_finder),
+                        startAction = { SettingsIconBadge(Icons.Outlined.CropFree) },
                     )
-                    RadioButtonPreference(
+                    SelectRow(
                         title = tr(S.detector_built_in_small_model),
+                        icon = Icons.Outlined.Memory,
                         selected = inst.builtIn,
                         onClick = {
                             if (!busy && !inst.builtIn) {
@@ -120,14 +118,19 @@ fun DetectorPreference() {
                             }
                         },
                     )
-                    RadioButtonPreference(
+                    SelectRow(
                         title = tr(S.detector_large_model_40_mb_slower),
+                        icon = Icons.Outlined.Download,
                         selected = !inst.builtIn,
                         onClick = { if (!busy && inst.builtIn) downloadLarge() },
                     )
                 }
                 if (pct >= 0) Text(tr(S.detector_downloading, pct), fontSize = 13.sp, color = MiuixTheme.colorScheme.primary)
-                note?.let { Text(it, fontSize = 12.sp, color = Palette.stopped) }
+                note?.let { error ->
+                    var expanded by remember(error) { mutableStateOf(false) }
+                    LinkButton(onClick = { expanded = !expanded }) { Text(tr(S.detector_download_failed), color = Palette.stopped) }
+                    if (expanded) Note(error)
+                }
             }
         },
         confirmButton = {

@@ -8,6 +8,11 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.AddCircleOutline
+import androidx.compose.material.icons.outlined.VolumeMute
+import androidx.compose.material.icons.outlined.VolumeOff
+import androidx.compose.material.icons.outlined.VolumeUp
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -99,16 +104,17 @@ fun SoundPage() {
     MiuixPage(tr(S.settings_app_sound)) {
         Group {
             SwitchPreference(checked = screenMute, onCheckedChange = { screenMute = it; VScreenMute.enabled = it },
+                startAction = { SettingsIconBadge(Icons.Outlined.VolumeOff) },
                 title = tr(S.settings_mute_the_screen), summary = tr(S.sound_page_apps_on_the_screen_are))
         }
         heard?.takeIf { it.isNotEmpty() }?.let { hs ->
             Group(tr(S.sound_page_heard_now)) {
                 hs.forEach { h ->
                     val pkg = h.packages.first()
-                    if (h.mutedButPlaying) BasicComponent(title = label(pkg), summary = tr(S.sound_page_heard_muted_still_playing))
+                    if (h.mutedButPlaying) BasicComponent(title = label(pkg), startAction = { PackageIcon(pkg) }, summary = tr(S.sound_page_heard_muted_still_playing))
                     else {
                         val key = "heard/${h.uid}"
-                        ArrowPreference(title = label(pkg), summary = tr(S.sound_page_heard_not_muted), enabled = busy == null || busy == key,
+                        ArrowPreference(title = label(pkg), startAction = { PackageIcon(pkg) }, summary = tr(S.sound_page_heard_not_muted), enabled = busy == null || busy == key,
                             endActions = { if (busy == key) Working(tr(S.sound_page_muting)) else Value(tr(S.sound_page_mute)) },
                             onClick = { run(key) { muteNow(pkg, label(pkg)) to null } })
                     }
@@ -129,7 +135,7 @@ fun SoundPage() {
                         else -> tr(S.sound_page_left_silent)
                     }
                     val key = "${h.user}/${h.pkg}"
-                    ArrowPreference(title = label(h.pkg), summary = why, enabled = busy == null || busy == key,
+                    ArrowPreference(title = label(h.pkg), startAction = { PackageIcon(h.pkg) }, summary = why, enabled = busy == null || busy == key,
                         endActions = { if (busy == key) Working(tr(S.sound_page_unmuting)) else Value(tr(S.sound_page_unmute)) }, onClick = {
                         run(key) {
                             if (h.user != 0) repairAll()
@@ -141,16 +147,18 @@ fun SoundPage() {
             }
             if (scanning && l != null) BasicComponent(title = tr(S.sound_page_checking_again), endActions = { InfiniteProgressIndicator(size = 16.dp, color = MiuixTheme.colorScheme.primary) })
             if (!l.isNullOrEmpty() && l.size > 1) ArrowPreference(title = tr(S.sound_page_unmute_all), enabled = busy == null || busy == "all",
+                startAction = { SettingsIconBadge(Icons.Outlined.VolumeUp) },
                 summary = if (busy == "all") tr(S.sound_page_each_one_is_restored_and) else null,
                 endActions = { if (busy == "all") Working(tr(S.sound_page_unmuting)) },
                 onClick = { run("all") { repairAll() } })
-            ArrowPreference(title = tr(S.sound_page_mute_an_app), summary = tr(S.sound_page_silent_on_every_screen_until),
+            ArrowPreference(title = tr(S.sound_page_mute_an_app), startAction = { SettingsIconBadge(Icons.Outlined.VolumeMute) },
+                summary = tr(S.sound_page_silent_on_every_screen_until),
                 enabled = busy == null || busy == "mute", endActions = { if (busy == "mute") Working(tr(S.sound_page_muting)) }, onClick = { picking = true })
         }
         Group(tr(S.sound_page_keeps_its_sound_on_the)) {
             val plays = VScreenMute.plays().sortedBy { label(it) }
-            plays.forEach { p -> ArrowPreference(title = label(p), endActions = { Value(tr(S.sound_page_remove)) }, onClick = { VScreenMute.setPlays(p, false); tick++ }) }
-            ArrowPreference(title = tr(S.sound_page_add_an_app), onClick = { picking = false })
+            plays.forEach { p -> ArrowPreference(title = label(p), startAction = { PackageIcon(p) }, endActions = { Value(tr(S.sound_page_remove)) }, onClick = { VScreenMute.setPlays(p, false); tick++ }) }
+            ArrowPreference(title = tr(S.sound_page_add_an_app), startAction = { SettingsIconBadge(Icons.Outlined.AddCircleOutline) }, onClick = { picking = false })
         }
         Text(tr(S.sound_page_sound_already_playing_changes_only),
             fontSize = 12.sp, color = MiuixTheme.colorScheme.onSurfaceVariantSummary, modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp))
@@ -166,11 +174,14 @@ fun SoundPage() {
                     AvsField(value = q, onValueChange = { q = it.take(30) }, placeholder = tr(S.sound_page_search_apps))
                     Column(Modifier.heightIn(max = 320.dp).verticalScroll(rememberScrollState()).padding(top = 8.dp)) {
                         apps.forEach { (name, pkg) ->
-                            Text(name, fontSize = 15.sp, modifier = Modifier.fillMaxWidth().clickable {
+                            Row(Modifier.fillMaxWidth().clickable {
                                 picking = null
                                 if (mute) run("mute") { muteNow(pkg, name) to null }
                                 else { VScreenMute.setPlays(pkg, true); tick++ }
-                            }.padding(vertical = 10.dp))
+                            }.padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                                PackageIcon(pkg)
+                                Text(name, fontSize = 15.sp)
+                            }
                         }
                     }
                 }

@@ -427,7 +427,6 @@ class V200Beta5Test {
                 val state = if (wchanReads == 1) Gate.FREEZER_WCHAN else "ep_poll"
                 listOf(state to "com.example.game")
             },
-            cleanupOnInit = false,
         )
         try {
             val frozen = gate.hold(listOf("com.example.game", "com.example.game:push"), Gate.HOLD_MAX_MS)
@@ -496,10 +495,11 @@ class V200Beta5Test {
             startWatchThread = false,
             holdFile = holdFile,
             readWchan = { _ -> listOf("ep_poll" to "com.example.leftover") },
-            cleanupOnInit = true,
         )
         try {
-            assertFalse("leftover holdFile deleted on Gate init", holdFile.exists())
+            assertTrue("construction leaves recovery to the worker", holdFile.exists())
+            gate.startCleanup().join(3_000)
+            assertFalse("leftover holdFile deleted after recovery", holdFile.exists())
             assertTrue("leftover sticky cleared: $cmds", cmds.contains("am unfreeze --sticky com.example.leftover"))
             assertTrue("leftover plain unfreeze ran: $cmds", cmds.contains("am unfreeze com.example.leftover"))
         } finally {

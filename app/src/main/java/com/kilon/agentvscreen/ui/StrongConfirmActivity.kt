@@ -74,7 +74,6 @@ import com.kilon.agentvscreen.host.StrongConfirm
 import com.kilon.agentvscreen.tr
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.IconButton
-import top.yukonga.miuix.kmp.basic.RadioButton
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
@@ -565,26 +564,11 @@ class StrongConfirmActivity : ComponentActivity() {
                                     color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                                 )
                                 opts.forEach { sc ->
-                                    val active = chosenScope == sc
-                                    Row(
-                                        Modifier
-                                            .fillMaxWidth()
-                                            .clip(RoundedCornerShape(12.dp))
-                                            .clickable { selectedScopeState.value = sc }
-                                            .padding(vertical = 4.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                    ) {
-                                        RadioButton(selected = active, onClick = { selectedScopeState.value = sc })
-                                        Column {
-                                            Text(levelLabel(sc), fontSize = 15.sp, fontWeight = FontWeight.Medium)
-                                            Text(
-                                                levelHint(sc),
-                                                fontSize = 12.sp,
-                                                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                                            )
-                                        }
-                                    }
+                                    SelectRow(
+                                        title = levelLabel(sc), selected = chosenScope == sc,
+                                        icon = levelIcon(sc), summary = levelHint(sc),
+                                        onClick = { selectedScopeState.value = sc },
+                                    )
                                 }
                             }
                         } else if (req.risk == Risk.PUBLIC_ENABLE) {
@@ -713,14 +697,6 @@ class StrongConfirmActivity : ComponentActivity() {
         }
     }
 
-    private fun levelLabel(l: String): String = com.kilon.agentvscreen.ui.levelLabel(l)
-    private fun levelHint(l: String): String = com.kilon.agentvscreen.ui.levelHint(l)
-
-    private fun scopeLabel(s: String): String = when (s) {
-        "look" -> tr(S.security_look_only)
-        "operate" -> tr(S.security_operate)
-        else -> tr(S.strong_confirm_activity_system)
-    }
 }
 
 /**

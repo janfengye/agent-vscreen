@@ -105,6 +105,17 @@ class VScreenOffloadHandler(internal val context: Context) : NativeOffloadHandle
             ?: (tr(S.vscreen_offload_handler_there_is_no_command_called, cmd) + "\n\n" + CommandSpec.quickHelp())
     }
 
+    /** With a third argument even a topic name such as `teach` selects the command. */
+    private fun helpFor(cmd: String, key: String): NativeOffloadResult {
+        val line = if (cmd == "codes") {
+            Codes.helpFor(key) ?: return err("INVALID_ARGS", "Unknown code \"$key\". Use `help codes` to list all codes.")
+        } else {
+            if (CommandSpec.of(cmd) == null) return err("UNKNOWN_COMMAND", "Unknown command \"$cmd\".")
+            CommandSpec.helpFor(cmd, key) ?: return err("UNKNOWN_OPTION", "Unknown option \"$key\" for \"$cmd\". Use `help $cmd`.")
+        }
+        return text(line)
+    }
+
     /** Async workers pass an explicit detached caller; install the context only at the command boundary. */
     internal fun handleAs(request: NativeOffloadRequest, caller: Call): NativeOffloadResult = Call.with(caller) {
         caller.deferredCheck?.invoke()?.let { return@with err(it, it) }
@@ -142,7 +153,10 @@ class VScreenOffloadHandler(internal val context: Context) : NativeOffloadHandle
         val argv = request.argv.drop(1)
         val sub = argv.firstOrNull()
         if (sub == null || sub == "--help" || sub == "-h") return NativeOffloadResult(0, helpFor(null) + "\n")
-        if (sub == "help") return NativeOffloadResult(0, helpFor(argv.getOrNull(1)) + "\n")
+        if (sub == "help") {
+            val key = argv.getOrNull(2)
+            return if (key != null) helpFor(argv[1], key) else NativeOffloadResult(0, helpFor(argv.getOrNull(1)) + "\n")
+        }
         if (argv.drop(1).contains("--help")) return NativeOffloadResult(0, helpFor(sub) + "\n")
         // 2.0.0-beta5 (5.1 & 5.6): unfreeze any held app BEFORE any command logic (including `look` and `status`).
         val resumed = ActHold.unholdBeforeCommand()
@@ -308,6 +322,7 @@ class VScreenOffloadHandler(internal val context: Context) : NativeOffloadHandle
             else -> false
         }
         Loud.onCommand(s, sub, isRefetch)
+        KeptRecall.onCommand(s, sub, args)
         return when (sub) {
             "launch" -> launchCmd(sid, args)
             "act" -> act(sid, args)

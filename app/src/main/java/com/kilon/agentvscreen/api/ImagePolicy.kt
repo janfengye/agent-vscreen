@@ -34,8 +34,12 @@ object ImagePolicy {
      *  (look's --detail, within LookBudget), so they go as they are; only pictures that come by themselves are compacted. */
     fun asked(res: NativeOffloadResult): Boolean = res.data?.has("picture_changed") != true
 
+    /** Reference pictures explicitly cited in a reply (e.g. a lesson storyboard) are never dropped or compacted. */
+    fun isReference(name: String): Boolean = name.startsWith("vscreen_lesson_")
+
     /** The name to send for picture [name] of [res]. */
-    fun sendName(ctx: Context, res: NativeOffloadResult, name: String): String = if (asked(res)) name else compact(ctx, name)
+    fun sendName(ctx: Context, res: NativeOffloadResult, name: String): String =
+        if (asked(res) || isReference(name)) name else compact(ctx, name)
 
     /**
      * Pictures of [res] to put into the model context. A picture that comes by itself is left out only when the report
@@ -44,11 +48,14 @@ object ImagePolicy {
      * strip of touches). The last reply then carried this same picture, or one of an unchanged screen, so "same as your
      * last picture" is true. beta2 compared a hash of the whole frame instead: a carousel or a clock flipped it, so an
      * unchanged screen still sent its picture. A failed stretch and act with no steps always get theirs.
+     * Explicit reference sheets (`vscreen_lesson_*.jpg`) are always kept separately from automatic screen shots.
      */
     fun pick(res: NativeOffloadResult, shots: List<String>): List<String> {
         if (shots.isEmpty()) return emptyList()
         val d = res.data
         if (d == null || asked(res)) return shots.take(MAX_ASKED)
+        val refs = shots.filter(::isReference).distinct()
+        val auto = shots.filterNot(::isReference)
         val loud = d.optJSONArray("loud")
         val loudNeedsPic = loud != null && (0 until loud.length()).any {
             val r = loud.optString(it)
@@ -56,7 +63,8 @@ object ImagePolicy {
         }
         val must = res.exitCode != 0 || (d.optJSONArray("steps")?.length() ?: 0) == 0 || loudNeedsPic
         val new = d.optBoolean("picture_changed", true) || d.optJSONObject("screen")?.optBoolean("image_has_strip") == true
-        return if (must || new) shots.take(MAX) else emptyList()
+        val autoPicked = if (must || new) auto.take(MAX) else emptyList()
+        return (autoPicked + refs).distinct().take(MAX_ASKED)
     }
 
     /** The line that stands where a left-out picture was. */

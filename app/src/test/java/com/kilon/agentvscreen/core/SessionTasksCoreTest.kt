@@ -1,11 +1,35 @@
 package com.kilon.agentvscreen.core
 
+import com.kilon.agentvscreen.api.Turns
+import com.kilon.agentvscreen.cmd.Call
+import com.kilon.agentvscreen.cmd.waitOn
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import com.kilon.agentvscreen.host.ShizukuManager.ProcessResult
+import org.robolectric.RuntimeEnvironment
 import org.junit.After
 import org.junit.Assert.*
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+
+/** Real frame waits and ownership transitions, without a privileged display service. */
+internal fun withTestDisplay(sid: String, block: (VScreenDisplay) -> Unit) {
+    val old = BackgroundOperation.state.value
+    val field = BackgroundOperation::class.java.getDeclaredField("display").apply { isAccessible = true }
+    val previous = field.get(null)
+    val d = VScreenDisplay.create(RuntimeEnvironment.getApplication(), "test", 320, 480, 160).getOrThrow()
+    try {
+        field.set(null, d)
+        BackgroundOperation.updateStateForTest { it.copy(enabled = true, connection = BackgroundOperation.Connection.READY,
+            displayId = d.displayId, ownerSessionId = sid, generation = d.generation) }
+        block(d)
+    } finally {
+        field.set(null, previous)
+        BackgroundOperation.updateStateForTest { old }
+        d.release()
+    }
+}
 
 @RunWith(RobolectricTestRunner::class)
 class SessionTasksCoreTest {
@@ -21,6 +45,47 @@ class SessionTasksCoreTest {
 
     private fun task(id: Int, pkg: String, visible: Boolean, type: Int = 1, top: String? = null) =
         VScreenRemoteDisplay.DisplayTask(id, "$pkg/.Home", visible, type, top)
+
+    @Test fun releaseDuringWaitCannotRestoreTheOldOwnerOrEndANewerTurn() = withTestDisplay("a") { d ->
+        val old = Turns.begin("a")
+        val call = Call("a")
+        try {
+            val started = CountDownLatch(1)
+            val waiting = java.util.concurrent.CompletableFuture.supplyAsync {
+                Call.with(call) {
+                    started.countDown()
+                    runCatching { waitOn(d, null, 22_000, null) }.exceptionOrNull()
+                }
+            }
+            assertTrue(started.await(2, TimeUnit.SECONDS))
+            BackgroundOperation.releaseOwnerForHandover("a")
+            assertNull(BackgroundOperation.state.value.ownerSessionId)
+            assertFalse("a" in BackgroundOperation.activeTurns.value)
+            for (tick in 1..10) {
+                if (waiting.isDone) break
+                org.robolectric.shadows.ShadowSystemClock.advanceBy(java.time.Duration.ofMillis(100))
+                Thread.sleep(50)
+            }
+            val stop = waiting.get(1, TimeUnit.SECONDS) as BackgroundOperation.ActionError
+            assertEquals("CONTROL_CHANGED", stop.code)
+            Call.with(call) {
+                val tail = runCatching { BackgroundOperation.agentAction("a", null, false, "tail") { fail() } }
+                assertEquals("CONTROL_CHANGED", (tail.exceptionOrNull() as BackgroundOperation.ActionError).code)
+            }
+            assertFalse(BackgroundOperation.isTaskActive("a"))
+            val b = Turns.begin("b")
+            assertSame(d, BackgroundOperation.acquire("b", create = false))
+            val newer = Turns.begin("a")
+            Turns.endCommand(old)
+            assertEquals("b", BackgroundOperation.state.value.ownerSessionId)
+            assertNull(Turns.leftMs("a"))
+            Turns.endCommand(newer)
+            assertNotNull(Turns.leftMs("a"))
+            Turns.endCommand(b)
+        } finally {
+            Turns.forceFinish("a"); Turns.forceFinish("b")
+        }
+    }
 
     @Test fun keepFocusesExactTaskRatherThanSendingALauncherIntent() {
         val a = task(4, "example.a", true)
@@ -55,6 +120,14 @@ class SessionTasksCoreTest {
         assertTrue(VScreenShell.launch(7, "example.b", null, VScreenShell.LaunchMode.KEEP).ok)
         assertEquals(listOf("am", "start", "-W", "--display", "7", "--windowingMode", "1", "-f", "0x18000000", "-n", "example.b/.Home"), calls.last())
         assertEquals(listOf(5, 4), rows.map { it.taskId })
+    }
+
+    @Test fun successfulAmStartCannotVerifyAnUnreadableDisplay() {
+        VScreenShell.taskSource = { null }
+        VScreenShell.runner = { _, _ -> ProcessResult(0, "Status: ok", "") }
+        val result = VScreenShell.launch(7, "example.b", ".Home")
+        assertFalse(result.ok)
+        assertEquals("NOT_CONNECTED", result.code)
     }
 
     @Test fun keepDoesNotPretendItSwitchedWhenFocusWasRefused() {

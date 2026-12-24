@@ -75,6 +75,7 @@ import android.view.Surface
  * Kept by proguard (class is instantiated by name in another process).
  */
 class VScreenDisplayService : Binder {
+    private val constructedAt = SystemClock.elapsedRealtime()
     private val base: Context?
     private val displays = HashMap<Int, VirtualDisplay>()
     private val meta = HashMap<Int, IntArray>()
@@ -113,8 +114,14 @@ class VScreenDisplayService : Binder {
         }
     }
 
-    constructor() : super() { base = null; guardThreads() }
-    constructor(context: Context) : super() { base = context; guardThreads() }
+    constructor() : super() { base = null; initialized() }
+    constructor(context: Context) : super() { base = context; initialized() }
+
+    private fun initialized() {
+        guardThreads()
+        System.err.println("vscreen-service: constructed in ${SystemClock.elapsedRealtime() - constructedAt}ms")
+        gate.startCleanup()
+    }
 
     /** Target Android user id this service belongs to (set by RootMain when started for a specific user). */
     @Volatile internal var targetUserId: Int = 0

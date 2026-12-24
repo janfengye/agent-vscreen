@@ -1,6 +1,9 @@
 package com.kilon.agentvscreen.api
 
 import com.kilon.agentvscreen.core.Clock
+import com.kilon.agentvscreen.core.VScreenRemoteDisplay
+import com.kilon.agentvscreen.core.techMessage
+import android.os.IBinder
 import com.kilon.agentvscreen.cmd.RunBook
 import com.kilon.agentvscreen.cmd.collectedAsk
 import com.kilon.agentvscreen.S
@@ -185,6 +188,10 @@ class ApiServer(private val ctx: Context) {
                             AppLogger.info(TAG, "gate rebound on 127.0.0.1:${res.boundPort} -> internal 127.0.0.1:$internalPort")
                             return@synchronized
                         }
+                        // The existing listener already tried Gate. Do not configure it again on a fresh port.
+                        closeLocalLocked()
+                        startDirectLocked(port)
+                        return@synchronized
                     }
                     startWithGateOrFallbackLocked(port)
                 } else if (usingGate) {
@@ -219,7 +226,7 @@ class ApiServer(private val ctx: Context) {
         return b.joinToString("") { "%02x".format(it) }
     }
 
-    private data class GateConfigResult(val boundPort: Int, val gateOwnsTail: Boolean, val gateTailAddress: String?)
+    internal data class GateConfigResult(val boundPort: Int, val gateOwnsTail: Boolean, val gateTailAddress: String?)
 
     /**
      * Atomically configure Gate loopback + system-Tailscale forwarding via op 7; falls back to op 6 + op 0 or
@@ -232,22 +239,15 @@ class ApiServer(private val ctx: Context) {
             gateTailSecret = ""
             ""
         }
-        val atomic = com.kilon.agentvscreen.core.VScreenRemoteDisplay.gateConfigure(
-            wantPort, intPort, ctx.packageName, processName(), android.os.Build.VERSION.SDK_INT, wantTail, sec,
+        val sdk = android.os.Build.VERSION.SDK_INT
+        val proc = processName()
+        val result = configureGate(wantTail,
+            atomic = { VScreenRemoteDisplay.gateConfigure(wantPort, intPort, ctx.packageName, proc, sdk, wantTail, sec) },
+            tail = { VScreenRemoteDisplay.gateSetTailnet(it, wantTail, sec) },
+            start = { VScreenRemoteDisplay.gateStart(it, wantPort, intPort, ctx.packageName, proc, sdk) },
         )
-        if (atomic.isSuccess) {
-            val (gp, addr) = atomic.getOrThrow()
-            return if (gp > 0) GateConfigResult(gp, wantTail, addr) else null
-        }
-        // Fallback for an older privileged daemon without GATE op 7: try op 6 + op 0, else op 0 with APP tailnet.
-        val tailSet = com.kilon.agentvscreen.core.VScreenRemoteDisplay.gateSetTailnet(wantTail, sec)
-        val gateOwnsTail = wantTail && tailSet.isSuccess
-        if (!gateOwnsTail) gateTailSecret = ""
-        val gp = com.kilon.agentvscreen.core.VScreenRemoteDisplay.gateStart(
-            wantPort, intPort, ctx.packageName, processName(), android.os.Build.VERSION.SDK_INT,
-        ).onFailure { AppLogger.warning(TAG, "gateStart failed: ${com.kilon.agentvscreen.core.techMessageOf(it)}") }.getOrDefault(-1)
-        if (gp <= 0) return null
-        return GateConfigResult(gp, gateOwnsTail, if (gateOwnsTail) tailSet.getOrNull() else null)
+        if (result?.gateOwnsTail != true) gateTailSecret = ""
+        return result
     }
 
     /** Single owner switch for system-Tailscale listening: exactly one of OFF, APP, or GATE owns it at any time. */
@@ -280,10 +280,12 @@ class ApiServer(private val ctx: Context) {
         val gateRes = bindWithGateLocked(port, wantGateTail)
         if (gateRes != null) {
             syncTailnetOwnerLocked(gateRes.boundPort, ApiConfig.tailnet, gateRes.gateOwnsTail, gateRes.gateTailAddress)
-        } else {
-            if (!bindAny(port)) retryBind(port)
-            syncTailnetOwnerLocked(boundPort.takeIf { it > 0 } ?: port, ApiConfig.tailnet, gateOwnsTail = false, gateTailAddr = null)
-        }
+        } else startDirectLocked(port)
+    }
+
+    private fun startDirectLocked(port: Int) {
+        if (!bindAny(port)) retryBind(port)
+        syncTailnetOwnerLocked(boundPort.takeIf { it > 0 } ?: port, ApiConfig.tailnet, gateOwnsTail = false, gateTailAddr = null)
     }
 
     private fun bindWithGateLocked(port: Int, wantTail: Boolean = ApiConfig.tailnet): GateConfigResult? {
@@ -1220,7 +1222,7 @@ class ApiServer(private val ctx: Context) {
             } else null
             return res0.copy(output = withNotices(res0.output, listOfNotNull(notice, permNote), hint))
         }
-        finally { Turns.endCommand(session, joinedTurn) }
+        finally { Turns.endCommand(joinedTurn) }
     }
 
     /**
@@ -1443,6 +1445,30 @@ class ApiServer(private val ctx: Context) {
     internal fun cliVersion() = "${BuildConfig.VERSION_NAME}-en"
 
     companion object {
+        /** Only an explicitly unknown op permits another operation on the same daemon. */
+        internal fun configureGate(
+            wantTail: Boolean, atomic: () -> Result<Pair<Int, String?>>,
+            tail: (IBinder) -> Result<String?>, start: (IBinder) -> Result<Int>,
+        ): GateConfigResult? {
+            fun failed(op: Int, reason: String) = AppLogger.warning("ApiServer", "Gate op $op failed: $reason")
+            fun result(op: Int, port: Int, owns: Boolean, address: String?): GateConfigResult? {
+                if (port <= 0) { failed(op, "bound port=$port"); return null }
+                return GateConfigResult(port, owns, if (owns) address else null)
+            }
+            val reply = atomic()
+            reply.getOrNull()?.let { (port, addr) -> return result(7, port, wantTail, addr) }
+            val error = reply.exceptionOrNull()!!
+            failed(7, error.techMessage())
+            if (error !is VScreenRemoteDisplay.UnknownGateOp || error.op != 7) return null
+            val service = error.service
+            val tailSet = tail(service).onFailure {
+                failed(6, it.techMessage())
+                if (it !is VScreenRemoteDisplay.UnknownGateOp || it.op != 6 || it.service !== service) return null
+            }
+            val port = start(service).getOrElse { failed(0, it.techMessage()); return null }
+            return result(0, port, wantTail && tailSet.isSuccess, tailSet.getOrNull())
+        }
+
         /**
          * 2.0.1-beta1 (test: `vscreen status` after an update printed the "what changed" notice before its JSON, and
          * the agent's parser broke): notices go before a text reply and after the hint line, but INTO a JSON reply,

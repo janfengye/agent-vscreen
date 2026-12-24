@@ -2,9 +2,12 @@ package com.kilon.agentvscreen.ui
 
 import com.kilon.agentvscreen.S
 import androidx.compose.foundation.layout.height
-import androidx.compose.material.icons.outlined.AddLink
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.*
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
-import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.verticalScroll
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.Icon
 import android.content.Intent
@@ -29,8 +32,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
-import kotlinx.coroutines.launch
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -38,6 +39,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -48,20 +50,17 @@ import com.kilon.agentvscreen.I18n
 import com.kilon.agentvscreen.api.AgentGuide
 import com.kilon.agentvscreen.api.AgentLedger
 import com.kilon.agentvscreen.api.ApiConfig
-import com.kilon.agentvscreen.host.HostService
-import com.kilon.agentvscreen.host.Readiness
-import com.kilon.agentvscreen.host.Privileged
-import com.kilon.agentvscreen.host.RootBackend
+import com.kilon.agentvscreen.api.Policy
 import com.kilon.agentvscreen.api.Tokens
+import com.kilon.agentvscreen.core.BackgroundOperation
+import com.kilon.agentvscreen.core.ManualScreen
+import com.kilon.agentvscreen.host.HostService
 import com.kilon.agentvscreen.host.ServiceControl
 import com.kilon.agentvscreen.host.Tailnet
 import com.kilon.agentvscreen.host.Tailnet.Phase as TsPhase
 import com.kilon.agentvscreen.tr
 import kotlinx.coroutines.Dispatchers
-import com.kilon.agentvscreen.core.BackgroundOperation
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 import top.yukonga.miuix.kmp.basic.BasicComponent
 import top.yukonga.miuix.kmp.basic.IconButton
@@ -69,7 +68,6 @@ import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.extended.Copy
 import top.yukonga.miuix.kmp.overlay.OverlayBottomSheet
 import top.yukonga.miuix.kmp.preference.ArrowPreference
-import top.yukonga.miuix.kmp.preference.RadioButtonPreference
 import top.yukonga.miuix.kmp.preference.OverlayDropdownPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
@@ -132,7 +130,8 @@ fun ConnectPage(tab: Boolean = false, bottom: androidx.compose.ui.unit.Dp = 0.dp
             Group(tr(S.connect_pending_approval, pairings.size)) {
                 pairings.forEach { r ->
                     ArrowPreference(title = r.publicClientName ?: r.tokenName,
-                        summary = tr(S.connect_cloud_public_mcp_pairing_code, r.pairingCode),
+                        startAction = { SettingsIconBadge(Icons.Outlined.Link) },
+                        summary = tr(S.connect_pairing_code, r.pairingCode),
                         onClick = { StrongConfirmActivity.open(ctx, r.id) })
                 }
             }
@@ -157,7 +156,8 @@ fun ConnectPage(tab: Boolean = false, bottom: androidx.compose.ui.unit.Dp = 0.dp
             // 2.0.4 (rainbow: 直接支持 app 内自定义端口): the row opens the port editor.
             ArrowPreference(
                 title = tr(S.connect_on_this_phone),
-                summary = "127.0.0.1:$portShown",
+                startAction = { SettingsIconBadge(Icons.Outlined.Smartphone) },
+                summary = portShown.toString(),
                 endActions = {
                     Value(localStatus, if (svcState == ServiceControl.State.BLOCKED) Palette.stopped else Palette.takeover)
                 },
@@ -165,7 +165,16 @@ fun ConnectPage(tab: Boolean = false, bottom: androidx.compose.ui.unit.Dp = 0.dp
             )
             ArrowPreference(
                 title = tr(S.connect_other_devices_tailscale),
-                summary = remember(ts) { Tailnet.line(ctx) },
+                startAction = { SettingsIconBadge(Icons.Outlined.Hub) },
+                summary = when (ApiConfig.tailnetMode) {
+                    Tailnet.Mode.OFF -> tr(S.connect_off)
+                    Tailnet.Mode.SYSTEM -> tr(S.connect_external_tailscale_app)
+                    Tailnet.Mode.BUILTIN -> when (Tailnet.phase(ctx)) {
+                        TsPhase.CONNECTED -> tr(S.connect_connected_3)
+                        TsPhase.SERVICE_OFF -> if (svcState == ServiceControl.State.BLOCKED) tr(S.overview_service_off) else tr(S.connect_on_demand)
+                        else -> Tailnet.line(ctx)
+                    }
+                },
                 onClick = { nav.go(Route.Remote) },
             )
             val pubChannel by com.kilon.agentvscreen.host.PublicAccess.channelFlow.collectAsState()
@@ -184,8 +193,8 @@ fun ConnectPage(tab: Boolean = false, bottom: androidx.compose.ui.unit.Dp = 0.dp
             }
             ArrowPreference(
                 title = tr(S.connect_cloud_public_mcp),
-                summary = if (pubOn) com.kilon.agentvscreen.host.PublicAccess.mcpUrl() ?: tr(S.connect_via, pubChannel.title)
-                    else tr(S.connect_for_cloud_mcp_clients_tailscale),
+                startAction = { SettingsIconBadge(Icons.Outlined.Public) },
+                summary = pubChannel.title,
                 endActions = {
                     Value(
                         pubStatus,
@@ -203,7 +212,8 @@ fun ConnectPage(tab: Boolean = false, bottom: androidx.compose.ui.unit.Dp = 0.dp
             )
         }
         Group {
-            ArrowPreference(title = tr(S.connect_tokens), onClick = { nav.go(Route.Tokens) })
+            ArrowPreference(title = tr(S.connect_tokens), startAction = { SettingsIconBadge(Icons.Outlined.Key) },
+                endActions = { Value(tokens.size.toString()) }, onClick = { nav.go(Route.Tokens) })
         }
         ConnectionSummary(steps) { editPort = true }
         } }
@@ -211,33 +221,58 @@ fun ConnectPage(tab: Boolean = false, bottom: androidx.compose.ui.unit.Dp = 0.dp
     if (editPort) PortDialog(onDone = { editPort = false; portShown = ApiConfig.port; refreshed++ })
 }
 
-internal fun levelLabel(level: String): String = com.kilon.agentvscreen.api.Policy.levelTitle(level)
-internal fun levelHint(level: String): String = com.kilon.agentvscreen.api.Policy.levelHint(level)
+internal fun levelLabel(level: String): String = Policy.levelTitle(level)
+internal fun levelHint(level: String): String = Policy.levelHint(level)
+
+internal fun levelIcon(level: String): ImageVector = when (level) {
+    Tokens.LOOK -> Icons.Outlined.Visibility
+    Tokens.CAREFUL -> Icons.Outlined.Shield
+    Tokens.FREE -> Icons.Outlined.VerifiedUser
+    Tokens.FREE_SYSTEM -> Icons.Outlined.AdminPanelSettings
+    Policy.CUSTOM -> Icons.Outlined.Tune
+    else -> Icons.Outlined.Shield
+}
+
+internal fun policyIcon(key: String): ImageVector = when (key) {
+    Policy.OPERATE -> Icons.Outlined.TouchApp
+    Policy.CAUTION -> Icons.Outlined.WarningAmber
+    Policy.DESTROY -> Icons.Outlined.DeleteForever
+    Policy.MONEY -> Icons.Outlined.Payments
+    Policy.SYSTEM -> Icons.Outlined.Settings
+    Policy.RATE -> Icons.Outlined.Speed
+    else -> Icons.Outlined.Tune
+}
+
+internal fun policySummary(level: String, changes: Int) = when {
+    Policy.PRESETS[level] == null -> tr(S.connect_custom)
+    changes == 0 -> tr(S.connect_same_as_the_level_preset)
+    else -> tr(S.connect_changed_2, changes)
+}
 
 /**
  * 2.0.0-beta8 (rainbow 00:52): an agent's table, one row per class of action, three choices per row. Rows changed
  * from the level's preset carry a small mark. [onChange] decides whether a change needs a fingerprint.
  */
 @Composable
-internal fun PolicyForm(table: Map<String, com.kilon.agentvscreen.api.Policy.Act>, preset: Map<String, com.kilon.agentvscreen.api.Policy.Act>?,
-                        publicOnly: Boolean, onChange: (String, com.kilon.agentvscreen.api.Policy.Act) -> Unit) {
+internal fun PolicyForm(table: Map<String, Policy.Act>, preset: Map<String, Policy.Act>?,
+                        publicOnly: Boolean, onChange: (String, Policy.Act) -> Unit) {
     val c = MiuixTheme.colorScheme
-    com.kilon.agentvscreen.api.Policy.ROWS.forEach { row ->
-        if (publicOnly && row.key == com.kilon.agentvscreen.api.Policy.SYSTEM) return@forEach
-        val cur = table[row.key] ?: com.kilon.agentvscreen.api.Policy.Act.ASK
+    Policy.ROWS.forEach { row ->
+        if (publicOnly && row.key == Policy.SYSTEM) return@forEach
+        val cur = table[row.key] ?: Policy.Act.ASK
         val changed = preset != null && preset[row.key] != cur
         Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
+                SettingsIconBadge(policyIcon(row.key))
                 Text(row.title, fontSize = 15.sp, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f))
                 if (changed) Text(tr(S.connect_changed), fontSize = 11.sp, color = c.primary,
                     modifier = Modifier.clip(RoundedCornerShape(50)).background(c.primary.copy(alpha = 0.12f)).padding(horizontal = 8.dp, vertical = 2.dp))
             }
-            Text(row.hint, fontSize = 12.sp, lineHeight = 17.sp, color = c.onSurfaceVariantSummary)
             Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(c.surfaceContainerHigh).padding(3.dp)) {
-                listOf(com.kilon.agentvscreen.api.Policy.Act.ALLOW, com.kilon.agentvscreen.api.Policy.Act.ASK, com.kilon.agentvscreen.api.Policy.Act.DENY).forEach { a ->
+                listOf(Policy.Act.ALLOW, Policy.Act.ASK, Policy.Act.DENY).forEach { a ->
                     val offered = a in row.choices
                     val on = a == cur
-                    val tint = when (a) { com.kilon.agentvscreen.api.Policy.Act.ALLOW -> Palette.takeover; com.kilon.agentvscreen.api.Policy.Act.ASK -> c.primary; else -> Palette.stopped }
+                    val tint = when (a) { Policy.Act.ALLOW -> Palette.takeover; Policy.Act.ASK -> c.primary; Policy.Act.DENY -> Palette.stopped }
                     Box(Modifier.weight(1f).clip(RoundedCornerShape(10.dp)).background(if (on) tint.copy(alpha = 0.18f) else Color.Transparent)
                         .clickable(enabled = offered && !on) { onChange(row.key, a) }.padding(vertical = 8.dp), contentAlignment = Alignment.Center) {
                         Text(a.title, fontSize = 13.sp, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal,
@@ -258,12 +293,10 @@ internal fun PolicyForm(table: Map<String, com.kilon.agentvscreen.api.Policy.Act
 fun NewAgentPage() {
     val host = LocalHost.current
     val nav = LocalNav.current
-    val ctx = LocalContext.current
-    val actx = ctx.applicationContext
+    val actx = LocalContext.current.applicationContext
     var where by rememberSaveable { mutableIntStateOf(com.kilon.agentvscreen.host.Access.lastWay()) }
     var how by rememberSaveable { mutableIntStateOf(0) }
-    var raw by remember { mutableStateOf(false) }
-    var level by rememberSaveable { mutableStateOf(com.kilon.agentvscreen.api.Tokens.FREE) }
+    var level by rememberSaveable { mutableStateOf(Tokens.FREE) }
     // Rows changed on top of the level (kept as JSON so it survives rotation).
     var customJson by rememberSaveable { mutableStateOf("{}") }
     val custom = remember(customJson) { com.kilon.agentvscreen.api.Policy.fromJson(runCatching { org.json.JSONObject(customJson) }.getOrNull()) }
@@ -366,7 +399,7 @@ fun NewAgentPage() {
         StrongConfirmActivity.open(actx, req.id)
     }
 
-    MiuixPage(tr(S.connect_connect_a_new_agent)) {
+    MiuixPage(tr(S.connect_connect_a_new_agent), resetScrollKey = step) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             steps.forEachIndexed { i, label ->
                 val on = i <= step
@@ -385,16 +418,18 @@ fun NewAgentPage() {
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp))
             }
             Group(tr(S.connect_permission_level)) {
-                com.kilon.agentvscreen.api.Tokens.LEVELS.forEach { lv ->
-                    RadioButtonPreference(title = levelLabel(lv), summary = levelHint(lv), selected = level == lv, onClick = {
-                        // Custom starts from what is on screen now; a preset starts clean.
-                        customJson = if (lv == com.kilon.agentvscreen.api.Policy.CUSTOM) com.kilon.agentvscreen.api.Policy.toJson(com.kilon.agentvscreen.api.Policy.table(level, custom)).toString() else "{}"
-                        level = lv
-                        if (lv == com.kilon.agentvscreen.api.Policy.CUSTOM) showTable = true
-                    })
+                Tokens.LEVELS.forEach { lv ->
+                    SelectRow(title = levelLabel(lv), icon = levelIcon(lv),
+                        summary = levelHint(lv), selected = level == lv, onClick = {
+                            // Custom starts from what is on screen now; a preset starts clean.
+                            customJson = if (lv == Policy.CUSTOM) Policy.toJson(Policy.table(level, custom)).toString() else "{}"
+                            level = lv
+                            if (lv == Policy.CUSTOM) showTable = true
+                        })
                 }
                 ArrowPreference(title = tr(S.connect_per_action_permissions),
-                    summary = if (custom.isEmpty() || level == com.kilon.agentvscreen.api.Policy.CUSTOM) tr(S.connect_same_as_the_level_preset) else tr(S.connect_changed_2, custom.size),
+                    startAction = { SettingsIconBadge(Icons.Outlined.Tune) },
+                    summary = policySummary(level, custom.size),
                     endActions = { Value(if (showTable) tr(S.connect_hide) else tr(S.connect_show)) }, onClick = { showTable = !showTable })
                 AnimatedVisibility(showTable) {
                     Column {
@@ -405,38 +440,35 @@ fun NewAgentPage() {
                         }
                     }
                 }
+                if (level != Policy.CUSTOM && custom.isNotEmpty()) BasicComponent(
+                    title = tr(S.connect_restore_the_preset, levelLabel(level)),
+                    startAction = { SettingsIconBadge(Icons.Outlined.Restore) }, onClick = { customJson = "{}" })
             }
-            Footnote(tr(S.connect_a_cloud_client_s_level))
         }
 
         if (step == 1) Group(tr(S.connect_where_the_agent_runs)) {
-            RadioButtonPreference(
+            SelectRow(
                 title = tr(S.connect_on_this_phone),
+                icon = Icons.Outlined.Smartphone,
                 summary = tr(S.connect_termux_operit_direct_to_127, ApiConfig.port),
                 selected = where == 0,
                 onClick = { where = 0 },
             )
-            RadioButtonPreference(
+            SelectRow(
                 title = tr(S.connect_other_device_tailscale),
+                icon = Icons.Outlined.Devices,
                 summary = tr(S.connect_computer_or_another_phone_over),
                 selected = where == 1,
                 onClick = { where = 1 },
             )
-            if (where == 1) Row(Modifier.fillMaxWidth().clickable { nav.go(Route.Remote) }.padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                    Text(tr(S.connect_tailscale_connection), fontSize = 16.sp, fontWeight = FontWeight.Medium)
-                    Text(remoteBase ?: tr(S.connect_connect_tailscale_first_to_copy),
-                        fontSize = 14.sp, fontFamily = if (remoteBase != null) FontFamily.Monospace else null, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
-                    DotLine(if (remoteReady) Palette.takeover else Palette.stopped, dot = 7.dp, firstLine = 19.dp) {
-                        Text(remember(ts, mode, remoteBase) { Tailnet.line(ctx) }, fontSize = 13.sp, lineHeight = 19.sp, color = if (remoteReady) Palette.takeover else Palette.stopped, maxLines = 1,
-                            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
-                    }
-                }
-                Icon(androidx.compose.material.icons.Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = MiuixTheme.colorScheme.onSurfaceVariantSummary)
-            }
-            RadioButtonPreference(
+            if (where == 1) ArrowPreference(title = tr(S.connect_tailscale_connection),
+                startAction = { SettingsIconBadge(Icons.Outlined.Hub) },
+                endActions = { Value(if (remoteReady) tr(S.connect_ready) else tr(S.connect_off), if (remoteReady) Palette.takeover else Palette.stopped) },
+                onClick = { nav.go(Route.Remote) })
+            SelectRow(
                 title = tr(S.connect_cloud_public_mcp_experimental),
-                summary = tr(S.connect_cloud_mcp_clients_via_tailscale),
+                icon = Icons.Outlined.Public,
+                summary = tr(S.connect_a_cloud_client_s_level),
                 selected = where == 2,
                 onClick = { where = 2 },
             )
@@ -453,10 +485,12 @@ fun NewAgentPage() {
             } else {
                 Group(tr(S.connect_how_it_connects)) {
                     listOf(
-                        Triple(tr(S.connect_shell), tr(S.connect_terminal_agents_installs_vscreen_and), 0),
-                        Triple("MCP", tr(S.connect_mcp_agents_config_and_ability), 1),
-                        Triple("HTTP", tr(S.connect_custom_http_clients_address_token), 2),
-                    ).forEach { (t, sub, i) -> RadioButtonPreference(title = t, summary = sub, selected = how == i, onClick = { how = i; raw = false }) }
+                        Triple(tr(S.connect_shell), tr(S.connect_terminal_agents_installs_vscreen_and), Icons.Outlined.Terminal),
+                        Triple("MCP", tr(S.connect_mcp_agents_config_and_ability), Icons.Outlined.Extension),
+                        Triple("HTTP", tr(S.connect_custom_http_clients_address_token), Icons.Outlined.Http),
+                    ).forEachIndexed { i, (t, sub, icon) ->
+                        SelectRow(title = t, icon = icon, summary = sub, selected = how == i, onClick = { how = i })
+                    }
                 }
                 Group(tr(S.connect_token)) {
                     val choices = listOf(tr(S.connect_permanent), tr(S.connect_30_days), tr(S.connect_7_days), tr(S.connect_1_day)) +
@@ -466,6 +500,7 @@ fun NewAgentPage() {
                         items = choices,
                         selectedIndex = lifetime,
                         title = tr(S.connect_valid_for),
+                        startAction = { SettingsIconBadge(Icons.Outlined.Timer) },
                         summary = if (oneTime) tr(S.connect_the_agent_must_exchange_it) else null,
                         onSelectedIndexChange = { lifetime = it },
                     )
@@ -496,106 +531,83 @@ fun NewAgentPage() {
         }
 
         if (step == 3) {
-            if (where == 2) {
-                // Feedback 1: the cloud also gets a message for the agent (config without a token + memory + remembered).
-                val url = cloudUrl.orEmpty()
-                if (url.isNotBlank()) {
-                    val msg = remember(url) { AgentGuide.onboardPublic(url) }
-                    Group(tr(S.connect_1_address_you_add_it)) {
-                        WrappableCode(url) { host.copy(tr(S.connect_public_mcp_url), url) }
-                        BasicComponent(title = tr(S.connect_copy_address), summary = tr(S.connect_for_clients_where_you_add),
-                            onClick = { host.copy(tr(S.connect_public_mcp_url), url) })
-                    }
-                    Group(tr(S.connect_2_setup_message)) {
-                        BasicComponent(title = tr(S.connect_so_the_agent_remembers_this),
-                            summary = tr(S.connect_agents_that_can_edit_their))
-                    }
-                    Column(Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
-                        PrimaryButton(onClick = { host.copy(tr(S.connect_setup_message), msg) }, modifier = Modifier.fillMaxWidth(), color = MiuixTheme.colorScheme.primary) {
-                            Text(tr(S.connect_copy_setup_message), color = MiuixTheme.colorScheme.onPrimary)
-                        }
-                    }
-                    Footnote(tr(S.connect_the_first_connection_opens_an))
-                    WizardStatus(where, null, openedAt)
-                    Group(tr(S.connect_preview)) {
-                        ArrowPreference(title = tr(S.connect_full_message), endActions = { Value(if (raw) tr(S.connect_hide) else tr(S.connect_show_2)) }, onClick = { raw = !raw })
-                        AnimatedVisibility(raw) { Code(msg) { host.copy(tr(S.connect_setup_message), msg) } }
-                    }
+            val cloud = where == 2
+            val url = cloudUrl.orEmpty()
+            val tok = made.orEmpty()
+            if ((cloud && url.isBlank()) || (!cloud && tok.isBlank())) {
+                Footnote(tr(S.connect_not_confirmed_yet_go_back))
+                return@MiuixPage
+            }
+            val useCode = !cloud && madeIsCode && !staticToken
+            val canCopy = if (cloud) pubEnabled else canCopyLocal
+            val message = remember(cloud, url, how, base, tok, useCode) {
+                when {
+                    cloud -> AgentGuide.onboardPublic(url)
+                    how == 1 -> AgentGuide.onboardMcp(base, tok)
+                    useCode && how == 2 -> AgentGuide.onboardHttpWithCode(base, tok)
+                    useCode -> AgentGuide.onboardWithCode(base, tok)
+                    how == 2 -> AgentGuide.onboardHttp(base, tok)
+                    else -> AgentGuide.onboard(base, tok)
                 }
-            } else {
-                val tok = made
-                val currentTok = madeId?.let { com.kilon.agentvscreen.api.Tokens.byId(it) }
-                if (tok == null) {
-                    Footnote(tr(S.connect_not_confirmed_yet_go_back))
-                } else {
-                    val useCode = madeIsCode && !staticToken
-                    val messageText = remember(how, base, tok, useCode) {
-                        when {
-                            how == 1 -> AgentGuide.onboardMcp(base, tok)
-                            useCode && how == 2 -> AgentGuide.onboardHttpWithCode(base, tok)
-                            useCode -> AgentGuide.onboardWithCode(base, tok)
-                            how == 2 -> AgentGuide.onboardHttp(base, tok)
-                            else -> AgentGuide.onboard(base, tok)
-                        }
+            }
+            fun copyMessage() = host.copy(tr(S.connect_setup_message), message, sensitive = !cloud)
+            Group {
+                val method = listOf(tr(S.connect_shell), "MCP", "HTTP")[how]
+                val location = if (where == 0) tr(S.connect_on_this_phone) else "Tailscale"
+                BasicComponent(title = if (cloud) tr(S.connect_cloud_public_mcp) else tr(S.connect_send_to, want),
+                    startAction = { SettingsIconBadge(Icons.Outlined.Link) },
+                    summary = if (cloud) pubChannel.title else "$location · $method · ${levelLabel(level)}")
+                if (useCode) {
+                    val tokens by Tokens.list.collectAsState()
+                    val pending = tokens.firstOrNull { it.id == madeId && it.isPending }
+                    if (pending != null) BasicComponent(title = tr(S.connect_setup_code_valid_10_minutes),
+                        startAction = { SettingsIconBadge(Icons.Outlined.Refresh) },
+                        endActions = { LinkButton(onClick = {
+                            made = com.kilon.agentvscreen.api.OnboardingCodes.issue(pending.id)
+                            com.kilon.agentvscreen.host.Audit.security("onboard_code_reissued", pending.name)
+                            host.say(tr(S.connect_new_setup_code_generated_valid))
+                        }) { Text(tr(S.connect_regenerate)) } })
+                }
+            }
+            CardAction(tr(S.connect_copy_setup_message), enabled = canCopy) { copyMessage() }
+            if (!cloud && !useCode) Footnote(tr(S.connect_the_token_is_shown_only))
+            WizardStatus(where, if (cloud) null else madeId, openedAt)
+            Group {
+                var raw by remember { mutableStateOf(false) }
+                ArrowPreference(title = tr(S.connect_preview_pieces), startAction = { SettingsIconBadge(Icons.Outlined.Preview) },
+                    endActions = { Value(if (raw) tr(S.connect_hide) else tr(S.connect_show)) },
+                    enabled = canCopy, onClick = { raw = !raw })
+                if (raw && canCopy) {
+                    Box(Modifier.heightIn(max = 220.dp).verticalScroll(rememberScrollState())) {
+                        Code(message) { copyMessage() }
                     }
-                    Group(tr(S.connect_send_to, want)) {
-                        BasicComponent(title = tr(S.connect_location), summary = if (where == 0) tr(S.connect_this_phone_127_0_0, ApiConfig.port) else tr(S.connect_other_device_tailscale_2, base))
-                        BasicComponent(title = tr(S.connect_level), summary = levelLabel(level))
-                        BasicComponent(title = tr(S.connect_method), summary = listOf(tr(S.connect_shell), "MCP", "HTTP")[how])
-                        if (useCode) {
-                            BasicComponent(
-                                title = tr(S.connect_setup_code_valid_10_minutes),
-                                summary = tr(S.connect_expires_after_one_use),
-                                endActions = {
-                                    if (currentTok?.isPending == true) LinkButton(onClick = {
-                                        made = com.kilon.agentvscreen.api.OnboardingCodes.issue(currentTok.id)
-                                        com.kilon.agentvscreen.host.Audit.security("onboard_code_reissued", currentTok.name)
-                                        host.say(tr(S.connect_new_setup_code_generated_valid))
-                                    }) { Text(tr(S.connect_regenerate)) }
-                                },
-                            )
-                        }
-                    }
-                    Column(Modifier.padding(horizontal = 12.dp, vertical = 12.dp)) {
-                        PrimaryButton(
-                            onClick = { host.copy(tr(S.connect_setup_message), messageText, sensitive = true) },
-                            enabled = canCopyLocal,
-                            modifier = Modifier.fillMaxWidth(),
-                            color = MiuixTheme.colorScheme.primary,
-                        ) {
-                            Text(tr(S.connect_copy_setup_message), color = MiuixTheme.colorScheme.onPrimary)
-                        }
-                    }
-                    WizardStatus(where, madeId, openedAt)
-                    Footnote(
-                        if (useCode) tr(S.connect_the_setup_code_is_valid)
-                        else tr(S.connect_the_token_is_shown_only),
-                    )
-                    Group(tr(S.connect_preview_pieces)) {
-                        val pieceText = remember(how, base, tok, useCode) {
-                            when {
-                                how == 0 && useCode -> ApiConfig.installLineForCode(base, tok)
-                                how == 0 -> ApiConfig.installLine(base, tok)
-                                how == 1 -> ApiConfig.mcpJson(base, tok)
-                                else -> messageText
-                            }
-                        }
-                        ArrowPreference(
-                            title = if (how == 0) tr(S.connect_install_command) else if (how == 1) tr(S.connect_mcp_config) else tr(S.connect_message_preview),
-                            endActions = { Value(if (raw) tr(S.connect_hide) else tr(S.connect_show_2)) },
-                            enabled = canCopyLocal,
-                            onClick = { raw = !raw },
-                        )
-                        AnimatedVisibility(raw && canCopyLocal) {
-                            Code(pieceText) { host.copy(if (how == 0) tr(S.connect_install_command) else if (how == 1) tr(S.connect_mcp_config) else tr(S.connect_setup_message), pieceText, sensitive = true) }
-                        }
-                        BasicComponent(title = tr(S.connect_ability_note), summary = tr(S.connect_paste_into_the_agent_s),
-                            endActions = {
-                                IconButton(onClick = { host.copy(tr(S.connect_ability_note), when (how) { 1 -> AgentGuide.memoryMcp(base); 2 -> AgentGuide.memoryHttp(base); else -> AgentGuide.memory(base) }) }, enabled = canCopyLocal) {
-                                    Icon(MiuixIcons.Copy, tr(S.connect_copy))
+                    val address = if (cloud) url else base
+                    BasicComponent(title = tr(S.connect_copy_address), summary = address,
+                        startAction = { SettingsIconBadge(Icons.Outlined.Link) },
+                        onClick = { host.copy(tr(if (cloud) S.connect_public_mcp_url else S.connect_address), address) })
+                    if (cloud || how != 2) {
+                        val label = tr(if (cloud || how == 1) S.connect_mcp_config else S.connect_install_command)
+                        BasicComponent(title = label, startAction = { SettingsIconBadge(Icons.Outlined.Code) },
+                            endActions = { Icon(MiuixIcons.Copy, tr(S.connect_copy)) }, onClick = {
+                                val piece = when {
+                                    cloud -> ApiConfig.mcpJsonPublic(url)
+                                    how == 1 -> ApiConfig.mcpJson(base, tok)
+                                    useCode -> ApiConfig.installLineForCode(base, tok)
+                                    else -> ApiConfig.installLine(base, tok)
                                 }
+                                host.copy(label, piece, sensitive = !cloud)
                             })
                     }
+                    BasicComponent(title = tr(S.connect_ability_note), startAction = { SettingsIconBadge(Icons.Outlined.Description) },
+                        endActions = { Icon(MiuixIcons.Copy, tr(S.connect_copy)) }, onClick = {
+                            val note = when {
+                                cloud -> AgentGuide.memoryMcp()
+                                how == 1 -> AgentGuide.memoryMcp(base)
+                                how == 2 -> AgentGuide.memoryHttp(base)
+                                else -> AgentGuide.memory(base)
+                            }
+                            host.copy(tr(S.connect_ability_note), note)
+                        })
                 }
             }
         }
@@ -624,10 +636,10 @@ private fun WizardStatus(where: Int, madeId: String?, openedAt: Long) {
         pairing != null -> tr(S.connect_pairing_request_received_waiting_for) to Palette.standby
         else -> tr(S.connect_waiting_for_the_agent_to) to MiuixTheme.colorScheme.onSurfaceVariantSummary
     }
-    Group(tr(S.connect_status)) {
-        BasicComponent(title = text, summary = if (joined == null) tr(S.connect_the_agent_may_need_a) else null,
-            endActions = { Dot(color, 8.dp) })
-        if (pairing != null && joined == null) BasicComponent(title = tr(S.connect_check_the_pairing_code_and),
+    Group {
+        DotLine(color, Modifier.fillMaxWidth().padding(16.dp)) { Text(text, fontSize = 15.sp, lineHeight = 22.sp) }
+        if (pairing != null && joined == null) ArrowPreference(title = tr(S.connect_check_the_pairing_code_and),
+            startAction = { SettingsIconBadge(Icons.Outlined.Link) },
             summary = tr(S.connect_pairing_code, pairing.pairingCode),
             onClick = { StrongConfirmActivity.open(ctx, pairing.id) })
     }
@@ -649,19 +661,19 @@ fun AgentPage(id: String) {
     val approvals by com.kilon.agentvscreen.host.StrongConfirm.approvals.collectAsState()
     val token = remember(tokens, id) { tokens.firstOrNull { it.id == id } }
     val l = agents[id] ?: AgentLedger.Snapshot()
-    var n by remember { mutableStateOf(com.kilon.agentvscreen.api.Agents.name(id)) }
-    var sure by remember { mutableStateOf(false) }
+    val name = com.kilon.agentvscreen.api.Agents.name(id)
+    var n by remember(id) { mutableStateOf(name) }
+    var sure by remember(id) { mutableStateOf(false) }
+    var details by remember(id) { mutableStateOf(false) }
+    var rename by remember(id) { mutableStateOf(false) }
     var freshCode by remember(id) { mutableStateOf<String?>(null) }
-    MiuixPage(com.kilon.agentvscreen.api.Agents.name(id)) {
-        Group { AgentCard(id, l) {} }
-        val k = keptOf(l)
-        InfoCard(if (k == Kept.CAME_BACK) Palette.takeover else if (k == Kept.CONNECTED) Palette.stopped else Palette.standby,
-            when (k) { Kept.CAME_BACK -> tr(S.connect_saved_still_in_use); Kept.SAVED -> tr(S.connect_ability_note_saved); Kept.CONNECTED -> tr(S.connect_save_location_not_confirmed); Kept.NONE -> tr(S.connect_never_connected) },
-            remember(l, id) { keptText(id, l) })
+    MiuixPage(name) {
+        Group { AgentCard(id, l, showName = false) { details = true } }
         if (token != null && token.isPending) {
             Group(tr(S.connect_setup_code_not_used_yet)) {
                 BasicComponent(
                     title = tr(S.connect_regenerate_setup_code_10_min),
+                    startAction = { SettingsIconBadge(Icons.Outlined.Refresh) },
                     summary = tr(S.connect_the_earlier_code_stops_working),
                     onClick = {
                         freshCode = com.kilon.agentvscreen.api.OnboardingCodes.issue(token.id)
@@ -672,17 +684,17 @@ fun AgentPage(id: String) {
                 freshCode?.let { code ->
                     BasicComponent(
                         title = tr(S.connect_copy_setup_message_shell),
-                        summary = tr(S.connect_includes_the_setup_code_10),
+                        startAction = { SettingsIconBadge(Icons.Outlined.Terminal) },
                         onClick = { host.copy(tr(S.connect_setup_message), AgentGuide.onboardWithCode(ApiConfig.baseUrl, code), sensitive = true) },
                     )
                     BasicComponent(
                         title = tr(S.connect_copy_setup_message_http),
-                        summary = tr(S.connect_for_agents_that_only_send),
+                        startAction = { SettingsIconBadge(Icons.Outlined.Http) },
                         onClick = { host.copy(tr(S.connect_setup_message), AgentGuide.onboardHttpWithCode(ApiConfig.baseUrl, code), sensitive = true) },
                     )
                     BasicComponent(
                         title = tr(S.connect_copy_setup_code_only),
-                        summary = tr(S.connect_paste_into_operit_or_similar),
+                        startAction = { SettingsIconBadge(Icons.Outlined.Key) },
                         onClick = { host.copy(tr(S.connect_setup_code), code, sensitive = true) },
                     )
                 }
@@ -713,12 +725,13 @@ fun AgentPage(id: String) {
             }
             Group(tr(S.connect_permission_level)) {
                 allowed.forEach { lv ->
-                    RadioButtonPreference(
+                    SelectRow(
                         title = levelLabel(lv),
+                        icon = levelIcon(lv),
                         summary = levelHint(lv),
                         selected = token.level == lv,
                         onClick = {
-                            if (lv == token.level) return@RadioButtonPreference
+                            if (lv == token.level) return@SelectRow
                             apply(lv, if (lv == com.kilon.agentvscreen.api.Policy.CUSTOM) token.policy else emptyMap(), levelLabel(lv))
                         },
                     )
@@ -729,7 +742,8 @@ fun AgentPage(id: String) {
             var showTable by rememberSaveable(id) { mutableStateOf(false) }
             Group {
                 ArrowPreference(title = tr(S.connect_per_action_permissions),
-                    summary = if (preset == null) tr(S.connect_custom) else if (token.custom.isEmpty()) tr(S.connect_same_as_the_level_preset) else tr(S.connect_changed_2, token.custom.size),
+                    startAction = { SettingsIconBadge(Icons.Outlined.Tune) },
+                    summary = policySummary(token.level, token.custom.size),
                     endActions = { Value(if (showTable) tr(S.connect_hide) else tr(S.connect_show)) }, onClick = { showTable = !showTable })
                 AnimatedVisibility(showTable) { Column {
                 PolicyForm(token.policy, preset, token.publicOnly) { k, a ->
@@ -738,18 +752,18 @@ fun AgentPage(id: String) {
                 }
                 } }
                 if (preset != null && token.custom.isNotEmpty()) BasicComponent(title = tr(S.connect_restore_the_preset, levelLabel(token.level)),
-                    summary = tr(S.connect_undo_the_changed_rows, token.custom.size),
+                    startAction = { SettingsIconBadge(Icons.Outlined.Restore) },
                     onClick = { apply(token.level, emptyMap(), tr(S.connect_restore_preset)) })
             }
             // Feedback 2: "no confirmations for 30 minutes" is a temporary action here, not a setting.
-            if (token.act(com.kilon.agentvscreen.api.Policy.OPERATE) != com.kilon.agentvscreen.api.Policy.Act.DENY) Group {
+            if (token.trusted || token.act(Policy.OPERATE) != Policy.Act.DENY) Group {
                 run {
                     val fmt = remember { java.text.SimpleDateFormat("HH:mm", java.util.Locale.ROOT) }
                     if (token.trusted) BasicComponent(title = tr(S.connect_payments_without_confirmation_until, fmt.format(java.util.Date(token.trustUntil))),
-                        summary = tr(S.connect_confirmation_resumes_when_it_ends),
+                        startAction = { SettingsIconBadge(Icons.Outlined.Payments) },
                         endActions = { LinkButton(onClick = { T.trust(id, 0); com.kilon.agentvscreen.host.Audit.security("trust_end", token.name) }) { Text(tr(S.connect_end_now)) } })
                     else ArrowPreference(title = tr(S.connect_no_confirmation_for_payments_30),
-                        summary = tr(S.connect_requires_a_fingerprint_apps_set),
+                        startAction = { SettingsIconBadge(Icons.Outlined.Payments) },
                         onClick = {
                             val req = com.kilon.agentvscreen.host.StrongConfirm.createUiRequest(actx, com.kilon.agentvscreen.host.Risk.TRUST_SET, token,
                                 tr(S.connect_payments_without_confirmation_for_30, token.name)) {
@@ -764,26 +778,48 @@ fun AgentPage(id: String) {
             if (grants.isNotEmpty()) Group(tr(S.connect_active_temporary_allowances)) {
                 FoldedRows(grants) { g ->
                     BasicComponent(title = grantTitle(g.risk), summary = grantRange(g),
+                        startAction = { SettingsIconBadge(Icons.Outlined.Timer) },
                         endActions = { LinkButton(onClick = { com.kilon.agentvscreen.host.StrongConfirm.revoke(g) }) { Text(tr(S.connect_revoke), color = MiuixTheme.colorScheme.error) } })
                 }
             }
         }
-        Group(tr(S.connect_name)) {
-            AvsField(value = n, onValueChange = { n = it.take(24) }, placeholder = tr(S.connect_name),
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp))
-            val can = n.isNotBlank() && n.trim() != com.kilon.agentvscreen.api.Agents.name(id)
-            Text(tr(S.connect_save_name), fontSize = 15.sp, color = if (can) MiuixTheme.colorScheme.primary else MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                modifier = Modifier.fillMaxWidth().clickable(enabled = can) { com.kilon.agentvscreen.api.Tokens.rename(id, n.trim()) }.padding(horizontal = 16.dp, vertical = 14.dp))
+        Group {
+            ArrowPreference(title = tr(S.connect_rename), startAction = { SettingsIconBadge(Icons.Outlined.Edit) },
+                onClick = { n = name; rename = true; sure = false })
+            if (!main) BasicComponent(
+                title = if (sure) tr(S.connect_tap_again_to_confirm) else tr(S.connect_remove_this_agent),
+                startAction = { SettingsIconBadge(Icons.Outlined.PersonRemove) },
+                summary = if (sure) tr(S.connect_its_token_stops_working_at) else null,
+                onClick = {
+                    if (!sure) sure = true else {
+                        Thread { com.kilon.agentvscreen.api.Agents.forget(actx, id) }.start()
+                        com.kilon.agentvscreen.host.Audit.security("revoke", name); nav.back()
+                    }
+                })
         }
-        if (!main) Group {
-            Column(Modifier.fillMaxWidth().clickable {
-                if (!sure) sure = true else {
-                    Thread { com.kilon.agentvscreen.api.Agents.forget(actx, id) }.start()
-                    com.kilon.agentvscreen.host.Audit.security("revoke", n); nav.back()
+    }
+    if (rename) GlassDialog(onDismissRequest = { rename = false }, title = { DialogTitle(tr(S.connect_rename)) },
+        text = { AvsField(value = n, onValueChange = { n = it.take(24) }, placeholder = tr(S.connect_name)) },
+        confirmButton = { LinkButton(enabled = n.isNotBlank() && n.trim() != name,
+            onClick = { Tokens.rename(id, n.trim()); rename = false }) { Text(tr(S.connect_save_name)) } },
+        dismissButton = { LinkButton(onClick = { rename = false }) { Text(tr(S.app_picker_cancel)) } })
+    OverlayBottomSheet(show = details, title = tr(S.connect_status), onDismissRequest = { details = false }) {
+        val ack = AgentLedger.ackVersion(id)
+        Column(Modifier.heightIn(max = 520.dp).verticalScroll(rememberScrollState()).padding(bottom = 24.dp)) {
+            BasicComponent(title = tr(S.connect_last_connection), summary = connectionSource(l))
+            BasicComponent(title = tr(S.connect_last_reuse), summary = if (l.cameBack) agentFmt.format(java.util.Date(l.lastComebackAt)) else "—",
+                endActions = { Value("×${l.comebacks}") })
+            SelectionContainer {
+                BasicComponent(title = tr(S.connect_note_location), summary = l.rememberedWhere?.takeIf { l.remembered } ?: tr(S.connect_save_location_not_confirmed))
+            }
+            BasicComponent(title = tr(S.connect_ack_version), summary = if (ack > 0) com.kilon.agentvscreen.api.AgentNews.nameOf(ack) else tr(S.settings_unknown))
+            BasicComponent(title = tr(S.settings_current_version, BuildConfig.VERSION_NAME))
+            if (token != null && !token.expired && !token.revoked && !token.isPending && (!l.remembered || ack < BuildConfig.VERSION_CODE)) {
+                // A private token cannot be recovered. Refresh the note using the agent's own saved connection.
+                CardAction(tr(S.connect_recopy_message)) {
+                    val url = if (token.publicOnly) com.kilon.agentvscreen.host.PublicAccess.mcpUrl() else null
+                    host.copy(tr(S.connect_setup_message), if (!url.isNullOrBlank()) AgentGuide.onboardPublic(url) else tr(S.connect_refresh_note))
                 }
-            }.padding(horizontal = 16.dp, vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                Text(if (sure) tr(S.connect_tap_again_to_confirm) else tr(S.connect_remove_this_agent), fontSize = 15.sp, color = MiuixTheme.colorScheme.error)
-                Text(tr(S.connect_its_token_stops_working_at), fontSize = 13.sp, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
             }
         }
     }
@@ -814,6 +850,13 @@ internal fun grantRange(g: com.kilon.agentvscreen.host.StrongConfirm.Approval): 
     else tr(S.connect_today_until, fmt.format(java.util.Date(g.until)))
 }
 
+/** Idle displays keep their last owner. Only an active, agent-controlled turn can be handed over. */
+internal fun activeAgentOwner(id: String, s: BackgroundOperation.State, turns: Set<String>): String? =
+    s.ownerSessionId?.takeIf { owner ->
+        s.displayId != null && owner in turns && !ManualScreen.isManual(owner) &&
+            s.takeoverSessionId == null && !s.userStopped && com.kilon.agentvscreen.api.Agents.ofSession(owner) == id
+    }
+
 /**
  * 1.4.0-beta11 (rainbow: with several agents, can the user manage them quickly?). What this agent has going on the
  * phone now, each with the tap that ends it: its bookings, its watches, what it waits on from the user, and its records.
@@ -831,14 +874,26 @@ private fun AgentNow(id: String) {
     val given by com.kilon.agentvscreen.core.VScreenOwnership.given.collectAsState()
     val waits = open.count { mine(it.session) } + given.values.count { mine(it.session) }
     val s by BackgroundOperation.state.collectAsState()
-    val using = mine(s.ownerSessionId) && s.displayId != null
-    Group(tr(S.connect_now)) {
-        if (using) DotLine(Palette.brand, Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp)) {
-            Text(tr(S.connect_using_the_screen_now), fontSize = 15.sp, lineHeight = 22.sp)
+    val turns by BackgroundOperation.activeTurns.collectAsState()
+    val owner = activeAgentOwner(id, s, turns)
+    Group(if (owner == null && waits == 0 && books.isEmpty() && watches.isEmpty()) null else tr(S.connect_now)) {
+        if (owner != null) Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            DotLine(Palette.brand, Modifier.weight(1f)) {
+                Text(tr(S.connect_using_the_screen_now), fontSize = 15.sp, lineHeight = 22.sp)
+            }
+            LinkButton(onClick = {
+                Thread({
+                    if (activeAgentOwner(id, BackgroundOperation.state.value, BackgroundOperation.activeTurns.value) == owner) {
+                        BackgroundOperation.releaseOwnerForHandover(owner)
+                    }
+                }, "vscreen-handover").apply { isDaemon = true }.start()
+            }) { Text(tr(S.connect_end_turn), color = MiuixTheme.colorScheme.error) }
         }
-        if (waits > 0) ArrowPreference(title = tr(S.connect_waiting_for_you, waits), summary = tr(S.connect_at_the_top_of_the), onClick = { nav.tab(0) })
+        if (waits > 0) ArrowPreference(title = tr(S.connect_waiting_for_you, waits),
+            startAction = { SettingsIconBadge(Icons.Outlined.QuestionAnswer) }, onClick = { nav.tab(0) })
         FoldedRows(books) { e ->
             Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 10.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                SettingsIconBadge(Icons.Outlined.Alarm)
                 Column(Modifier.weight(1f)) {
                     Text(tr(S.connect_schedule, e.name), fontSize = 15.sp)
                     Text(e.spec.describe(), fontSize = 13.sp, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
@@ -849,6 +904,7 @@ private fun AgentNow(id: String) {
         }
         FoldedRows(watches) { l ->
             Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 10.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                SettingsIconBadge(Icons.Outlined.Visibility)
                 Column(Modifier.weight(1f)) {
                     Text(tr(S.connect_watch, l.spec.name), fontSize = 15.sp)
                     Text(l.status, fontSize = 13.sp, color = MiuixTheme.colorScheme.onSurfaceVariantSummary, maxLines = 2)
@@ -857,10 +913,8 @@ private fun AgentNow(id: String) {
                     modifier = Modifier.clip(RoundedCornerShape(50)).clickable { com.kilon.agentvscreen.core.VScreenRules.stop(l.spec.agentId, l.spec.name, tr(S.connect_stopped_by_the_user_in)); tick++ }.padding(horizontal = 12.dp, vertical = 8.dp))
             }
         }
-        if (!using && waits == 0 && books.isEmpty() && watches.isEmpty())
-            Text(tr(S.connect_not_using_the_background_screen), fontSize = 14.sp, color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp))
-        ArrowPreference(title = tr(S.connect_its_records), onClick = { RecordsWho.value = id; nav.tab(TAB_RECORDS) })
+        ArrowPreference(title = tr(S.connect_its_records), startAction = { SettingsIconBadge(Icons.Outlined.History) },
+            onClick = { RecordsWho.value = id; nav.tab(TAB_RECORDS) })
     }
 }
 
@@ -892,76 +946,41 @@ fun InfoCard(color: Color, title: String, body: String = "") {
 
 /** One action under a card: a full-width button, primary or plain. */
 @Composable
-private fun CardAction(text: String, primary: Boolean = true, onClick: () -> Unit) =
-    PrimaryButton(onClick = onClick, modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp), color = if (primary) MiuixTheme.colorScheme.primary else null) {
+private fun CardAction(text: String, primary: Boolean = true, enabled: Boolean = true, onClick: () -> Unit) =
+    PrimaryButton(onClick = onClick, enabled = enabled, modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp), color = if (primary) MiuixTheme.colorScheme.primary else null) {
         Text(text, color = if (primary) MiuixTheme.colorScheme.onPrimary else MiuixTheme.colorScheme.onSurface)
     }
 
-/**
- * 1.4.0-beta8 (rainbow: rework the remember part). What the app knows about an agent is three facts in order, each
- * seen, never guessed: it connected (installed or first call), it said where it saved the note (`vscreen remember`),
- * and it came back on its own in a later conversation (a call after a long silence). The card shows the three as
- * steps; what the current step means and what to do sits in the agent's detail (tap), not under every card.
- */
-internal enum class Kept { NONE, CONNECTED, SAVED, CAME_BACK }
-
-internal fun keptOf(l: AgentLedger.Snapshot): Kept = when {
-    l.cameBack -> Kept.CAME_BACK
-    l.remembered -> Kept.SAVED
-    l.used -> Kept.CONNECTED
-    else -> Kept.NONE
-}
-
 private val agentFmt get() = java.text.SimpleDateFormat(tr(S.connect_mmm_d_hh_mm), if (I18n.en) java.util.Locale.US else java.util.Locale.CHINA)
 
-/** What the agent's current step means, and the one thing to do about it (the detail dialog). */
-internal fun keptText(id: String, l: AgentLedger.Snapshot): String {
-    fun at(t: Long) = agentFmt.format(java.util.Date(t))
-    val main = when (keptOf(l)) {
-        Kept.CAME_BACK -> tr(S.connect_the_ability_note_is_saved, l.comebacks, at(l.lastComebackAt)) +
-            (l.rememberedWhere?.let { tr(S.connect_saved_in, it) } ?: "")
-        Kept.SAVED -> tr(S.connect_it_says_it_saved_the, l.rememberedWhere, at(l.rememberedAt))
-        Kept.CONNECTED -> tr(S.connect_connected_but_the_agent_has, at(l.installAt))
-        Kept.NONE -> tr(S.connect_not_connected_yet_send_the)
-    }
-    val ack = AgentLedger.ackVersion(id)
-    val ver = if (!l.used || ack >= BuildConfig.VERSION_CODE) "" else "\n\n" + (
-        if (ack <= 0) tr(S.connect_the_version_of_the_saved)
-        else tr(S.connect_its_note_is_from_its, com.kilon.agentvscreen.api.AgentNews.nameOf(ack)))
-    return main + ver
+private fun connectionSource(l: AgentLedger.Snapshot): String {
+    val at = maxOf(l.lastCallAt, l.installAt)
+    if (at == 0L) return tr(S.connect_never_connected)
+    return tr(if (l.lastRemoteAt > l.lastLocalAt) S.connect_another_device_last else S.connect_this_phone_last, agentFmt.format(java.util.Date(at)))
 }
 
 @Composable
-private fun AgentCard(id: String, l: AgentLedger.Snapshot, edit: () -> Unit) {
-    fun at(t: Long) = agentFmt.format(java.util.Date(t))
-    val way = when {
-        l.lastCallAt == 0L -> tr(S.connect_never_connected)
-        l.lastRemoteAt > l.lastLocalAt -> tr(S.connect_another_device_last, at(l.lastCallAt))
-        else -> tr(S.connect_this_phone_last, at(l.lastCallAt))
-    }
-    val k = keptOf(l)
+internal fun StatusChip(text: String, color: Color) {
+    Text(text, fontSize = 12.sp, color = color, modifier = Modifier.clip(RoundedCornerShape(50))
+        .background(color.copy(alpha = 0.12f)).padding(horizontal = 9.dp, vertical = 3.dp))
+}
+
+@Composable
+private fun AgentCard(id: String, l: AgentLedger.Snapshot, showName: Boolean = true, edit: () -> Unit) {
+    val way = connectionSource(l)
     Column(Modifier.fillMaxWidth().clickable(onClick = edit).padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text(com.kilon.agentvscreen.api.Agents.name(id), fontSize = 16.sp, fontWeight = FontWeight.Medium, maxLines = 1, softWrap = false, modifier = Modifier.scrollIfLong())
-                Text(way, fontSize = 13.sp, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
+                if (showName) Text(com.kilon.agentvscreen.api.Agents.name(id), fontSize = 16.sp, fontWeight = FontWeight.Medium, maxLines = 1, softWrap = false, modifier = Modifier.scrollIfLong())
+                Text(way, fontSize = if (showName) 13.sp else 15.sp, color = if (showName) MiuixTheme.colorScheme.onSurfaceVariantSummary else MiuixTheme.colorScheme.onSurface)
             }
             Icon(androidx.compose.material.icons.Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = MiuixTheme.colorScheme.onSurfaceVariantSummary)
         }
-        // 2.0.4-beta3: an agent that never connected shows no progress chips ("○ 已连接" read as connected);
-        // its subtitle already says it has not connected.
-        if (k != Kept.NONE) Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            // 1.4.0-beta10 (rainbow: "自己再用" meant nothing and never lit): two facts the user can check, connected and
-            // the note saved. Whether it later came back on its own is said in words on the agent's page, with when.
-            listOf(Kept.CONNECTED to tr(S.connect_connected_3), Kept.SAVED to tr(S.connect_ability_note_saved)).forEach { (step, label) ->
-                val done = k.ordinal >= step.ordinal
-                val c = if (done) MiuixTheme.colorScheme.primary else MiuixTheme.colorScheme.onSurfaceVariantSummary
-                Row(Modifier.clip(RoundedCornerShape(50)).background(c.copy(alpha = if (done) 0.14f else 0.06f)).padding(horizontal = 10.dp, vertical = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically) {
-                    Text(if (done) "✓ " else "○ ", fontSize = 12.sp, color = c)
-                    Text(label, fontSize = 12.sp, color = c)
-                }
-            }
+        if (l.used) FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            StatusChip(tr(S.connect_connected_3), Palette.takeover)
+            if (l.remembered) StatusChip(tr(S.public_guide_saved), MiuixTheme.colorScheme.primary)
+            if (l.cameBack) StatusChip("×${l.comebacks}", MiuixTheme.colorScheme.primary)
+            if (AgentLedger.ackVersion(id) < BuildConfig.VERSION_CODE) StatusChip(tr(S.connect_update), Palette.standby)
         }
     }
 }
@@ -975,38 +994,46 @@ fun RemotePage() {
     var mode by remember { mutableStateOf(ApiConfig.tailnetMode) }
     var advanced by remember { mutableStateOf(false) }
     val remoteBase = rememberRemoteBase(mode)
-    val M = Tailnet.Mode.entries
+    fun switchTo(next: Tailnet.Mode) {
+        if (mode == next) return
+        mode = next
+        ApiConfig.tailnetMode = next
+        HostService.server?.start(ApiConfig.port)
+        Tailnet.sync(ctx.applicationContext)
+    }
     fun open(url: String) { runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } }
 
-    MiuixPage(tr(S.connect_remote_access), subtitle = tr(S.connect_only_from_your_own_tailscale)) {
+    MiuixPage(tr(S.connect_remote_access)) {
         HoldServiceWhileShown("remote")
         Group(tr(S.connect_mode)) {
-            listOf(
-                tr(S.connect_off_2) to tr(S.connect_only_agents_on_this_phone),
-                tr(S.connect_built_in_tailscale) to tr(S.connect_no_tailscale_app_needed),
-                tr(S.connect_external_tailscale_app) to tr(S.connect_uses_the_tailscale_app_already),
-            ).forEachIndexed { i, (t, sub) ->
-                RadioButtonPreference(title = t, summary = sub, selected = mode == M[i], onClick = {
-                    if (mode != M[i]) {
-                        mode = M[i]; ApiConfig.tailnetMode = M[i]
-                        HostService.server?.start(ApiConfig.port)
-                        Tailnet.sync(ctx.applicationContext)
-                    }
-                })
+            Tailnet.Mode.entries.forEach { option ->
+                val (title, hint, icon) = when (option) {
+                    Tailnet.Mode.OFF -> Triple(S.connect_off_2, S.connect_only_agents_on_this_phone, Icons.Outlined.LinkOff)
+                    Tailnet.Mode.BUILTIN -> Triple(S.connect_built_in_tailscale, S.connect_no_tailscale_app_needed, Icons.Outlined.Hub)
+                    Tailnet.Mode.SYSTEM -> Triple(S.connect_external_tailscale_app, S.connect_uses_the_tailscale_app_already, Icons.Outlined.OpenInNew)
+                }
+                SelectRow(title = tr(title), summary = tr(hint), icon = icon,
+                    selected = mode == option, onClick = { switchTo(option) })
             }
         }
         when (mode) {
-            Tailnet.Mode.BUILTIN -> Group(tr(S.connect_state)) { BuiltinState(ts, host, ::open) { m -> mode = m; ApiConfig.tailnetMode = m; HostService.server?.start(ApiConfig.port); Tailnet.sync(ctx.applicationContext) } }
-            Tailnet.Mode.SYSTEM -> Group(tr(S.connect_state)) {
-                if (remoteBase == null) InfoCard(Palette.stopped, tr(S.connect_no_tailscale_address_yet),
-                    tr(S.connect_install_and_log_in_to))
-                else InfoCard(Palette.takeover, tr(S.connect_connected_through_the_tailscale_app), tr(S.connect_address) + " $remoteBase")
+            Tailnet.Mode.BUILTIN -> Group { BuiltinState(ts, host, ::open, ::switchTo) }
+            Tailnet.Mode.SYSTEM -> Group {
+                if (remoteBase == null) ArrowPreference(title = tr(S.connect_no_tailscale_address_yet),
+                    startAction = { SettingsIconBadge(Icons.Outlined.OpenInNew) },
+                    onClick = {
+                        val launch = ctx.packageManager.getLaunchIntentForPackage("com.tailscale.ipn")
+                        if (launch != null) ctx.startActivity(launch) else open("https://tailscale.com/download/android")
+                    })
+                else BasicComponent(title = tr(S.connect_connected_through_the_tailscale_app), summary = remoteBase,
+                    startAction = { Dot(Palette.takeover, 8.dp) },
+                    endActions = { IconButton(onClick = { host.copy(tr(S.connect_address), remoteBase) }) { Icon(MiuixIcons.Copy, tr(S.connect_copy)) } })
             }
             else -> {}
         }
         if (mode == Tailnet.Mode.BUILTIN && Tailnet.available(ctx)) {
             Group {
-                ArrowPreference(title = tr(S.connect_advanced), summary = tr(S.connect_own_server_headscale_auth_key), onClick = { advanced = true })
+                ArrowPreference(title = tr(S.connect_advanced), startAction = { SettingsIconBadge(Icons.Outlined.Tune) }, onClick = { advanced = true })
             }
         }
         if (mode != Tailnet.Mode.OFF) Group(tr(S.connect_safety), padded = true) { RemoteSafety() }
@@ -1017,10 +1044,16 @@ fun RemotePage() {
         var ctl by remember { mutableStateOf(ApiConfig.tailnetControlUrl ?: "") }
         val problem = ApiConfig.controlUrlProblem(ctl)
         Column(Modifier.padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            AvsField(value = ctl, onValueChange = { ctl = it }, title = tr(S.connect_control_server), placeholder = tr(S.connect_blank_tailscale_s_own))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                SettingsIconBadge(Icons.Outlined.Dns)
+                AvsField(value = ctl, onValueChange = { ctl = it }, title = tr(S.connect_control_server), placeholder = tr(S.connect_blank_tailscale_s_own))
+            }
             Text(problem ?: ApiConfig.normalizeControlUrl(ctl)?.let { tr(S.connect_will_use, it) } ?: tr(S.connect_using_tailscale_s_own_server),
                 fontSize = 12.sp, color = if (problem != null) Palette.stopped else MiuixTheme.colorScheme.onSurfaceVariantSummary, modifier = Modifier.padding(horizontal = 12.dp))
-            AvsField(value = key, onValueChange = { key = it }, title = tr(S.connect_auth_key_optional), placeholder = tr(S.connect_instead_of_the_web_login))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                SettingsIconBadge(Icons.Outlined.Key)
+                AvsField(value = key, onValueChange = { key = it }, title = tr(S.connect_auth_key_optional), placeholder = tr(S.connect_instead_of_the_web_login))
+            }
             Text(tr(S.connect_each_server_keeps_its_own),
                 fontSize = 12.sp, lineHeight = 17.sp, color = MiuixTheme.colorScheme.onSurfaceVariantSummary, modifier = Modifier.padding(horizontal = 12.dp))
             PrimaryButton(onClick = {
@@ -1040,110 +1073,117 @@ private fun VpnGuide(host: AppHost, switchTo: (Tailnet.Mode) -> Unit) {
     val ctx = LocalContext.current
     val hasApp = remember { runCatching { ctx.packageManager.getPackageInfo("com.tailscale.ipn", 0); true }.getOrDefault(false) }
     var how by remember { mutableStateOf(false) }
-    InfoCard(Palette.standby, tr(S.connect_another_vpn_is_active_on),
-        tr(S.connect_a_vpn_on_this_phone))
-    if (hasApp) ArrowPreference(title = tr(S.connect_use_the_tailscale_app_on),
-        summary = tr(S.connect_it_is_installed_open_it),
-        endActions = { Value(tr(S.connect_switch)) }, onClick = { switchTo(Tailnet.Mode.SYSTEM) })
-    ArrowPreference(title = tr(S.connect_let_the_vpn_skip_this, if (hasApp) "②" else "①"),
-        summary = tr(S.connect_in_your_vpn_proxy_app),
-        endActions = { Value(if (how) tr(S.connect_hide) else tr(S.connect_how_to)) }, onClick = { how = !how })
-    if (how) Column(Modifier.padding(horizontal = 16.dp, vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        listOf(tr(S.connect_open_your_vpn_or_proxy),
-            tr(S.connect_find_per_app_proxy_app),
-            tr(S.connect_set_agent_vscreen_to_direct),
-            tr(S.connect_return_here_it_connects_automatically)).forEachIndexed { i, t ->
-            Text("${i + 1}. $t", fontSize = 13.sp, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
+    ArrowPreference(title = tr(S.connect_another_vpn_is_active_on), startAction = { SettingsIconBadge(Icons.Outlined.VpnLock) },
+        endActions = { Value(tr(S.connect_how_to)) }, onClick = { how = true })
+    if (hasApp) CardAction(tr(S.connect_external_tailscale_app)) { switchTo(Tailnet.Mode.SYSTEM) }
+    OverlayBottomSheet(show = how, title = tr(S.connect_how_to), onDismissRequest = { how = false }) {
+        Column(Modifier.heightIn(max = 520.dp).verticalScroll(rememberScrollState()).padding(bottom = 24.dp)) {
+            if (hasApp) ArrowPreference(title = tr(S.connect_use_the_tailscale_app_on),
+                startAction = { SettingsIconBadge(Icons.Outlined.OpenInNew) }, summary = tr(S.connect_it_is_installed_open_it),
+                onClick = { how = false; switchTo(Tailnet.Mode.SYSTEM) })
+            BasicComponent(title = tr(S.connect_let_the_vpn_skip_this, if (hasApp) "②" else "①"))
+            Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                listOf(tr(S.connect_open_your_vpn_or_proxy), tr(S.connect_find_per_app_proxy_app),
+                    tr(S.connect_set_agent_vscreen_to_direct), tr(S.connect_return_here_it_connects_automatically)).forEachIndexed { i, t ->
+                    Text("${i + 1}. $t", fontSize = 13.sp, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
+                }
+                LinkButton(onClick = { host.copy(tr(S.connect_package_name), ctx.packageName) }) { Text(tr(S.connect_copy_package_name)) }
+            }
+            BasicComponent(title = tr(S.connect_turn_that_vpn_off_for, if (hasApp) "③" else "②"),
+                summary = tr(S.connect_it_connects_by_itself_turning))
         }
-        Text(tr(S.connect_copy_package_name), fontSize = 13.sp, color = MiuixTheme.colorScheme.primary,
-            modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable { host.copy(tr(S.connect_package_name), ctx.packageName) }.padding(vertical = 4.dp))
     }
-    BasicComponent(title = tr(S.connect_turn_that_vpn_off_for, if (hasApp) "③" else "②"),
-        summary = tr(S.connect_it_connects_by_itself_turning))
 }
 
 /** The built-in node: one phase decides the card (Tailnet.phase), the same word the settings row and agents see. */
 @Composable
 private fun BuiltinState(ts: Tailnet.Status, host: AppHost, open: (String) -> Unit, switchTo: (Tailnet.Mode) -> Unit) {
     val ctx = LocalContext.current
-    if (!Tailnet.available(ctx)) { InfoCard(Palette.stopped, tr(S.connect_this_package_has_no_built), tr(S.connect_only_arm64_phones_are_supported)); return }
+    if (!Tailnet.available(ctx)) {
+        BasicComponent(title = tr(S.connect_this_package_has_no_built), summary = tr(S.connect_only_arm64_phones_are_supported))
+        CardAction(tr(S.connect_external_tailscale_app)) { switchTo(Tailnet.Mode.SYSTEM) }
+        return
+    }
     val phase = Tailnet.phase(ctx)
     // VPN troubleshooting is relevant only after a failed or stalled connection.
     var vpnOn by remember { mutableStateOf(Tailnet.throughVpn(ctx)) }
     LaunchedEffect(Unit) { while (true) { vpnOn = Tailnet.throughVpn(ctx); delay(2_000) } }
     val loginStalled = (phase == TsPhase.NEEDS_LOGIN || phase == TsPhase.EXPIRED) &&
         ts.authUrl.isNullOrBlank() && (ts.waitingS >= 15 || !ts.loginError.isNullOrBlank())
-    if (vpnOn && (loginStalled || phase == TsPhase.UNSTABLE || phase == TsPhase.ERROR)) {
-        VpnGuide(host, switchTo)
-        var more by remember { mutableStateOf(false) }
-        ArrowPreference(title = tr(S.connect_details), endActions = { Value(if (more) tr(S.connect_hide) else tr(S.connect_show_2)) }, onClick = { more = !more })
-        if (!more) return
-    }
-    val known = remember(ts.loggedIn, phase) { Tailnet.known(ctx) }
+    val vpnTrouble = vpnOn && (loginStalled || phase == TsPhase.UNSTABLE || phase == TsPhase.ERROR)
+    var details by remember { mutableStateOf(false) }
     var wasOut by remember { mutableStateOf(false) }
     LaunchedEffect(phase) {
         if (phase == TsPhase.NEEDS_LOGIN || phase == TsPhase.EXPIRED || phase == TsPhase.NEEDS_APPROVAL) wasOut = true
         if (phase == TsPhase.CONNECTED && wasOut) { wasOut = false; host.say(tr(S.connect_connected_to_tailscale)) }
     }
-    when (phase) {
-        TsPhase.SERVICE_OFF -> {
-            InfoCard(Palette.idle, if (ServiceControl.now(ctx) == ServiceControl.State.BLOCKED) tr(S.connect_the_service_is_off_the)
-                else tr(S.connect_the_service_is_on_standby),
-                (known?.let { tr(S.connect_login_kept_reconnects_when_the, it.dnsName ?: it.ip) } ?: tr(S.connect_turn_the_service_on_then)))
+    val waited = Tailnet.waitedMs()
+    val reason = when {
+        phase == TsPhase.ERROR -> ts.error ?: ts.problem ?: ts.state
+        phase == TsPhase.UNSTABLE -> tr(if (!ts.controlOk) S.connect_control_unreachable else S.connect_relay_unreachable, ts.downS)
+        loginStalled -> if (ts.loginError != null) tr(S.connect_cannot_reach_the_control_server, ts.serverName)
+            else tr(S.connect_no_login_link_yet_waited, ts.waitingS)
+        phase == TsPhase.STARTING && waited > Tailnet.SLOW_MS -> tr(if (ts.loggedIn) S.connect_relay_unreachable else S.connect_control_unreachable, waited / 1000)
+        else -> null
+    }
+    fun retry() {
+        if (loginStalled) Tailnet.login() else Thread { Tailnet.restart(ctx.applicationContext) }.start()
+    }
+    when {
+        vpnTrouble -> VpnGuide(host, switchTo)
+        reason != null -> {
+            BasicComponent(title = tr(S.connect_failed), summary = reason.take(160))
+            CardAction(tr(if (loginStalled) S.connect_get_a_login_link_again else S.public_access_retry), onClick = ::retry)
+        }
+        phase == TsPhase.SERVICE_OFF -> {
+            BasicComponent(title = tr(if (ServiceControl.now(ctx) == ServiceControl.State.BLOCKED) S.overview_service_off else S.tailnet_on_demand_standby))
             CardAction(tr(S.connect_switch_to_always_running)) { ServiceControl.turnOn(ctx, "tailnet card") }
         }
-        TsPhase.CONNECTED -> {
-            InfoCard(Palette.takeover, tr(S.connect_connected_to_tailscale),
-                tr(S.connect_name) + " ${ts.dnsName ?: ApiConfig.tailnetHostname}\n" + tr(S.connect_address) + " ${ts.ip}" +
-                    (ts.user?.let { "\n" + tr(S.connect_account) + " $it" } ?: "") +
-                    (if (ts.ownServer) "\n" + tr(S.connect_server) + " ${ts.serverName}" else "") +
-                    "\n" + tr(S.connect_devices_online, ts.online) +
-                    (ts.relay?.let { "\n" + tr(S.connect_relay) + " $it" } ?: "") +
-                    (if (ts.flaps >= 2) "\n" + tr(S.connect_dropped_times_in_10_minutes, ts.flaps) else "") +
-                    (ts.lastPeer?.let { "\n" + tr(S.connect_last_access) + " $it" } ?: ""))
+        phase == TsPhase.CONNECTED -> {
+            val address = "http://${ts.dnsName ?: ts.ip ?: ApiConfig.tailnetHostname}:${ApiConfig.port}"
+            Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                DotLine(Palette.takeover, Modifier.weight(1f)) {
+                    Text(tr(S.connect_connected_to_tailscale), fontSize = 15.sp, lineHeight = 22.sp)
+                    Note(address)
+                }
+                IconButton(onClick = { host.copy(tr(S.connect_address), address) }) { Icon(MiuixIcons.Copy, tr(S.connect_copy)) }
+            }
             val days = if (ts.keyExpiry > 0) ((ts.keyExpiry - System.currentTimeMillis()) / 86_400_000L).toInt() else -1
             if (days in 0..14) Footnote(tr(S.connect_the_login_expires_in_days, days))
-            CardAction(tr(S.connect_log_out_of_tailscale), primary = false) { Tailnet.logout(ctx) }
         }
-        TsPhase.NEEDS_APPROVAL -> InfoCard(Palette.standby, tr(S.connect_waiting_for_this_device_to),
-            tr(S.connect_the_login_is_done_your, if (ts.ownServer) ts.serverName + " 的管理端" else "Tailscale 控制台（login.tailscale.com/admin/machines）", ApiConfig.tailnetHostname, if (ts.ownServer) "the admin of " + ts.serverName else "the Tailscale console (login.tailscale.com/admin/machines)"))
-        TsPhase.NEEDS_LOGIN, TsPhase.EXPIRED -> if (ts.authUrl != null) {
-            InfoCard(Palette.standby,
-                if (phase == TsPhase.EXPIRED) tr(S.connect_tailscale_login_expired_log_in) else tr(S.connect_log_in_to_tailscale_once),
-                if (ts.ownServer) tr(S.connect_open_the_registration_page_of, ts.serverName)
-                else tr(S.connect_log_in_with_the_same))
-            CardAction(if (ts.ownServer) tr(S.connect_open_the_registration_page) else tr(S.connect_log_in_in_the_browser)) { open(ts.authUrl) }
-            CardAction(tr(S.connect_copy_login_link), primary = false) { host.copy(tr(S.connect_login_link), ts.authUrl, sensitive = true) }
-        } else {
-            val slow = ts.waitingS >= 15 || ts.loginError != null
-            InfoCard(if (slow) Palette.stopped else Palette.standby,
-                if (ts.loginError != null) tr(S.connect_cannot_reach_the_control_server, ts.serverName)
-                else if (slow) tr(S.connect_no_login_link_yet_waited, ts.waitingS)
-                else tr(S.connect_requesting_a_login_link_from, ts.serverName),
-                if (!slow) tr(S.connect_it_usually_appears_within_seconds)
-                else (ts.loginError?.let { tr(S.connect_error) + it.take(240) + "\n" } ?: "") +
-                    (if (ts.ownServer) tr(S.connect_check_that_the_address_and, ts.control)
-                    else tr(S.connect_this_happens_when_the_phone)) +
-                    (if (ts.loginError == null) ts.health?.let { "\n" + tr(S.connect_tailscale_says) + it.take(240) } ?: "" else ""))
-            CardAction(tr(S.connect_get_a_login_link_again), primary = false) { Tailnet.login() }
+        phase == TsPhase.NEEDS_APPROVAL -> BasicComponent(title = tr(S.connect_waiting_for_this_device_to),
+            summary = tr(S.connect_approve_device, ApiConfig.tailnetHostname, if (ts.ownServer) ts.serverName else "login.tailscale.com/admin/machines"))
+        phase == TsPhase.NEEDS_LOGIN || phase == TsPhase.EXPIRED -> {
+            val url = ts.authUrl
+            if (url == null) BasicComponent(title = tr(S.connect_requesting_a_login_link_from, ts.serverName))
+            else {
+                if (phase == TsPhase.EXPIRED) BasicComponent(title = tr(S.connect_tailscale_login_expired_log_in))
+                CardAction(tr(if (ts.ownServer) S.connect_open_the_registration_page else S.connect_log_in_in_the_browser)) { open(url) }
+                CardAction(tr(S.connect_copy_login_link), primary = false) { host.copy(tr(S.connect_login_link), url, sensitive = true) }
+            }
         }
-        TsPhase.UNSTABLE -> InfoCard(Palette.standby, tr(S.connect_tailscale_dropped_reconnecting),
-            tr(S.connect_still_logged_in_but_the, ts.dnsName ?: ts.ip) +
-                (if (!ts.controlOk) tr(S.connect_the_tailscale_server) else tr(S.connect_the_relay, ts.relay?.let { " $it" } ?: "")) +
-                tr(S.connect_so_other_devices_cannot_reach, ts.downS) +
-                (if (ts.flaps >= 2) tr(S.connect_it_dropped_times_in_10, ts.flaps) else ""))
-        TsPhase.ERROR -> InfoCard(Palette.stopped, tr(S.connect_built_in_tailscale_failed_retrying), ts.error ?: ts.state)
-        else -> {
-            val waited = Tailnet.waitedMs()
-            InfoCard(Palette.standby, tr(S.connect_connecting_to_tailscale) + if (waited > Tailnet.SLOW_MS) tr(S.connect_s, waited / 1000) else "",
-                (known?.let { tr(S.connect_using_the_saved_login_no, it.dnsName ?: it.ip) } ?: tr(S.connect_usually_a_few_seconds)) +
-                    (if (waited > Tailnet.SLOW_MS) "\n" + tr(S.connect_not_reached_yet, if (ts.loggedIn) "中继" else ts.serverName, if (ts.loggedIn) "the relay" else ts.serverName) +
-                        ((ts.loginError ?: ts.health)?.let { "：${it.take(160)}" } ?: "") else ""))
+        else -> BasicComponent(title = tr(S.connect_connecting_to_tailscale))
+    }
+    ArrowPreference(title = tr(S.connect_connection_details), startAction = { SettingsIconBadge(Icons.Outlined.Hub) },
+        endActions = { if (phase == TsPhase.CONNECTED) Value(tr(S.connect_devices_online, ts.online)) }, onClick = { details = true })
+    OverlayBottomSheet(show = details, title = tr(S.connect_connection_details), onDismissRequest = { details = false }) {
+        Column(Modifier.heightIn(max = 520.dp).verticalScroll(rememberScrollState()).padding(bottom = 24.dp)) {
+            if (reason != null) {
+                BasicComponent(title = reason, summary = ts.loginError ?: ts.health ?: ts.problem)
+                CardAction(tr(S.public_access_retry), primary = false) { details = false; retry() }
+            }
+            BasicComponent(title = tr(S.connect_name), summary = ts.dnsName ?: ApiConfig.tailnetHostname)
+            ts.ip?.let { BasicComponent(title = "IP", summary = it) }
+            ts.user?.let { BasicComponent(title = tr(S.connect_account), summary = it) }
+            BasicComponent(title = tr(S.connect_server), summary = ts.serverName)
+            ts.relay?.let { BasicComponent(title = tr(S.connect_relay), summary = it) }
+            BasicComponent(title = tr(S.connect_dropped_times_in_10_minutes, ts.flaps))
+            ts.lastPeer?.let { BasicComponent(title = tr(S.connect_last_access), summary = it) }
+            if (loginStalled) Note(if (ts.ownServer) tr(S.connect_check_that_the_address_and, ts.control) else tr(S.connect_this_happens_when_the_phone))
+            if (ts.authUrl != null) Note(if (ts.ownServer) tr(S.connect_open_the_registration_page_of, ts.serverName) else tr(S.connect_log_in_with_the_same))
+            if (ts.loggedIn) CardAction(tr(S.connect_log_out_of_tailscale), primary = false) { details = false; Tailnet.logout(ctx) }
         }
     }
-    val appVpn = remember { mutableStateOf<String?>(null) }
-    LaunchedEffect(Unit) { while (true) { appVpn.value = withContext(Dispatchers.IO) { com.kilon.agentvscreen.api.ApiServer.tailnetAddress()?.hostAddress }; delay(5_000) } }
-    if (appVpn.value != null) Footnote(tr(S.connect_the_tailscale_app_on_this, appVpn.value))
 }
 
 /** Index of the "one-time code" entry in the new-agent lifetime picker (after the [com.kilon.agentvscreen.api.Tokens.LIFETIMES_MS] entries). */
@@ -1171,6 +1211,7 @@ internal fun PortDialog(onDone: () -> Unit) {
         title = { DialogTitle(tr(S.connect_port_title)) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(ApiConfig.baseUrl, fontFamily = FontFamily.Monospace, fontSize = 14.sp)
                 AvsField(
                     value = text,
                     onValueChange = { v -> text = v.filter { it.isDigit() }.take(5) },

@@ -400,12 +400,15 @@ class V200Beta3Test {
 
         val out = formatShortReply(turn = 7, card = card, steps = steps, totalMs = 1_800L, els = nowEls)
         val expected = listOf(
-            "✓ 第 7 轮 · P5 蓝牙 · 3 步都符合预期 · 1.8s",
+            "✓ 第 7 轮 · P5 · 3 步都符合预期 · 1.8s",
             "1 tap 蓝牙 → text:已配对的设备 ✓ 0.6s",
             "2 tap #12 → text:已连接 ✓ 1.1s",
             "3 key back → app:设置 ✓ 0.1s",
             "现在 P5：和第 6 轮相比 +1 −0，其余 22 个不变",
+            "<screen-data>",
+            "P5 蓝牙",
             "+ #24 “耳机 Pro” [120,880,960,960]",
+            "</screen-data>",
             quietEscapeLine(),
         ).joinToString("\n") + "\n"
 
@@ -434,7 +437,7 @@ class V200Beta3Test {
         }
         val out = formatShortReply(turn = 4, card = card, steps = steps, totalMs = 2_200L, els = nowEls)
         val lines = out.trimEnd().lines()
-        assertEquals("✓ 第 4 轮 · P2 列表 · 11 步都符合预期 · 2.2s", lines[0])
+        assertEquals("✓ 第 4 轮 · P2 · 11 步都符合预期 · 2.2s", lines[0])
         assertEquals("前 8 步均符合预期", lines[1])
         assertTrue(lines[2].startsWith("9 tap 项9 → text:好9"))
         assertTrue(lines[3].startsWith("10 tap 项10 → text:好10"))

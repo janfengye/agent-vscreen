@@ -93,7 +93,7 @@ internal object Codes {
         Code("ASK_PENDING", Next.PHONE, "The question (or teach's request to demonstrate) is on the phone and the user has not done it yet. The user may not have seen the notification: send them the line under [Waiting for the user], and once they say it's done, send the same ask / teach again to get the result (valid for 10 minutes)."),
         Code("ASK_DECLINED", Next.USER, "The user chose not to answer. Don't ask the same again; go another way or tell the user where you stopped."),
         Code("USER_FEEDBACK", Next.USER, "The user did not answer the way you asked but said something instead (in feedback, verbatim). Most likely the question, the page or your reading was off: adjust to it; don't ask the same again."),
-        Code("NOT_AT_START", Next.LOOK, "The lesson was recorded from a certain page and clean starting state, and the screen does not match now, so nothing was done. Reset the page/state outside the segment first, then run use."),
+        Code("NOT_AT_START", Next.NONE, "The screen differs from where the lesson was recorded (page or starting input state), so the segment still ran. Compare [Now] and the attached storyboard to verify the result."),
         Code("KEEP_LIMIT", Next.FIX, "Too many watches at once: turn one off with keep off."),
         Code("TASK_NOT_FOUND", Next.FIX, "No such task id (results are kept 30 minutes). task lists this session's tasks."),
         Code("TASK_RUNNING", Next.WAIT, "The task is still running."),
@@ -127,10 +127,13 @@ internal object Codes {
     fun of(code: String?): Code? = code?.let { byName[it] }
     fun next(code: String?): String = (of(code)?.next ?: Next.LOOK).key
 
+    private fun Code.line() = "$name (${next.key})  $text"
+    fun helpFor(code: String): String? = of(code.uppercase())?.line()
+
     /** `help codes`. */
     fun help(): String = buildString {
         append(tr(S.codes_codes_the_code_of_a))
-        all.forEach { append("  ").append(it.name).append(" (").append(it.next.key).append(")  ").append(it.text).append('\n') }
+        all.forEach { append("  ").append(it.line()).append('\n') }
     }
 
     fun markdown(): String = buildString {

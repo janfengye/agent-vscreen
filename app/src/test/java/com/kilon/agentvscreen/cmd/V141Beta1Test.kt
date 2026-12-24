@@ -122,6 +122,32 @@ class V141Beta1Test {
         }
     }
 
+    @Test fun watchWorkerKeepsAgentStatusAndEventsEnglishWithoutTranslatingPageText() =
+        com.kilon.agentvscreen.core.withTestDisplay("default") {
+            val checking = CountDownLatch(1)
+            val fire = CountDownLatch(1)
+            val spec = VScreenRules.Spec("watch2", "default", "text:原文", null, 20L, 60_000L, true, false)
+            val live = VScreenRules.start(spec, object : VScreenRules.Host {
+                override fun check(l: VScreenRules.Live, d: VScreenDisplay): String? {
+                    if (l.checks == 0) return null
+                    checking.countDown()
+                    fire.await(3, TimeUnit.SECONDS)
+                    return if (I18n.en) "saw 原文" else "看到了原文"
+                }
+            })
+            I18n.with("en") {
+                assertTrue(checking.await(3, TimeUnit.SECONDS))
+                val keep = handler.keepCmd("default", VScreenOptions.args("keep", emptyList())).output
+                assertTrue(keep, "watching" in keep && "正在盯" !in keep)
+                fire.countDown()
+                live.thread!!.join(3_000)
+                val event = handler.eventsCmd("default", VScreenOptions.args("events", emptyList())).output
+                assertTrue(event, "Watch \"watch2\" saw it" in event && "saw 原文" in event && "盯守" !in event)
+                val ended = handler.keepCmd("default", VScreenOptions.args("keep", emptyList())).output
+                assertTrue(ended, "seen: saw 原文" in ended && "seen: seen:" !in ended && "看到：看到：" !in ended)
+            }
+        }
+
     @Test fun restoreKeepsTheCompleteSnapshotUntilEveryWatchIsRegistered() {
         val file = File(app.filesDir, "vscreen/keeps.json")
         file.parentFile!!.mkdirs()

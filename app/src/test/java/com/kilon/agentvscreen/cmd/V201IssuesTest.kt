@@ -241,28 +241,28 @@ class V201IssuesTest {
         try {
             // 1. No active turn: passive `status` does NOT start a turn and does NOT activate agentTurnActive / lock.
             val joinedBefore = Turns.beginCommand(sid, passive = CommandSpec.isPassiveReadOnly(listOf("status")))
-            assertFalse(joinedBefore)
+            assertNull(joinedBefore)
             assertFalse(Turns.isActive(sid))
             assertFalse(sid in BackgroundOperation.activeTurns.value)
-            Turns.endCommand(sid, joinedBefore)
+            Turns.endCommand(joinedBefore)
             assertFalse(Turns.isActive(sid))
 
             // 2. Work command (`launch`) starts a turn even before display exists (cold-start scenario).
             val joinedWork = Turns.beginCommand(sid, passive = CommandSpec.isPassiveReadOnly(listOf("launch", "settings")))
-            assertTrue(joinedWork)
+            assertNotNull(joinedWork)
             assertTrue(Turns.isActive(sid))
             assertTrue(sid in BackgroundOperation.activeTurns.value)
             // Once display exists for this active turn, wantsScreenLock is true under KEEP_ON & WAKE_WHEN_NEEDED.
             assertTrue(VScreenAwake.wantsScreenLock(VScreenStore.PhoneScreenMode.KEEP_ON, turnActive = sid in BackgroundOperation.activeTurns.value, phoneScreenOff = false, heatLimited = false))
             assertTrue(VScreenAwake.wantsScreenLock(VScreenStore.PhoneScreenMode.WAKE_WHEN_NEEDED, turnActive = sid in BackgroundOperation.activeTurns.value, phoneScreenOff = false, heatLimited = false))
-            Turns.endCommand(sid, joinedWork)
+            Turns.endCommand(joinedWork)
             assertTrue("Turn remains active during quiet window after launch completes", Turns.isActive(sid))
 
             // 3. Passive `status` DURING an active turn joins and extends the turn.
             val joinedDuring = Turns.beginCommand(sid, passive = CommandSpec.isPassiveReadOnly(listOf("status")))
-            assertTrue(joinedDuring)
+            assertNotNull(joinedDuring)
             assertTrue(Turns.isActive(sid))
-            Turns.endCommand(sid, joinedDuring)
+            Turns.endCommand(joinedDuring)
             assertTrue(Turns.isActive(sid))
 
             // 4. `done` (`Turns.finish`) ends the turn; subsequent `status` does NOT reopen it or take screen lock.
@@ -271,10 +271,10 @@ class V201IssuesTest {
             assertFalse(sid in BackgroundOperation.activeTurns.value)
 
             val joinedAfterDone = Turns.beginCommand(sid, passive = CommandSpec.isPassiveReadOnly(listOf("status")))
-            assertFalse(joinedAfterDone)
+            assertNull(joinedAfterDone)
             assertFalse(Turns.isActive(sid))
             assertFalse(sid in BackgroundOperation.activeTurns.value)
-            Turns.endCommand(sid, joinedAfterDone)
+            Turns.endCommand(joinedAfterDone)
             assertFalse(Turns.isActive(sid))
             assertFalse(VScreenAwake.wantsScreenLock(VScreenStore.PhoneScreenMode.KEEP_ON, turnActive = sid in BackgroundOperation.activeTurns.value, phoneScreenOff = false, heatLimited = false))
         } finally {

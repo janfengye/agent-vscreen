@@ -58,6 +58,21 @@ class V130Beta13Test {
         assertTrue(t.moving(3_900L)!![5 * cols + 5])
     }
 
+    @Test fun openingANewPageDropsTheOldMotionMaskBeforeOcrAndIconFusion() {
+        val t = MotionTrack(cols, rows)
+        for (k in 0..90) t.feed(100L * k, BooleanArray(cols * rows) { i ->
+            k in listOf(25, 75) && i / cols in 5..7 && i % cols in 18..21
+        })
+        val value = VScreenOcr.Item("64", Rect(180, 50, 220, 80), emptyList())
+        fun result(): El {
+            val mask = t.moving(9000L)?.let { com.kilon.agentvscreen.core.Mask(it, cols, rows, 240, 400) }
+            return mergeElements(400, emptyList(), VScreenPerception.still(listOf(value), mask), listOf(Rect(10, 40, 230, 90))).single()
+        }
+        assertTrue(result().detected)
+        t.clear()
+        assertEquals("64", result().text)
+    }
+
     @Test fun ocrPiecesOfOneLineAreOneText() {
         fun item(text: String, l: Int, r: Int, top: Int = 400) = VScreenOcr.Item(text, Rect(l, top, r, top + 40), emptyList())
         val out = VScreenPerception.joinSplit(listOf(item("播", 612, 640), item("Auracast 音频广", 300, 608), item("关闭", 900, 980), item("设备名称", 300, 460, 600)))

@@ -32,6 +32,13 @@ class V202Beta3InputReachTest {
 
     private val noLine: (Long) -> ShizukuManager.ProcessResult = { ShizukuManager.ProcessResult(0, "INPUT MANAGER (dumpsys input)\n", "") }
 
+    @Test fun missingTextOnBlockedBlankScreenDoesNotSuggestCoordinateTaps() {
+        val blocked = buildNotFoundRefusal("7", emptyList(), InputReach.Reach.BLOCKED, wakeEnabled = false)
+        assertEquals("INPUT_BLOCKED_SCREEN_OFF", blocked.code)
+        assertEquals("NOT_FOUND", buildNotFoundRefusal("7", emptyList(), InputReach.Reach.OK).code)
+        assertEquals("NOT_FOUND", buildNotFoundRefusal("7", emptyList(), InputReach.Reach.BLOCKED, wakeEnabled = true).code)
+    }
+
     private fun screenOffNoDumpLine() {
         InputReach.resetForTest()
         VScreenAwake.setScreenOffForTest(true)

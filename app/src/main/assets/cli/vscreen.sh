@@ -491,22 +491,22 @@ watch_post "$ppid" </dev/null >/dev/null 2>&1 & wpid=$!
 wait "$ppid"; rc=$?
 command -v pkill >/dev/null 2>&1 && pkill -P "$wpid" 2>/dev/null
 kill "$wpid" 2>/dev/null; wait "$wpid" 2>/dev/null
+# The POST sets a connect timeout and no overall one, so curl 28 means the connection was never made: the command was
+# not sent (2.0.4-beta7; it was reported as "may have executed" since beta2). Check this before $tmp/lost so a
+# concurrent watch_post probe cannot relabel a never-connected POST as "stopped answering during the command".
+if [ "$rc" -eq 28 ] && [ ! -s "$tmp/h" ]; then
+  case "$URL" in
+    http://127.0.0.1:*|http://localhost:*) echo "vscreen: NOT_READY «Agent-VScreen 5 秒内没有接受连接（$URL），命令没有发出：多半是系统把它冻结在后台了。请用户打开一次 Agent-VScreen。|Agent-VScreen did not accept the connection within 5 s ($URL); the command was not sent. The system most likely froze it in the background: ask the user to open Agent-VScreen once.»" >&2 ;;
+    *) remote_probe; echo "vscreen: NOT_READY «5 秒内连不上手机（$URL），命令没有发出。$(remote_why)|could not reach the phone within 5 s ($URL); the command was not sent. $(remote_why en)»" >&2 ;;
+  esac
+  exit 3
+fi
 if [ -s "$tmp/lost" ] && [ "$rc" -ne 0 ]; then
   case "$(cat "$tmp/lost")" in
     restarted) echo "vscreen: APP_RESTARTED «执行时手机服务重启，结果未知，未重发。请核对收据或现场后再决定。|The app restarted during the command. Its outcome is unknown and the command was not resent. Check its receipt or the device before retrying.»" >&2 ;;
     *) remote_probe 2>/dev/null; echo "vscreen: NOT_READY «执行时手机停止应答，结果未知，未重发。|The phone stopped answering during the command. Its outcome is unknown and the command was not resent.» $(remote_why en)" >&2 ;;
   esac
   echo "request_id=$rid" >&2
-  exit 3
-fi
-# The POST sets a connect timeout and no overall one, so curl 28 means the connection was never made: the command was
-# not sent (2.0.4-beta7; it was reported as "may have executed" since beta2). Only a connection that broke after it
-# was made leaves the result unknown.
-if [ "$rc" -eq 28 ] && [ ! -s "$tmp/h" ]; then
-  case "$URL" in
-    http://127.0.0.1:*|http://localhost:*) echo "vscreen: NOT_READY «Agent-VScreen 5 秒内没有接受连接（$URL），命令没有发出：多半是系统把它冻结在后台了。请用户打开一次 Agent-VScreen。|Agent-VScreen did not accept the connection within 5 s ($URL); the command was not sent. The system most likely froze it in the background: ask the user to open Agent-VScreen once.»" >&2 ;;
-    *) remote_probe; echo "vscreen: NOT_READY «5 秒内连不上手机（$URL），命令没有发出。$(remote_why)|could not reach the phone within 5 s ($URL); the command was not sent. $(remote_why en)»" >&2 ;;
-  esac
   exit 3
 fi
 case "$rc" in
