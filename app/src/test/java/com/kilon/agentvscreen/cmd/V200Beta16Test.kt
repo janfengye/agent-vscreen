@@ -695,14 +695,18 @@ class V200Beta16Test {
 
         for (lang in listOf(I18n.Lang.ZH, I18n.Lang.EN)) {
             I18n.choice = lang
-            // All three local onboarding messages explain forward port probing across PORT_SPAN.
+            // The MCP and HTTP messages with a permanent token explain how to find a moved port across PORT_SPAN: by the
+            // proof that it holds the token, never by what it calls itself. The shell message names the address the service
+            // is on, and the installed CLI does the same search itself.
             val shell = AgentGuide.onboard("http://127.0.0.1:${ApiConfig.DEFAULT_PORT}", tok)
             val mcp = AgentGuide.onboardMcp("http://127.0.0.1:${ApiConfig.DEFAULT_PORT}", tok)
             val http = AgentGuide.onboardHttp("http://127.0.0.1:${ApiConfig.DEFAULT_PORT}", tok)
-            for ((kind, text) in listOf("shell" to shell, "mcp" to mcp, "http" to http)) {
+            assertFalse("($lang shell) must not look for the app by asking ports:\n$shell", shell.contains("/v2/ping"))
+            for ((kind, text) in listOf("mcp" to mcp, "http" to http)) {
                 assertTrue("($lang $kind) missing port span $defaultSpan:\n$text", text.contains(defaultSpan))
                 assertTrue("($lang $kind) missing /v2/ping probe:\n$text", text.contains("/v2/ping"))
-                assertTrue("($lang $kind) missing app identity check:\n$text", text.contains("\"app\":\"agent-vscreen\""))
+                assertTrue("($lang $kind) missing token proof:\n$text", text.contains("/v2/ping?me=<id>&n=N") && text.contains("sha256hex(K + \"\\n\" + N + \"\\nping\\n\" + K)"))
+                assertFalse("($lang $kind) must not trust what a port calls itself:\n$text", text.contains("\"app\":\"agent-vscreen\""))
             }
             // MCP & HTTP onboarding cover 401 (e.g. parallel-space clone holding base port) and embed port-conflict memory.
             assertTrue("($lang mcp) should mention 401:\n$mcp", mcp.contains("401"))

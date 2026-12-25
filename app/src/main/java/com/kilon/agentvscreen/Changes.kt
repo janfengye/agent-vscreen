@@ -38,6 +38,28 @@ object Changes {
     /** Releases ordered newest first. Add a new [Release] entry whenever versionCode bumps. */
     val releases: List<Release> = listOf(
         Release(
+            versionCode = 116,
+            versionName = "2.1.1-beta2",
+            items = listOf(
+                Item(Kind.IMPROVED, Audience.BOTH, "接入码和令牌不再交给冒充 Agent-VScreen 的应用",
+                    "复制的接入消息写明服务当前真正监听的地址，一次性接入码只发到那里；端口变动后，Operit 插件和 agent 先让对方证明持有令牌再发送令牌。接入 Operit 时请把整条消息发给它，只发接入码不够。",
+                    "Onboarding codes and tokens no longer go to an app posing as Agent-VScreen",
+                    "The setup message names the address the service is really on, and a one-time code goes only there. If your note says to try later ports until one answers as agent-vscreen, drop that: send your token only to a port that proves it holds it (GET /v2/ping?me=<id>&n=<random> returns \"you\"), or ask the user for the setup message again. The vscreen command already does this.",
+                    Route.Connect),
+            ),
+        ),
+        Release(
+            versionCode = 115,
+            versionName = "2.1.1-beta1",
+            items = listOf(
+                Item(Kind.IMPROVED, Audience.BOTH, "HyperOS 上 Shizuku UserService 超时后改走 shell 进程（#146 / #149 / #150 / #151）",
+                    "同一用户的 ADB Shizuku 在 UserService 绑定超时或空回调时，改为启动短生命周期 shell 进程并直接回传显示服务 Binder；健康设备仍只走 UserService。这是测试版，HyperOS 真机结果待验证。",
+                    "Shell-process fallback when Shizuku UserService times out on HyperOS (#146 / #149 / #150 / #151)",
+                    "On same-user ADB Shizuku, a UserService bind timeout or null callback starts a short-lived shell process and returns the display-service Binder directly. Healthy devices still use UserService only. This is a beta; HyperOS device results are still pending.",
+                    Route.Lifecycle),
+            ),
+        ),
+        Release(
             versionCode = 114,
             versionName = "2.1.0",
             items = listOf(
