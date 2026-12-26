@@ -15,8 +15,8 @@ android {
         applicationId = "com.kilon.agentvscreen"
         minSdk = 30
         targetSdk = 35
-        versionCode = (project.findProperty("avsVersionCode") as String?)?.toIntOrNull() ?: 116
-        versionName = "2.1.1-beta2"
+        versionCode = (project.findProperty("avsVersionCode") as String?)?.toIntOrNull() ?: 117
+        versionName = "2.1.1-beta3"
         ndk { abiFilters += listOf("arm64-v8a") }
     }
     // Unsigned CI builds do not even read local keystore settings. Local release builds keep existing behavior.
@@ -89,6 +89,8 @@ dependencies {
     implementation("dev.rikka.shizuku:provider:13.1.5")
     implementation("com.google.mlkit:text-recognition-chinese:16.0.1")
     implementation("com.microsoft.onnxruntime:onnxruntime-android:1.21.1")
+    // Live providers (live/): WebRTC transport. BSD-3 libwebrtc, packaged by webrtc-sdk (MIT).
+    implementation("io.github.webrtc-sdk:android:150.7871.04")
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.json:json:20231013")
     testImplementation("org.robolectric:robolectric:4.17")
