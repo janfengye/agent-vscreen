@@ -38,6 +38,44 @@ object Changes {
     /** Releases ordered newest first. Add a new [Release] entry whenever versionCode bumps. */
     val releases: List<Release> = listOf(
         Release(
+            versionCode = 121,
+            versionName = "2.1.1-beta7",
+            items = listOf(
+                Item(Kind.IMPROVED, Audience.BOTH, "熄屏后副屏不再黑屏、点不动",
+                    "手机熄屏后，休眠的副屏会单独唤醒，主屏保持熄灭。副屏只能跟着手机休眠的机型，设为“需要时点亮”就会点亮到锁屏页。",
+                    "The background screen works with the phone off",
+                    "It is woken on its own while the main screen stays off. On phones where it can only sleep together with the phone, \"Wake when needed\" lights the phone up to its lock screen."),
+                Item(Kind.IMPROVED, Audience.USER, "检查更新总能查到最新版本",
+                    "下载了旧版本没装时，也会换成更新的版本。不想要的版本可以跳过，下载完也行。",
+                    "Update checks always find the newest version",
+                    "A newer version takes the place of one you downloaded and did not install. You can skip a version, also after downloading it."),
+                Item(Kind.NEW, Audience.USER, "支持内核模式的 Tailscale",
+                    "“系统 Tailscale”现在能识别 Root 手机上由 tailscaled 直接建立的 tailscale0 网卡。",
+                    "Kernel-mode Tailscale",
+                    "System Tailscale now finds the tailscale0 interface that tailscaled makes on a rooted phone.",
+                    Route.Remote),
+            ),
+        ),
+        Release(
+            versionCode = 120,
+            versionName = "2.1.1-beta6",
+            items = listOf(
+                Item(Kind.NEW, Audience.USER, "新增六种界面语言",
+                    "繁体中文、韩语、法语、葡萄牙语（巴西）、俄语、印尼语。",
+                    "Six more languages",
+                    "Traditional Chinese, Korean, French, Brazilian Portuguese, Russian and Indonesian.",
+                    Route.Language),
+                Item(Kind.NEW, Audience.USER, "在应用里更新",
+                    "有新版本时首页会提示，直接下载、校验并安装，可以放到后台下载，断了接着下。图标大模型也用同一套下载。",
+                    "Update inside the app",
+                    "The home page tells of a new version, which is downloaded, checked and installed from there. It goes on in the background, and where it stopped after a break. The large icon model downloads the same way."),
+                Item(Kind.IMPROVED, Audience.USER, "加固本机连接",
+                    "后台服务转交请求前，会先确认对方确实是本应用，别的应用无法趁它退出时冒充。",
+                    "Safer connections on the phone",
+                    "Before the background service hands on a request it makes sure that this app receives it. No other app can take its place while it is not running."),
+            ),
+        ),
+        Release(
             versionCode = 119,
             versionName = "2.1.1-beta5",
             items = listOf(

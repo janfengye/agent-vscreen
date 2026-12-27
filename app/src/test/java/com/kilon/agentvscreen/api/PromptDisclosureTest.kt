@@ -38,7 +38,7 @@ class PromptDisclosureTest {
     }
 
     @Test fun agentPromptsStayCanonicalEnglishUnderEveryUiLanguage() {
-        for (lang in listOf(I18n.Lang.ZH, I18n.Lang.EN, I18n.Lang.JA, I18n.Lang.ES)) {
+        for (lang in I18n.Lang.entries - I18n.Lang.AUTO) {
             I18n.choice = lang
             val surfaces = mapOf(
                 "memoryCli" to AgentGuide.memory(),

@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="a11y_desc">Agent-VScreen hanya membaca elemen antarmuka dan mengetik di kolom teks pada layar latar belakang (layar virtual) agar agent bisa mengoperasikan aplikasi di layar tersebut. Agent-VScreen tidak melakukan gestur, tidak mengaktifkan eksplorasi sentuh, dan tidak memengaruhi layanan aksesibilitas lain yang Anda gunakan.</string>
+</resources>

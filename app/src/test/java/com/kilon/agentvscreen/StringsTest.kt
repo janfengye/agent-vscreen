@@ -18,6 +18,49 @@ class StringsTest {
         assertEquals("設定", tr(S.app_settings))
         I18n.choice = I18n.Lang.ES
         assertEquals("Ajustes", tr(S.app_settings))
+        for ((lang, word) in listOf(I18n.Lang.ZH_HANT to "設定", I18n.Lang.KO to "설정", I18n.Lang.FR to "Paramètres", I18n.Lang.PT to "Configurações",
+            I18n.Lang.RU to "Настройки", I18n.Lang.ID to "Setelan")) {
+            I18n.choice = lang
+            assertEquals(word, tr(S.app_settings))
+        }
+    }
+
+    @Test fun everyLanguageOfTheAppIsAColumnAndTheOtherWayRound() {
+        val langs = I18n.Lang.entries - I18n.Lang.AUTO
+        assertEquals(langs.size, langs.map { Strings.column(it.key) }.filter { it >= 0 }.toSet().size)
+        assertEquals(-1, Strings.column("xx"))
+        assertTrue(langs.all { it.label.isNotEmpty() })
+    }
+
+    /** Indonesian has two codes ("in" on Android before 14), and Chinese two scripts that a locale may only hint at. */
+    @Test fun followingTheSystemFindsTheColumn() {
+        for ((tag, code) in listOf("id-ID" to "id", "zh-CN" to "zh", "zh-Hans-HK" to "zh", "zh-TW" to "zh-hant", "zh-HK" to "zh-hant", "zh-Hant" to "zh-hant",
+            "zh-Hant-CN" to "zh-hant", "pt-PT" to "pt", "fr-CA" to "fr", "ko-KR" to "ko"))
+            assertEquals(tag, code, I18n.codeOf(java.util.Locale.forLanguageTag(tag)))
+        val old = java.util.Locale.getDefault()
+        try {
+            I18n.choice = I18n.Lang.AUTO
+            for ((locale, word) in listOf(java.util.Locale("in", "ID") to "Setelan", java.util.Locale("zh", "TW") to "設定", java.util.Locale("de", "DE") to "Settings")) {
+                java.util.Locale.setDefault(locale)
+                assertEquals(word, tr(S.app_settings))
+            }
+        } finally { java.util.Locale.setDefault(old) }
+    }
+
+    /** What has no text of its own: English for most, Simplified Chinese for a reader of Traditional. */
+    @Test fun theFallbackIsTheNearerOfTheTwo() {
+        for ((lang, word) in listOf(I18n.Lang.RU to "Not in the table", I18n.Lang.ZH_HANT to "不在表里")) {
+            I18n.choice = lang
+            assertEquals(word, trPair("不在表里", "Not in the table"))
+        }
+    }
+
+    @Test fun aReportReadsAnyLanguageBackIntoEnglish() {
+        for (lang in I18n.Lang.entries - I18n.Lang.AUTO - I18n.Lang.EN) {
+            I18n.choice = lang
+            val said = tr(S.settings_check_for_updates)
+            if (said.any { it.code > 127 }) assertEquals("Check for updates", Strings.toEnglish(said))
+        }
     }
 
     @Test fun valuesFillInOrderAndLanguagesMayReorderThem() {

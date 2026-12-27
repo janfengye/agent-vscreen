@@ -47,8 +47,7 @@ class GatePublicWakeTest {
                     Thread({
                         val s = ss.accept()
                         s.use { sock ->
-                            sock.getOutputStream().write(Gate.ACCEPT_ACK_BYTE)
-                            sock.getOutputStream().flush()
+                            GateSeal.answer(sock)
                             val line = sock.getInputStream().bufferedReader().readLine()
                             sock.getOutputStream().write("HTTP/1.1 200 OK\r\nContent-Length: 4\r\n\r\n$line".toByteArray())
                             sock.getOutputStream().flush()

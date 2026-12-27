@@ -61,8 +61,7 @@ class GateTailnetRebindTest {
                 internalServer.accept().use { s ->
                     s.soTimeout = 3_000
                     val out = s.getOutputStream()
-                    out.write(Gate.ACCEPT_ACK_BYTE)
-                    out.flush()
+                    GateSeal.answer(s)
                     val reader = BufferedReader(InputStreamReader(s.getInputStream(), Charsets.US_ASCII))
                     receivedPreface.set(reader.readLine())
                     receivedReqLine.set(reader.readLine())
@@ -155,8 +154,7 @@ class GateTailnetRebindTest {
                 runCatching {
                     s.use { sock ->
                         val out = sock.getOutputStream()
-                        out.write(Gate.ACCEPT_ACK_BYTE)
-                        out.flush()
+                        GateSeal.answer(sock)
                         val body = """{"ok":true}"""
                         out.write("HTTP/1.1 200 OK\r\nContent-Length: ${body.length}\r\nConnection: close\r\n\r\n$body".toByteArray(Charsets.US_ASCII))
                         out.flush()
@@ -243,6 +241,7 @@ class GateTailnetRebindTest {
             data7.writeInt(35)
             data7.writeInt(0) // tailnet disabled
             data7.writeString("")
+            data7.writeByteArray(GateSeal.key)
             assertTrue(svc.transact(VScreenDisplayService.GATE, data7, reply7, 0))
             reply7.setDataPosition(0)
             assertEquals(0, reply7.readInt())
@@ -281,8 +280,7 @@ class GateTailnetRebindTest {
                 newInternalServer.accept().use { s ->
                     s.soTimeout = 3_000
                     val out = s.getOutputStream()
-                    out.write(Gate.ACCEPT_ACK_BYTE)
-                    out.flush()
+                    GateSeal.answer(s)
                     val reader = BufferedReader(InputStreamReader(s.getInputStream(), Charsets.US_ASCII))
                     receivedPreface.set(reader.readLine())
                     reader.readLine()

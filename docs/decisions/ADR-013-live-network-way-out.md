@@ -13,6 +13,7 @@ VPN apps on Android sort traffic by app (UID). The built-in Tailscale breaks ins
 4. **WebRTC through address rewriting.** Each candidate in the vendor's answer is replaced by a loopback port that stands for it. ICE passwords and DTLS fingerprints are not tied to addresses, so encryption stays end to end. In this mode WebRTC must be allowed to use loopback and its network monitor is off.
 5. **Look, but do not make the user wait.** An empty request to both hosts at once shows whether this way out is served. It runs when the user taps sign in or turns to the input box, never by itself. A quick no stops the sign-in; a slow answer does not (one TLS handshake took 7 s on a real proxy node), it arrives while the user is in the browser. The connections are kept for the calls that follow.
 6. **Every failure says what to do.** `EXIT` (region or untrusted address), `NETWORK` and `MEDIA` (UDP) lead to steps in the VPN app; account failures lead to the account. The exact code stays visible and can be copied.
+7. **Downloads take the same ways (`2.1.1-beta6`).** Updates and the icon model ([`Downloads`](../../app/src/main/java/com/kilon/agentvscreen/host/Downloads.kt)) come from GitHub and jsDelivr, which are out of reach for the same users for the same reason. All addresses and both ways race, since over a proxy one TLS handshake was measured at 6 to 10 s.
 
 ## Alternatives
 - Put the app back into the VPN: Tailscale drops every two minutes again.

@@ -9,6 +9,7 @@ background thread on the way (status background_thread_deaths).
 1.4.2-beta6 adds the session and control scenarios: `launch --keep` keeps the page, park / unpark, Stop and takeover
 refuse the agent until the hand-back, a takeover outlives the agent's turn, and a long press the user stops midway is
 cancelled (no tap reaches the app).
+With the phone off (#158): the screen sleeps between turns, and opening an app wakes it without lighting the phone.
 """
 import json
 import re
@@ -414,6 +415,104 @@ def session_and_control(target, x=None, y=None):
     check("after mid-drag takeover hand-back the agent can look", r.get("ok") is True, why(r))
 
 
+def screen_off_state():
+    """status.screen_off, wherever the reply carries it."""
+    def find(o):
+        if isinstance(o, dict):
+            if isinstance(o.get("screen_off"), dict):
+                return o["screen_off"]
+            o = list(o.values())
+        for v in o if isinstance(o, list) else []:
+            hit = find(v)
+            if hit:
+                return hit
+    return find(api("status")) or {}
+
+
+def brief(what, s):
+    print(what + ":", ", ".join("%s=%s" % (k, s.get(k)) for k in ("phone_screen_off", "display_state", "input", "input_via", "own_power_group", "wakes", "last_wake")),
+          "lit=%s" % (s.get("keep_screen_on") or {}).get("woke"), flush=True)
+
+
+def phone_asleep(name):
+    """Between two turns, turn the phone off and wait until the system sleeps; what status says then."""
+    api("done")
+    shell("input", "keyevent", "KEYCODE_SLEEP")
+    # The screen may read OFF as soon as it is paused to save power, and ON while nothing can touch it. What has to be woken
+    # is its power group, which sleeps some 10 s after the phone: the system as a whole is asleep only when every group is.
+    t0 = time.time()
+    asleep = ""
+    s = {}
+    while time.time() - t0 < 90:
+        time.sleep(2)
+        asleep = (re.findall(r"^\s*mWakefulness=(\w+)", shell("dumpsys", "power"), re.M) or [""])[0]
+        s = screen_off_state()
+        # The app hears of it a moment later than the system says so.
+        if asleep not in ("", "Awake") and s.get("phone_screen_off"):
+            break
+    brief("asleep", s)
+    check(name + ": the system sleeps between turns", asleep not in ("", "Awake") and s.get("phone_screen_off") is True, "%s after %.0f s" % (asleep, time.time() - t0))
+    return s
+
+
+def open_settings(name):
+    """Launch, and look: the app is there, on a picture taken now that shows more than one colour."""
+    r = api("launch com.android.settings", timeout=180)
+    els = (r.get("screen") or {}).get("elements") or []
+    check(name + ": launch opens the app", r.get("ok") is True and len(els) > 0, "elements=%d %s, %s" % (len(els), [e.get("text") for e in els][:12], why(r)))
+    r = api("look")
+    text = str(r.get("text"))
+    pic = next(iter(r.get("images") or []), None)
+    size = 0
+    try:
+        url = pic if isinstance(pic, str) else (pic or {}).get("full_url", "")
+        req = urllib.request.Request(re.sub(r"^http://[^/]+", "http://127.0.0.1:18766", url), headers={"Authorization": "Bearer " + TOKEN})
+        with urllib.request.urlopen(req, timeout=20) as f:
+            size = len(f.read())
+    except Exception as e:
+        print("picture:", repr(e), str(pic)[:200], flush=True)
+    # One flat colour of this size is a JPEG of a few KB, a page of Settings several times that.
+    check(name + ": the picture shows it now", r.get("ok") is True and "s old" not in text and size > 15_000, "%d bytes, %s" % (size, text[:160].replace("\n", " | ")))
+    s = screen_off_state()
+    brief("awake", s)
+    return s
+
+
+def phone_off():
+    """#158: open an app with the phone's screen off, after the system went to sleep between two turns."""
+    shell("settings", "put", "global", "stay_on_while_plugged_in", "0")
+    shell("settings", "put", "system", "screen_off_timeout", "15000")
+    lit = lambda s: (s.get("keep_screen_on") or {}).get("woke", 0)
+    for name, saving in (("phone off", "on"), ("phone off, no power saving", "off")):
+        control("saving:" + saving)
+        before = phone_asleep(name)
+        s = open_settings(name)
+        check(name + ": only the background screen woke", s.get("display_state") == "ON" and s.get("input") != "blocked" and s.get("wakes", 0) > before.get("wakes", 0)
+              and s.get("phone_screen_off") is True and lit(s) == lit(before), "wakes %s -> %s, %s" % (before.get("wakes"), s.get("wakes"), s.get("last_wake")))
+        shell("input", "keyevent", "KEYCODE_WAKEUP")
+        shell("wm", "dismiss-keyguard")
+    # A display without a power group of its own, as a stricter system gives it: PUBLIC, OWN_CONTENT_ONLY, SUPPORTS_TOUCH,
+    # ROTATES_WITH_CONTENT, DESTROY_CONTENT_ON_REMOVAL and TRUSTED.
+    name = "phone off, no own group"
+    api("release")
+    control("flags:1481")
+    control("screen:wake_when_needed")
+    r = api("launch com.android.settings", timeout=180)
+    check(name + ": the screen has none", screen_off_state().get("own_power_group") is False, why(r))
+    before = phone_asleep(name)
+    s = open_settings(name)
+    # Where such a display goes dark with the phone, the phone is lit for it; where it draws on, there is no need to.
+    check(name + ": the phone is lit when it has to be", s.get("display_state") == "ON" and (before.get("display_state") == "ON" or lit(s) > lit(before)),
+          "%s, lit %s -> %s" % (before.get("display_state"), lit(before), lit(s)))
+    api("done")
+    control("screen:allow_sleep")
+    control("flags:0")
+    control("saving:on")
+    api("release")
+    shell("input", "keyevent", "KEYCODE_WAKEUP")
+    shell("wm", "dismiss-keyguard")
+
+
 def main():
     global TOKEN
     setup()
@@ -470,6 +569,8 @@ def main():
 
     r = api("release")
     check("release", r.get("ok") is True, str(r.get("code")))
+    r = api("launch com.android.settings", timeout=180)
+    phone_off()
 
     st = api("status")
     text = json.dumps(st)

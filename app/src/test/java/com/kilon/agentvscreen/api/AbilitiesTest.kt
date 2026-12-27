@@ -40,7 +40,7 @@ class AbilitiesTest {
     }
 
     @Test fun everyTextAnAgentReadsCarriesEveryAbility() {
-        for (l in listOf(I18n.Lang.ZH, I18n.Lang.EN, I18n.Lang.JA, I18n.Lang.ES)) {
+        for (l in I18n.Lang.entries - I18n.Lang.AUTO) {
             I18n.choice = l
             val texts = mapOf(
                 "memory" to AgentGuide.memory(),

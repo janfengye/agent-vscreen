@@ -69,6 +69,7 @@ internal fun VScreenOffloadHandler.doLaunch(sid: String, pkg: String, orient: Bo
     var needUnscale: Double? = null
     var landed: String? = null
     BackgroundOperation.agentAction(sid, null, isRead = false, describe = tr(S.vscreen_open_commands_start, pkg), freshPage = true) { d ->
+        BackgroundOperation.takeAwakeNote(d.displayId)?.let { facts.notes += it }
         if (!hold) synchronized(wmFitted) { wmFitted[d.displayId]?.takeIf { it != pkg }?.let { wmFitted.remove(d.displayId) } }?.let {
             VScreenShell.run(arrayOf("wm", "size", "reset", "-d", d.displayId.toString())); syncRotation(d)
             facts.done += tr(S.vscreen_open_commands_screen_logical_size_restored_changed, it)

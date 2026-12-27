@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="a11y_desc">Agent-VScreen solo lee los elementos de la interfaz en la pantalla en segundo plano (virtual) y escribe en sus campos de texto, para que un agente pueda usar aplicaciones en esa pantalla. No hace gestos, no activa la exploración táctil y no afecta a tus otros servicios de accesibilidad.</string>
+</resources>

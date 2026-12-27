@@ -6,15 +6,18 @@ import java.util.Locale
 
 /**
  * 1.1.7: one language for everything the app says, to the user (UI, overlay, notifications) and to the agent
- * (guide, memory note, command replies). AUTO follows the system: Chinese for zh-*, Japanese for ja-*, English
- * otherwise. Texts stay next to their use as tr("中文", "English") pairs, so a string and its translation never drift
+ * (guide, memory note, command replies). AUTO follows the system where the table has its language, English otherwise. Texts stay next to their use as tr("中文", "English") pairs, so a string and its translation never drift
  * apart.
  *
  * 2.0.1-beta2 (rainbow: support Japanese, languages on an equal footing): texts live in one table, a column per
  * language ([Strings]); code calls tr(S.<key>, values…). Agents read Chinese or English only.
  */
 object I18n {
-    enum class Lang(val key: String) { AUTO("auto"), ZH("zh"), EN("en"), JA("ja"), ES("es") }
+    /** [key] is the table's column, [label] the language's own name. */
+    enum class Lang(val key: String, val label: String = "") {
+        AUTO("auto"), ZH("zh", "简体中文"), ZH_HANT("zh-hant", "繁體中文"), EN("en", "English"), JA("ja", "日本語"), KO("ko", "한국어"),
+        ES("es", "Español"), FR("fr", "Français"), PT("pt", "Português (Brasil)"), RU("ru", "Русский"), ID("id", "Bahasa Indonesia"),
+    }
 
     private var prefs: SharedPreferences? = null
     @Volatile private var cached: Lang = Lang.AUTO
@@ -49,21 +52,34 @@ object I18n {
         return { val before = forced.get(); forced.set(f); try { block() } finally { if (before == null) forced.remove() else forced.set(before) } }
     }
 
-    /** True when the app (or this thread's caller) currently speaks English. */
+    /** True when what is not in the user's own language is English; Chinese otherwise. Agents read one of the two. */
     val en: Boolean
         get() = forced.get() ?: when (cached) {
-            Lang.EN, Lang.JA, Lang.ES -> true
-            Lang.ZH -> false
+            Lang.ZH, Lang.ZH_HANT -> false
             Lang.AUTO -> !Locale.getDefault().language.equals("zh", ignoreCase = true)
+            else -> true
         }
     val code: String get() = if (en) "en" else "zh"
+
+    /**
+     * The table's code of [locale]. Android before 14 still calls Indonesian by its old code, "in". Chinese is
+     * Traditional by its script, or where the region writes it when none is given.
+     */
+    internal fun codeOf(locale: Locale): String = when (val l = locale.language.lowercase()) {
+        "in" -> "id"
+        "zh" -> if (locale.script == "Hant" || locale.script.isEmpty() && locale.country in setOf("TW", "HK", "MO")) "zh-hant" else l
+        else -> l
+    }
+
+    /** For numbers and dates in the app's own language. */
+    val locale: Locale get() = if (cached == Lang.AUTO) Locale.getDefault() else Locale.forLanguageTag(cached.key)
 
     /** The table column for the current text language: a caller's forced reply language, else the app's. */
     val column: Int
         get() {
             forced.get()?.let { return if (it) Strings.EN else Strings.ZH }
             val code = when (cached) {
-                Lang.AUTO -> Locale.getDefault().language.lowercase()
+                Lang.AUTO -> codeOf(Locale.getDefault())
                 else -> cached.key
             }
             val c = Strings.column(code)
@@ -81,7 +97,7 @@ object I18n {
 
 /**
  * The text [id] (an `S.` constant) in the current language, with `{0}`, `{1}` filled from [args] in order. A language
- * column left empty (agent-only rows) falls back to English.
+ * column left empty (agent-only rows) falls back to English, Traditional Chinese to Simplified.
  */
 fun tr(id: Int, vararg args: Any?): String {
     val text = Strings.text(id, I18n.column)
@@ -97,12 +113,13 @@ fun trEn(id: Int, vararg args: Any?): String {
 /**
  * A pair that lives as data rather than in the table: enum titles, command specs, release notes, and replies an agent
  * composes from pieces (agents read Chinese or English only). In another language the English is looked up in the
- * table, so a title that is also a table text still shows translated.
+ * table, so a title that is also a table text still shows translated; what is not there stays English (Simplified
+ * Chinese for a reader of Traditional).
  */
 fun trPair(zh: String, en: String): String = when (val c = I18n.column) {
     Strings.ZH -> zh
     Strings.EN -> en
-    else -> Strings.byEnglish(en, c) ?: en
+    else -> Strings.byEnglish(en, c) ?: if (I18n.en) en else zh
 }
 
 /** "3 步" / "3 steps", "1 step". */
@@ -117,64 +134,72 @@ object Strings {
     const val ZH = 0
     const val EN = 1
 
-    private class Table(
-        val langs: List<String>,
-        val rows: Array<Array<String>>,
-        val english: Map<String, Int>,
-        val localizedToEnglish: Map<String, String>,
-    )
+    /** Chinese and English are always there; the app shows one more language at a time, read when it is first asked for. */
+    private class Table(val langs: List<String>, val zh: Array<String>, val en: Array<String>, val english: Map<String, Int>)
 
     private val table: Table by lazy { load() }
+    private val more = java.util.concurrent.ConcurrentHashMap<Int, Array<String>>()
+    /** For a diagnostic report only, so nothing holds on to it. */
+    @Volatile private var toEnglish = java.lang.ref.SoftReference<Map<String, String>>(null)
 
-    private fun load(): Table {
-        val stream = Strings::class.java.classLoader?.getResourceAsStream("i18n/strings.tsv")
-            ?: error("i18n/strings.tsv is missing from the app")
-        val lines = stream.bufferedReader(Charsets.UTF_8).use { it.readLines() }
-        val head = lines.first().split('\t')
-        val langs = head.drop(2)
-        val rows = ArrayList<Array<String>>(lines.size)
-        for (i in 1 until lines.size) {
-            val line = lines[i]
-            if (line.isEmpty()) continue
-            val cells = line.split('\t')
-            rows += Array(langs.size) { c -> cells.getOrNull(c + 2).orEmpty().replace('⏎', '\n') }
+    private fun <T> lines(block: (Sequence<String>) -> T): T =
+        (Strings::class.java.classLoader?.getResourceAsStream("i18n/strings.tsv") ?: error("i18n/strings.tsv is missing from the app"))
+            .bufferedReader(Charsets.UTF_8).useLines(block)
+
+    /** Cell [n] of a row; "" past its end. */
+    private fun cell(line: String, n: Int): String {
+        var from = 0
+        repeat(n) { from = line.indexOf('\t', from) + 1; if (from == 0) return "" }
+        val to = line.indexOf('\t', from)
+        return line.substring(from, if (to < 0) line.length else to).replace('⏎', '\n')
+    }
+
+    private fun load(): Table = lines { all ->
+        val rows = all.filter { it.isNotEmpty() }.iterator()
+        val langs = rows.next().split('\t').drop(2)
+        val zh = ArrayList<String>(4_096); val en = ArrayList<String>(4_096)
+        val english = HashMap<String, Int>(8_192)
+        for (row in rows) {
+            zh += cell(row, 2)
+            en += cell(row, 3).also { if (it.indexOf('{') < 0) english.putIfAbsent(it, en.size) }
         }
-        val english = HashMap<String, Int>(rows.size * 2)
-        val localizedToEnglish = HashMap<String, String>(rows.size * 2)
-        rows.forEachIndexed { i, r ->
-            val en = r.getOrNull(EN).orEmpty()
-            if (en.indexOf('{') < 0) {
-                english.putIfAbsent(en, i)
-                if (en.isNotEmpty()) {
-                    for (c in r.indices) {
-                        if (c == EN) continue
-                        val loc = r[c]
-                        // Only parameterless app strings >= 4 chars containing non-ASCII text: never short words
-                        // or user screen content, always verbatim static app copy from our own strings.tsv.
-                        if (loc.length >= 4 && loc.indexOf('{') < 0 && loc.any { it.code > 127 }) {
-                            localizedToEnglish.putIfAbsent(loc, en)
-                        }
-                    }
-                }
+        Table(langs, zh.toTypedArray(), en.toTypedArray(), english)
+    }
+
+    private fun texts(col: Int): Array<String> = when (col) {
+        ZH -> table.zh
+        EN -> table.en
+        else -> more.getOrPut(col) { lines { all -> all.filter { it.isNotEmpty() }.drop(1).map { cell(it, col + 2) }.toList().toTypedArray() } }
+    }
+
+    private fun reverse(): Map<String, String> = toEnglish.get() ?: HashMap<String, String>(16_384).also { m ->
+        lines { all ->
+            for (row in all.drop(1)) {
+                if (row.isEmpty()) continue
+                val en = cell(row, 3)
+                if (en.isEmpty() || en.indexOf('{') >= 0) continue
+                // Only parameterless app strings >= 4 chars containing non-ASCII text: never short words
+                // or user screen content, always verbatim static app copy from our own strings.tsv.
+                for (loc in row.split('\t').drop(2)) if (loc.length >= 4 && loc.indexOf('{') < 0 && loc.any { it.code > 127 }) m.putIfAbsent(loc.replace('⏎', '\n'), en)
             }
         }
-        return Table(langs, rows.toTypedArray(), english, localizedToEnglish)
+        toEnglish = java.lang.ref.SoftReference(m)
     }
 
     /** Reverse-lookup a verbatim localized static string from `strings.tsv` back to English (for log scrubbing). */
-    fun toEnglish(localized: String): String? = table.localizedToEnglish[localized]
+    fun toEnglish(localized: String): String? = reverse()[localized]
 
     /** The column of a language code ("zh", "en", "ja"…), or -1 when the table has none. */
     fun column(code: String): Int = table.langs.indexOf(code)
 
     fun text(id: Int, col: Int): String {
-        val row = table.rows[id]
-        val t = row.getOrNull(col).orEmpty()
-        return t.ifEmpty { row[EN] }
+        if (col == ZH) return table.zh[id].ifEmpty { table.en[id] }
+        if (col == EN) return table.en[id]
+        return texts(col)[id].ifEmpty { if (table.langs[col].startsWith("zh")) table.zh[id] else table.en[id] }
     }
 
     fun byEnglish(en: String, col: Int): String? =
-        table.english[en]?.let { table.rows[it].getOrNull(col) }?.takeIf { it.isNotEmpty() }
+        table.english[en]?.let { texts(col)[it] }?.takeIf { it.isNotEmpty() }
 
     fun fill(text: String, args: Array<out Any?>): String {
         val sb = StringBuilder(text.length + 16)

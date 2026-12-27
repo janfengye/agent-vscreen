@@ -2,6 +2,7 @@ package com.kilon.agentvscreen.core
 
 import android.os.Parcel
 import android.os.ParcelFileDescriptor
+import android.os.PowerManager
 import com.kilon.agentvscreen.BuildConfig
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -10,7 +11,10 @@ import org.junit.Assert.fail
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.util.ReflectionHelpers
 import java.io.File
 import java.nio.file.Files
 import java.util.concurrent.CountDownLatch
@@ -139,6 +143,24 @@ class VScreenDisplayServiceSecurityTest {
                 } finally { data.recycle(); reply.recycle() }
             }
         }
+    }
+
+    /** #158: before Android 16 this lock is the only call that names a display, and without the name it would light the phone. */
+    @Test
+    @Config(sdk = [34, 35])
+    fun theWakeLockForADisplayIsBoundToItAndAskedForByTheShell() {
+        val pm = RuntimeEnvironment.getApplication().getSystemService(PowerManager::class.java)!!
+        val lock = VScreenDisplayService.displayWakeLock(pm, 37, "test")
+        assertEquals(37, ReflectionHelpers.getField<Int>(lock, "mDisplayId"))
+        val flags = ReflectionHelpers.getField<Int>(lock, "mFlags")
+        assertTrue(flags and PowerManager.ACQUIRE_CAUSES_WAKEUP != 0)
+        val source = shadowOf(lock).workSource
+        assertEquals(1, ReflectionHelpers.callInstanceMethod<Int>(source, "size"))
+        val at = ReflectionHelpers.ClassParameter.from(Int::class.javaPrimitiveType, 0)
+        assertEquals(2000, ReflectionHelpers.callInstanceMethod<Int>(source, "getUid", at))
+        assertEquals("com.android.shell", ReflectionHelpers.callInstanceMethod<String>(source, "getPackageName", at))
+        lock.acquire(); lock.release()
+        assertFalse(lock.isHeld)
     }
 
     @Test

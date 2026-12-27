@@ -9,11 +9,11 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -21,10 +21,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.kilon.agentvscreen.core.DetectorModels
 import com.kilon.agentvscreen.core.VScreenDetector
+import com.kilon.agentvscreen.host.Downloads
 import com.kilon.agentvscreen.tr
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.preference.ArrowPreference
 import top.yukonga.miuix.kmp.preference.SwitchPreference
@@ -41,18 +39,19 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 @Composable
 fun DetectorPreference() {
     val ctx = LocalContext.current
-    val scope = rememberCoroutineScope()
     var tick by remember { mutableIntStateOf(0) }
     var open by remember { mutableStateOf(false) }
     val inst = remember(tick) { DetectorModels.installed(ctx) }
     val accepted = remember(tick) { VScreenDetector.licenseAccepted(ctx) }
     val on = remember(tick) { VScreenDetector.active(ctx) }
+    val large = DetectorModels.Large
+    val load = downloadState(large.id)
     ArrowPreference(
         title = tr(S.detector_icon_without_text_detection),
         startAction = { SettingsIconBadge(Icons.Outlined.CropFree) },
         endActions = {
             Value(
-                when {
+                load?.short() ?: when {
                     inst == null -> tr(S.detector_unavailable)
                     !accepted -> tr(S.detector_not_on)
                     on -> tr(S.connect_on)
@@ -62,32 +61,12 @@ fun DetectorPreference() {
         },
         onClick = { open = true },
     )
+    LaunchedEffect(load) { if (load is Downloads.State.Done) { Downloads.cancel(large.id); tick++ } }
     if (!open) return
-    var busy by remember { mutableStateOf(false) }
-    var note by remember { mutableStateOf<String?>(null) }
-    var pct by remember { mutableIntStateOf(-1) }
     val small = MiuixTheme.colorScheme.onSurfaceVariantSummary
 
-    fun downloadLarge() {
-        if (busy || inst == null || !inst.builtIn) return
-        busy = true; note = null; pct = 0
-        scope.launch {
-            val err = withContext(Dispatchers.IO) {
-                runCatching {
-                    val (offers, errors) = DetectorModels.fetchOffers()
-                    if (offers.isEmpty()) error(tr(S.detector_no_download_source_answered) + errors.joinToString("; "))
-                    val pick = offers.filter { it.sha256 != inst.sha256 }.maxByOrNull { it.bytes }
-                        ?: error(tr(S.detector_no_larger_model_yet))
-                    DetectorModels.install(ctx, pick) { got, total -> pct = (got * 100 / maxOf(1L, total)).toInt() }
-                }.exceptionOrNull()
-            }
-            busy = false; pct = -1; tick++
-            note = err?.let { tr(S.detector_not_installed) + (it.message ?: it.javaClass.simpleName) }
-        }
-    }
-
     GlassDialog(
-        onDismissRequest = { if (!busy) open = false },
+        onDismissRequest = { open = false },
         title = { DialogTitle(tr(S.detector_icon_without_text_detection)) },
         text = {
             Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -98,10 +77,8 @@ fun DetectorPreference() {
                     SwitchPreference(
                         checked = on,
                         onCheckedChange = { checked ->
-                            if (!busy) {
-                                VScreenDetector.setSwitchedOn(ctx, checked)
-                                tick++
-                            }
+                            VScreenDetector.setSwitchedOn(ctx, checked)
+                            tick++
                         },
                         title = tr(S.detector_enable_icon_finder),
                         startAction = { SettingsIconBadge(Icons.Outlined.CropFree) },
@@ -109,28 +86,20 @@ fun DetectorPreference() {
                     SelectRow(
                         title = tr(S.detector_built_in_small_model),
                         icon = Icons.Outlined.Memory,
-                        selected = inst.builtIn,
+                        selected = inst.builtIn && load?.running != true,
                         onClick = {
-                            if (!busy && !inst.builtIn) {
-                                DetectorModels.remove(ctx)
-                                note = null
-                                tick++
-                            }
+                            if (load != null) Downloads.cancel(large.id)
+                            if (!inst.builtIn) { DetectorModels.remove(ctx); tick++ }
                         },
                     )
                     SelectRow(
                         title = tr(S.detector_large_model_40_mb_slower),
                         icon = Icons.Outlined.Download,
-                        selected = !inst.builtIn,
-                        onClick = { if (!busy && inst.builtIn) downloadLarge() },
+                        selected = !inst.builtIn || load?.running == true,
+                        onClick = { if (inst.builtIn) Downloads.start(ctx, large) },
                     )
                 }
-                if (pct >= 0) Text(tr(S.detector_downloading, pct), fontSize = 13.sp, color = MiuixTheme.colorScheme.primary)
-                note?.let { error ->
-                    var expanded by remember(error) { mutableStateOf(false) }
-                    LinkButton(onClick = { expanded = !expanded }) { Text(tr(S.detector_download_failed), color = Palette.stopped) }
-                    if (expanded) Note(error)
-                }
+                if (load != null) DownloadBar(load)
             }
         },
         confirmButton = {
@@ -139,13 +108,15 @@ fun DetectorPreference() {
                     Text(tr(S.detector_i_understand_turn_on))
                 }
             } else {
-                LinkButton(enabled = !busy, onClick = { open = false }) {
-                    Text(tr(S.connect_done))
+                LinkButton(onClick = { open = false }) {
+                    Text(tr(if (load?.running == true) S.download_in_background else S.connect_done))
                 }
             }
         },
-        dismissButton = if (!accepted && inst != null) {
-            { LinkButton(enabled = !busy, onClick = { open = false }) { Text(tr(S.detector_not_now)) } }
-        } else null,
+        dismissButton = when {
+            !accepted && inst != null -> { { LinkButton(onClick = { open = false }) { Text(tr(S.detector_not_now)) } } }
+            load?.running == true -> { { LinkButton(onClick = { Downloads.cancel(large.id) }) { Text(tr(S.app_picker_cancel)) } } }
+            else -> null
+        },
     )
 }

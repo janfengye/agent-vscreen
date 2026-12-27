@@ -33,6 +33,7 @@ import org.robolectric.shadows.ShadowSystemClock
 import java.time.Duration
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 
 /** Whole conversations with a vendor that is only pretended: what ends a connection, and what is left of the conversation. */
@@ -92,6 +93,11 @@ class LiveRunTest {
     }
     @After fun tearDown() {
         Live.leave(ctx)
+        // Robolectric empties every looper when a test ends. A session still closing then loses its goodbye to the frame
+        // thread, waits for it forever, and every later one waits for that session.
+        val turn = Live::class.java.getDeclaredField("lastTurn").apply { isAccessible = true }.get(Live)
+        (turn?.let { Live.Turn::class.java.getDeclaredField("done").apply { isAccessible = true }.get(it) } as CountDownLatch?)
+            ?.let { assertTrue("closed", it.await(10, TimeUnit.SECONDS)) }
         LiveProviders.stand = null
         alive.value = false
         StrongConfirm.resetForTests()

@@ -147,7 +147,7 @@ fun SwitchRow(title: String, sub: String? = null, checked: Boolean, help: String
 internal fun SelectRow(
     title: String,
     selected: Boolean,
-    icon: ImageVector,
+    icon: ImageVector? = null,
     summary: String? = null,
     onClick: () -> Unit,
 ) {
@@ -160,7 +160,7 @@ internal fun SelectRow(
             .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        SettingsIconBadge(icon, selected = selected)
+        if (icon != null) SettingsIconBadge(icon, selected = selected)
         Column(Modifier.weight(1f)) {
             Text(title, style = MiuixTheme.textStyles.body1, color = color,
                 fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium)

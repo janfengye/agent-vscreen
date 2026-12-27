@@ -2,6 +2,28 @@
 
 Full release history follows newest first. See also [GitHub Releases](https://github.com/kilolonion/agent-vscreen/releases) and [中文版本记录](CHANGELOG.zh-CN.md).
 
+## 2.1.1-beta7 (versionCode 121)
+
+Fixes the background screen staying black while the phone is off and update checks that stopped at an older version, and supports kernel-mode Tailscale. The signature is unchanged: install over 2.1.0 or an earlier beta.
+
+- **"Wake when needed" works for the picture too** (#158, reported by [wuli2291-netizen](https://github.com/wuli2291-netizen); thank you). On later releases of Android 15 and on 16, a background screen that the system gives no display group of its own goes to sleep with the phone, and an app opened then showed nothing but black. The setting used to light the phone only when touch was blocked; now it does so when there is no picture, too, up to the lock screen and within the same limits on frequency and heat. Keeping a task alive or watching a page never lights the phone, so a screen you turned off stays off.
+- **The background screen takes touches again after the phone has been off for a while.** On Android 13, 14 and the first releases of 15 it went on drawing, but the system dropped every touch on it, and those versions have no call to wake one screen. A wake lock bound to the background screen now does it, and the main screen stays off.
+- `launch` says when the background screen had to be woken, and when it still sleeps, why and which setting helps.
+- **Checking for updates always finds the newest version.** Once a new version had been found, Check for updates only opened that one again, most visibly after downloading a version without installing it. Now it asks every time, and a newer version takes the place of the older one and its package. The quiet check when the app is opened runs at most once an hour instead of once a day, and opening the notes from the home page checks again too.
+- **Skip a version**, whether it is not downloaded yet, downloaded, or failed to. The home page stays quiet about that version and tells of the next one.
+- **Kernel-mode Tailscale** (#156, #159 by [vifdiwxfs](https://github.com/vifdiwxfs)): System Tailscale mode now finds the `tailscale0` interface that `tailscaled` makes on a rooted phone. Only a point-to-point interface of exactly that name counts; request signing, the device list and lockout for remote access are unchanged.
+
+## 2.1.1-beta6 (versionCode 120)
+
+Six more languages, updates inside the app, and safer connections on the phone. The signature is unchanged: install over 2.1.0 or an earlier beta.
+
+- **Six more languages**: Traditional Chinese, Korean, French, Brazilian Portuguese, Russian and Indonesian. Phones set to Taiwan, Hong Kong or Macau follow the system into Traditional Chinese. The language is chosen on a page of its own. The Indonesian texts began as a translation by [itzmarr](https://github.com/itzmarr); thank you.
+- **Update inside the app.** The home page tells of a new version, with the notes of every version in between, in Chinese or English. The package is downloaded in the app, its SHA-256, name, version and signature are checked, and Android's installer takes over; nothing is installed silently. This needs the permission to install apps, which Android asks for the first time.
+- **Downloads go on in the background.** Updates and the large icon model share one downloader. It shows its progress in the notification shade, goes on where it stopped, and tries several routes at once, also as the shell when your VPN leaves this app out. Opening the notes already makes the connection, so Update begins soon after the tap (0.4 s instead of 17.9 s on the same network).
+- **Security.** Before the privileged service hands a local request to the app, whoever receives it must now answer a random question with the app's key. One fixed byte was enough before, so a malicious app on the phone could have taken the internal port while this app was not running and received requests with their access tokens. The forwarding for public MCP is protected the same way. We know of no case where this was used; if you had apps you do not trust on the phone, renew your tokens on the Tokens page.
+- Fixed: a long status at the top of the home page ran under the power button. "App sound" said the opposite of what it does and is now "Mute apps".
+- The icon model no longer lists ModelScope and Hugging Face, which never had the files.
+
 ## 2.1.1-beta5 (versionCode 119)
 
 Fixes Skydive not starting on some phones in beta3 and beta4. The signature is unchanged: install over any earlier version.

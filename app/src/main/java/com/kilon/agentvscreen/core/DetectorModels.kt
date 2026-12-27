@@ -1,12 +1,13 @@
 package com.kilon.agentvscreen.core
 
 import android.content.Context
+import com.kilon.agentvscreen.S
 import com.kilon.agentvscreen.host.AppLogger
+import com.kilon.agentvscreen.host.Downloads
+import com.kilon.agentvscreen.tr
 import org.json.JSONObject
 import java.io.File
-import java.net.HttpURLConnection
-import java.net.URL
-import java.security.MessageDigest
+import java.io.IOException
 
 /**
  * [vscreen] 2.0: where the textless-element detector's model comes from ([VScreenDetector]).
@@ -17,9 +18,8 @@ import java.security.MessageDigest
  * ([VScreenDetector.licenseAccepted]). A larger model can be downloaded and then takes the built-in one's place;
  * removing it falls back to the built-in model. A release is a folder with `manifest.json` (written by
  * tools/detector/train_colab.ipynb: each model's file, sha256, size, input size, threshold, license) and the model
- * files, mirrored on several hosts; the first host that answers is used, so a phone in mainland China that cannot
- * reach GitHub gets ModelScope. Every file is checked against the manifest's sha256 before it is used; a bad or
- * partial download is deleted, never loaded.
+ * files, on GitHub and on a CDN that mirrors it; the first that answers is used. [Large] is that download ([Downloads]): every file is checked against the manifest's
+ * sha256 before it is used, a bad one is deleted, never loaded.
  *
  * Downloaded state is one small JSON next to the model (noBackupFilesDir/detector/installed.json).
  */
@@ -28,15 +28,13 @@ object DetectorModels {
     private const val DIR = "detector"
 
     /**
-     * Where a release lives, tried in order; each is a base URL that `manifest.json` and the files sit under. The
+     * Where a release lives, the first to answer wins; each is a base URL that `manifest.json` and the files sit under. The
      * files are committed to the kilolonion/agent-vscreen-models repository (main) — no GitHub Release needed — and
      * jsDelivr serves the same files from a CDN that phones in mainland China usually reach when GitHub does not.
      */
     val SOURCES = listOf(
         "GitHub" to "https://raw.githubusercontent.com/kilolonion/agent-vscreen-models/main/",
         "jsDelivr" to "https://cdn.jsdelivr.net/gh/kilolonion/agent-vscreen-models@main/",
-        "ModelScope" to "https://modelscope.cn/models/kilolonion/agent-vscreen-detector/resolve/master/",
-        "Hugging Face" to "https://huggingface.co/kilolonion/agent-vscreen-detector/resolve/main/",
     )
     const val LICENSE = "AGPL-3.0"
 
@@ -113,78 +111,42 @@ object DetectorModels {
         }
     }
 
-    private fun open(url: String, timeoutMs: Int): HttpURLConnection = (URL(url).openConnection() as HttpURLConnection).apply {
-        connectTimeout = timeoutMs; readTimeout = 30_000; instanceFollowRedirects = true
-        setRequestProperty("User-Agent", "Agent-VScreen")
-    }
+    /** Hosts the shell's way out leads to for a model (ADR-013). */
+    private val HOSTS = listOf("raw.githubusercontent.com", "cdn.jsdelivr.net")
 
-    /** The offers of the first host that answers, with why the others did not. Network; call off the main thread. */
-    fun fetchOffers(): Pair<List<Offer>, List<String>> {
-        val errors = ArrayList<String>()
-        for ((name, base) in SOURCES) {
-            try {
-                val c = open(base + "manifest.json", 6_000)
-                try {
-                    if (c.responseCode != 200) { errors += "$name: HTTP ${c.responseCode}"; continue }
-                    val text = c.inputStream.use { it.readBytes() }.takeIf { it.size < 256 * 1024 }?.toString(Charsets.UTF_8)
-                        ?: run { errors += "$name: manifest too large"; null } ?: continue
-                    return parseManifest(text, name, base) to errors
-                } finally { c.disconnect() }
-            } catch (t: Throwable) { errors += "$name: ${t.javaClass.simpleName} ${t.message?.take(80).orEmpty()}" }
+    private fun sources(ctx: Context, file: String): List<Downloads.Source> =
+        SOURCES.flatMap { (name, base) -> Downloads.ways(ctx, name, base + file, HOSTS) }.sortedBy { it.turn }
+
+    /** The larger model of the newest release. */
+    object Large : Downloads.Item {
+        override val id = "icon-model"
+        override val title get() = tr(S.detector_large_model_40_mb_slower)
+        override val page = "SETTINGS"
+        override val done get() = tr(S.download_installed)
+        @Volatile private var offer: Offer? = null
+
+        override fun plan(ctx: Context): Downloads.Plan {
+            val (from, text) = Downloads.text(sources(ctx, "manifest.json"), 256 * 1024)
+            val name = SOURCES.first { from.name.startsWith(it.first) }
+            val now = installed(ctx)?.sha256
+            val pick = parseManifest(text, name.first, name.second).filter { it.sha256 != now }.maxByOrNull { it.bytes }
+                ?: throw Downloads.Refused(tr(S.detector_no_larger_model_yet))
+            offer = pick
+            return Downloads.Plan(sources(ctx, pick.file), File(dir(ctx), pick.file), pick.bytes, pick.sha256)
         }
-        return emptyList<Offer>() to errors
-    }
 
-    /**
-     * Download [offer], check its size and sha256, and install it (replacing any other downloaded model). The host
-     * the manifest came from is tried first, then the others (a CDN may refuse a large file). [progress] gets
-     * (bytes so far, total). Throws with a readable reason; nothing is installed on failure.
-     */
-    fun install(ctx: Context, offer: Offer, progress: (Long, Long) -> Unit = { _, _ -> }) {
-        val hosts = listOf(offer.source to offer.base) + SOURCES.filter { it.second != offer.base }
-        val errors = ArrayList<String>()
-        for ((name, base) in hosts) {
-            try { installFrom(ctx, offer, name, base, progress); return }
-            catch (t: Throwable) { errors += "$name: ${t.message ?: t.javaClass.simpleName}" }
-        }
-        error(errors.joinToString("; "))
-    }
-
-    private fun installFrom(ctx: Context, offer: Offer, source: String, base: String, progress: (Long, Long) -> Unit) {
-        val d = dir(ctx)
-        val tmp = File(d, offer.file + ".part")
-        val md = MessageDigest.getInstance("SHA-256")
-        val c = open(base + offer.file, 10_000)
-        try {
-            if (c.responseCode != 200) error("HTTP ${c.responseCode}")
-            var got = 0L
-            c.inputStream.use { input ->
-                tmp.outputStream().use { out ->
-                    val buf = ByteArray(64 * 1024)
-                    while (true) {
-                        val n = input.read(buf); if (n < 0) break
-                        got += n
-                        if (got > offer.bytes) error("larger than the manifest says (${offer.bytes} bytes)")
-                        md.update(buf, 0, n); out.write(buf, 0, n); progress(got, offer.bytes)
-                    }
-                }
-            }
-            if (got != offer.bytes) error("incomplete: $got of ${offer.bytes} bytes")
-            val sha = md.digest().joinToString("") { "%02x".format(it) }
-            if (sha != offer.sha256) error("sha256 mismatch: got $sha")
-            val dst = File(d, offer.file)
-            if (!tmp.renameTo(dst)) { tmp.copyTo(dst, overwrite = true); tmp.delete() }
-            d.listFiles()?.forEach { if (it.isFile && it.name != dst.name && it.name.endsWith(".onnx")) it.delete() }
-            val state = JSONObject().put("id", offer.id).put("file", offer.file).put("sha256", offer.sha256).put("bytes", offer.bytes)
-                .put("w", offer.inW).put("h", offer.inH).put("threshold", offer.threshold.toDouble()).put("source", source)
+        override fun finish(ctx: Context, file: File) {
+            val o = offer ?: throw IOException("no offer")
+            val d = dir(ctx)
+            d.listFiles()?.forEach { if (it.isFile && it.name != file.name && it.name.endsWith(".onnx")) it.delete() }
+            val state = JSONObject().put("id", o.id).put("file", o.file).put("sha256", o.sha256).put("bytes", o.bytes)
+                .put("w", o.inW).put("h", o.inH).put("threshold", o.threshold.toDouble()).put("source", o.source)
                 .put("license", LICENSE).put("at", System.currentTimeMillis())
-            File(d, "installed.json.tmp").apply { writeText(state.toString()) }.renameTo(File(d, "installed.json"))
+            if (!File(d, "installed.json.tmp").apply { writeText(state.toString()) }.renameTo(File(d, "installed.json"))) throw IOException("installed.json")
             cache = null
             VScreenDetector.reset(ctx)
-            AppLogger.info(TAG, "installed ${offer.id} from $source")
-        } catch (t: Throwable) {
-            tmp.delete(); throw t
-        } finally { c.disconnect() }
+            AppLogger.info(TAG, "installed ${o.id}")
+        }
     }
 
     /** Remove the downloaded model; the built-in one is used again. */

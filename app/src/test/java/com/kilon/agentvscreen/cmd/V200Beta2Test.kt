@@ -88,7 +88,7 @@ class V200Beta2Test {
             runCatching {
                 upstream.accept().use { s ->
                     s.soTimeout = 3_000
-                    s.getOutputStream().apply { write(Gate.ACCEPT_ACK_BYTE); flush() }
+                    com.kilon.agentvscreen.core.GateSeal.answer(s)
                     val buf = ByteArray(4096)
                     val n = s.getInputStream().read(buf)
                     if (n > 0) seenReq.append(String(buf, 0, n, Charsets.UTF_8))
@@ -125,7 +125,7 @@ class V200Beta2Test {
             runCatching {
                 upstream.accept().use { s ->
                     s.soTimeout = 3_000
-                    s.getOutputStream().apply { write(Gate.ACCEPT_ACK_BYTE); flush() }
+                    com.kilon.agentvscreen.core.GateSeal.answer(s)
                     s.getInputStream().read(ByteArray(1024))
                     val body = """{"ok":true}"""
                     s.getOutputStream().write("HTTP/1.1 200 OK\r\nContent-Length: ${body.length}\r\nConnection: close\r\n\r\n$body".toByteArray())
@@ -217,7 +217,7 @@ class V200Beta2Test {
             runCatching {
                 newUpstream.accept().use { s ->
                     s.soTimeout = 3_000
-                    s.getOutputStream().apply { write(Gate.ACCEPT_ACK_BYTE); flush() }
+                    com.kilon.agentvscreen.core.GateSeal.answer(s)
                     s.getInputStream().read(ByteArray(1024))
                     val body = """{"ok":true,"reborn":true}"""
                     s.getOutputStream().write("HTTP/1.1 200 OK\r\nContent-Length: ${body.length}\r\nConnection: close\r\n\r\n$body".toByteArray())
@@ -435,7 +435,7 @@ class V200Beta2Test {
 
     @Test
     fun serviceGateBinderTransactionLifecycleAndProtocolVersion() {
-        assertEquals(28, VScreenDisplayService.PROTOCOL)
+        assertEquals(30, VScreenDisplayService.PROTOCOL)
         assertEquals(VScreenDisplayService.EGRESS, VScreenDisplayService.LAST_CALL)
         val svc = VScreenDisplayService().apply { ownAppUidFn = { android.os.Binder.getCallingUid() } }
         val wantPort = freePort()
@@ -459,6 +459,7 @@ class V200Beta2Test {
             transactGate({
                 it.writeInt(0); it.writeInt(wantPort); it.writeInt(18775)
                 it.writeString("com.kilon.agentvscreen"); it.writeString("com.kilon.agentvscreen"); it.writeInt(34)
+                it.writeByteArray(com.kilon.agentvscreen.core.GateSeal.key)
             }) { bound = it.readInt() }
             assertEquals(wantPort, bound)
 
@@ -847,7 +848,8 @@ class V200Beta2Test {
                     firstUpstream.close()
                     s.soTimeout = 50
                     val n = try { s.getInputStream().read(ByteArray(64)) } catch (_: java.net.SocketTimeoutException) { 0 }
-                    if (n > 0) firstBytesRead.addAndGet(n)
+                    // Gate's own question comes first; nothing of the client's may.
+                    if (n > com.kilon.agentvscreen.core.GateSeal.ASK) firstBytesRead.addAndGet(n)
                 }
             }
         }.apply { isDaemon = true; start() }
@@ -856,7 +858,7 @@ class V200Beta2Test {
             runCatching {
                 secondUpstream.accept().use { s ->
                     s.soTimeout = 3_000
-                    s.getOutputStream().apply { write(Gate.ACCEPT_ACK_BYTE); flush() }
+                    com.kilon.agentvscreen.core.GateSeal.answer(s)
                     val buf = ByteArray(4096)
                     val n = s.getInputStream().read(buf)
                     if (n > 0) secondReq.append(String(buf, 0, n, Charsets.UTF_8))
@@ -915,7 +917,7 @@ class V200Beta2Test {
             runCatching {
                 crashingUpstream.accept().use { s ->
                     s.soTimeout = 3_000
-                    s.getOutputStream().apply { write(Gate.ACCEPT_ACK_BYTE); flush() }
+                    com.kilon.agentvscreen.core.GateSeal.answer(s)
                     val n = s.getInputStream().read(ByteArray(4096))
                     assertTrue("upstream must read client request before crashing", n > 0)
                     // Crash without sending any response bytes!
@@ -995,7 +997,7 @@ class V200Beta2Test {
             runCatching {
                 wokenUpstream.accept().use { s ->
                     s.soTimeout = 3_000
-                    s.getOutputStream().apply { write(Gate.ACCEPT_ACK_BYTE); flush() }
+                    com.kilon.agentvscreen.core.GateSeal.answer(s)
                     s.getInputStream().read(ByteArray(4096))
                     val body = """{"ok":true,"unfrozen":true}"""
                     s.getOutputStream().write("HTTP/1.1 200 OK\r\nContent-Length: ${body.length}\r\nConnection: close\r\n\r\n$body".toByteArray())
@@ -1098,14 +1100,14 @@ class V200Beta2Test {
             runCatching {
                 upstream.accept().use { s ->
                     s.soTimeout = 3_000
-                    s.getOutputStream().apply { write(Gate.ACCEPT_ACK_BYTE); flush() }
+                    com.kilon.agentvscreen.core.GateSeal.answer(s)
                     val n = s.getInputStream().read(ByteArray(4096))
                     assertTrue("upstream must read client request before closing", n > 0)
                 }
                 upstream.soTimeout = 3_000
                 upstream.accept().use { probe ->
                     probeCount.incrementAndGet()
-                    probe.getOutputStream().apply { write(Gate.ACCEPT_ACK_BYTE); flush() }
+                    com.kilon.agentvscreen.core.GateSeal.answer(probe)
                 }
             }
         }.apply { isDaemon = true; start() }
@@ -1153,7 +1155,7 @@ class V200Beta2Test {
             runCatching {
                 crashingUpstream.accept().use { s ->
                     s.soTimeout = 3_000
-                    s.getOutputStream().apply { write(Gate.ACCEPT_ACK_BYTE); flush() }
+                    com.kilon.agentvscreen.core.GateSeal.answer(s)
                     val n = s.getInputStream().read(ByteArray(4096))
                     assertTrue("upstream must read client request before crashing", n > 0)
                     runCatching { crashingUpstream.close() }

@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="a11y_desc">Agent-VScreen 只會讀取副螢幕（虛擬螢幕）上的介面元素，並在輸入欄位中輸入文字，讓 agent 能在副螢幕上操作應用程式。它不會執行手勢或開啟觸控探索，也不會影響你的其他無障礙服務。</string>
+</resources>

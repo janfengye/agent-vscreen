@@ -80,6 +80,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -103,6 +104,7 @@ import com.kilon.agentvscreen.host.Audit
 import com.kilon.agentvscreen.host.CloseBehavior
 import com.kilon.agentvscreen.host.HostService
 import com.kilon.agentvscreen.host.ServiceControl
+import com.kilon.agentvscreen.host.UpdateFile
 import com.kilon.agentvscreen.host.Updates
 import com.kilon.agentvscreen.tr
 import kotlinx.coroutines.Dispatchers
@@ -272,20 +274,11 @@ fun SettingsTab(bottom: Dp) {
                 onSelectedIndexChange = { i -> val v = com.kilon.agentvscreen.host.Privileged.Via.entries[i]
                     if (v != pv.via) scope.launch(Dispatchers.IO) { com.kilon.agentvscreen.host.Privileged.choose(ctx, v) } },
             )
-            val names = listOf(tr(S.settings_system), "中文", "English", "日本語", "Español")
-            OverlayDropdownPreference(
-                items = names,
-                selectedIndex = I18n.Lang.entries.indexOf(I18n.choice),
-                title = "语言 / Language",
+            ArrowPreference(
+                title = LANGUAGE,
                 startAction = { SettingsIconBadge(Icons.Outlined.Language) },
-                onSelectedIndexChange = { i ->
-                    if (I18n.Lang.entries[i] != I18n.choice) {
-                        I18n.choice = I18n.Lang.entries[i]
-                        Overlay.refresh()
-                        if (HostService.isAlive) HostService.start(ctx)
-                        host.recreateForLanguage()
-                    }
-                },
+                endActions = { Value(I18n.choice.label.ifEmpty { tr(S.settings_system) }) },
+                onClick = { nav.go(Route.Language) },
             )
             ArrowPreference(
                 title = tr(S.settings_lifecycle_and_close),
@@ -326,6 +319,7 @@ fun SettingsTab(bottom: Dp) {
         Group(tr(S.settings_updates)) {
             val newer by Updates.newer.collectAsState()
             val checking by Updates.checking.collectAsState()
+            val loading = downloadState(newer?.let(UpdateFile::idOf))?.running == true
             ArrowPreference(
                 title = tr(S.settings_check_for_updates),
                 startAction = { SettingsIconBadge(Icons.Outlined.SystemUpdate) },
@@ -333,7 +327,11 @@ fun SettingsTab(bottom: Dp) {
                     Value(when { checking -> tr(S.settings_checking); newer != null -> tr(S.settings_new, newer!!.version); else -> BuildConfig.VERSION_NAME },
                         if (newer != null) MiuixTheme.colorScheme.primary else MiuixTheme.colorScheme.onSurfaceVariantActions)
                 },
-                onClick = { if (!checking) scope.launch { update = withContext(Dispatchers.IO) { Updates.check(ctx) } } },
+                onClick = {
+                    // Also with a version found already: it may not be the newest any more.
+                    if (loading) UpdateSheetHost.open.value = true
+                    else if (!checking) scope.launch { update = withContext(Dispatchers.IO) { Updates.check(ctx) } }
+                },
             )
             ArrowPreference(
                 title = tr(S.settings_what_s_new),
@@ -428,19 +426,7 @@ private fun UpdateDialog(u: Updates.Outcome, close: () -> Unit) {
     val ctx = LocalContext.current
     fun view(url: String) { runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }; close() }
     when (u) {
-        is Updates.Outcome.Newer -> GlassDialog(
-            onDismissRequest = close,
-            title = { DialogTitle(if (u.r.prerelease || u.r.version.contains('-')) tr(S.settings_beta, u.r.version) else tr(S.settings_new_version, u.r.version)) },
-            text = {
-                Column(Modifier.heightIn(max = 360.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text(tr(S.settings_current_version, BuildConfig.VERSION_NAME), fontSize = 13.sp, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
-                    // 1.4.2: the notes are Markdown (GitHub release body); shown rendered, not as raw marks.
-                    if (u.r.notes.isNotBlank()) MarkdownText(u.r.notes.take(6000))
-                }
-            },
-            confirmButton = { LinkButton(onClick = { view(u.r.apk ?: u.r.page) }) { Text(if (u.r.apk != null) tr(S.settings_download_apk) else tr(S.settings_open_the_release)) } },
-            dismissButton = { LinkButton(onClick = close) { Text(tr(S.settings_later)) } },
-        )
+        is Updates.Outcome.Newer -> LaunchedEffect(u) { UpdateSheetHost.open.value = true; close() }
         is Updates.Outcome.Latest -> GlassDialog(
             onDismissRequest = close,
             title = { DialogTitle(tr(S.settings_up_to_date)) },

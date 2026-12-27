@@ -49,6 +49,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -192,6 +193,7 @@ fun OverviewTab(bottom: Dp) {
         IconButton(onClick = { shield = true }, modifier = Modifier.padding(end = 12.dp)) { Icon(Icons.Filled.PowerSettingsNew, tr(S.overview_service)) }
     }) {
         NeedsGroup()
+        UpdateRow()
         val stage = @Composable { m: Modifier ->
             AnimatedContent(home, modifier = m, transitionSpec = { fadeIn(tween(260)) togetherWith fadeOut(tween(200)) }, label = "stage") { h ->
                 Box(Modifier.padding(horizontal = 12.dp, vertical = 6.dp)) {
@@ -367,7 +369,9 @@ private fun StatusPill(text: String, mode: Mode, home: Home, folded: () -> Float
         return
     }
     // 2.0.1-beta2 (rainbow: the pill sat indented from the big title): its edge is on the title's line (Edge).
-    Row(Modifier.padding(start = Edge.text - Edge.slot).clip(RoundedCornerShape(50)).background(c.surfaceContainer).padding(horizontal = 12.dp, vertical = 6.dp),
+    // The bar gives it no limit of its own: a long word ran under the button at the other end.
+    val room = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp.dp - 88.dp
+    Row(Modifier.padding(start = Edge.text - Edge.slot).widthIn(max = room).clip(RoundedCornerShape(50)).background(c.surfaceContainer).padding(horizontal = 12.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.size(8.dp).clip(CircleShape).background(dot))
         Spacer(Modifier.width(8.dp))

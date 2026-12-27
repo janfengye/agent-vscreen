@@ -116,6 +116,9 @@ def check(head, rows):
                 errs.append(f'{n} {key}: no {lang}')
             extra = set(HOLE.findall(text)) - holes
             if extra: errs.append(f'{n} {key}: {lang} uses {{{",".join(sorted(extra))}}} that zh/en do not pass')
+            # A translation says what the Chinese or the English says: the values of one of the two, all of them.
+            elif text and set(HOLE.findall(text)) not in (set(HOLE.findall(c[2])), set(HOLE.findall(c[3]))):
+                errs.append(f'{n} {key}: {lang} leaves out a value')
     want = kotlin(head, sorted(rows, key=lambda r: r[1][0]))
     if [r[1][0] for r in rows] != sorted(r[1][0] for r in rows):
         errs.append('strings.tsv is not sorted by key: run python3 tools/i18n/strings.py')

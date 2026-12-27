@@ -958,7 +958,7 @@ internal fun VScreenOffloadHandler.runSegment(
     val outs = ArrayList<StepOut>()
     val notes = Notes()
     val main0 = mainWatch(sid)
-    VScreenAwake.ensure(d)?.let { notes += it }
+    (BackgroundOperation.takeAwakeNote(d.displayId) ?: VScreenAwake.ensure(d))?.let { notes += it }
     BackgroundOperation.takeWakeNote(d.displayId)?.let { notes.add("SCREEN_RESUMED", it) }
     VScreenAwake.kick("act")
     VScreenPerception.ensure(d)
@@ -3155,7 +3155,7 @@ internal fun VScreenOffloadHandler.keepHost(spec: String): VScreenRules.Host {
         private var on: VScreenDisplay? = null
         override fun check(l: VScreenRules.Live, d: VScreenDisplay): String? {
             if (on !== d) { probe?.close(); probe = Probe(this@keepHost, d, conds); on = d }
-            VScreenAwake.ensure(d)
+            VScreenAwake.ensure(d, light = false)
             VScreenPerception.ensure(d)
             d.requestFreshFrame()
             val hit = probe!!.poll()

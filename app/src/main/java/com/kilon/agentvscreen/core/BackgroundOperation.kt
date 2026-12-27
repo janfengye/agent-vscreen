@@ -380,6 +380,10 @@ object BackgroundOperation {
         wakeNote = null; display?.takeIf { it.displayId == displayId }?.resumeText(n.second)
     }
 
+    /** What had to be done to wake the sleeping screen for the command that runs now, or why it still sleeps: for its reply. */
+    @Volatile private var awakeNote: Pair<Int, String>? = null
+    fun takeAwakeNote(displayId: Int): String? = awakeNote?.takeIf { it.first == displayId }?.second.also { awakeNote = null }
+
     /** The settings switch: turning it off wakes a paused screen at once. */
     fun setIdlePowerSave(on: Boolean) {
         VScreenStore.setIdlePowerSave(on)
@@ -1443,7 +1447,7 @@ object BackgroundOperation {
         runCatching { ensureUpright(d) }.onFailure { AppLogger.warning(TAG, "orientation check failed: ${it.message}") }
         // 1.4.0-beta14 (test: collect stopped after one screen while the screen had gone to sleep): every command on
         // the screen wakes it first, here, not only the ones that remembered to (act, look).
-        VScreenAwake.ensure(d)
+        awakeNote = VScreenAwake.ensure(d)?.let { d.displayId to it }
         // v27 IME guard: the system focus (and with it the keyboard) belongs to the user's screen.
         val focus0 = if (!isRead && !describe.startsWith(tr(S.background_operation_relay))) focusedNow() else null
         _state.update { it.copy(operating = true, action = describe.take(24)) }

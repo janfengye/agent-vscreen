@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="a11y_desc">Agent-VScreen은 에이전트가 백그라운드 화면에서 앱을 조작할 수 있도록 백그라운드 화면(가상 화면)의 UI 요소를 읽고 입력란에 텍스트를 입력하는 작업만 수행합니다. 제스처를 실행하거나 터치 탐색을 켜지 않으며 다른 접근성 서비스에도 영향을 주지 않습니다.</string>
+</resources>

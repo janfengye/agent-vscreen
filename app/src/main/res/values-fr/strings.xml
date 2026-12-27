@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="a11y_desc">Pour permettre à un agent d’utiliser des applications en arrière-plan, Agent-VScreen se limite à lire les éléments de l’interface de l’écran secondaire (virtuel) et à saisir du texte dans les champs de cet écran. Agent-VScreen n’effectue aucun geste, n’active pas l’exploration tactile et n’a aucun effet sur vos autres services d’accessibilité.</string>
+</resources>

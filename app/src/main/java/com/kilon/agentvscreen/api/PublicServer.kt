@@ -135,12 +135,9 @@ class PublicServer(
         s.use { sock ->
             runCatching {
                 sock.soTimeout = 5_000
+                if (gateInternal && !com.kilon.agentvscreen.core.GateSeal.answer(sock)) return
                 val inp = BufferedInputStream(sock.getInputStream())
                 val out = sock.getOutputStream()
-                if (gateInternal) {
-                    out.write(com.kilon.agentvscreen.core.Gate.ACCEPT_ACK_BYTE)
-                    out.flush()
-                }
                 synchronized(reading) { reading[sock] = Clock.monoMs() }
                 val req0 = try {
                     HttpCore.readRequest(inp, sock)

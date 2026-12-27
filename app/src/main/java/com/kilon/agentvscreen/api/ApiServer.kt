@@ -632,7 +632,7 @@ class ApiServer(private val ctx: Context) {
         }
     }
 
-    /** 2.0.0-beta2 test helper: bind a loopback port directly in internal-Gate mode (writes 0x06 accept-ack). */
+    /** 2.0.0-beta2 test helper: bind a loopback port directly in internal-Gate mode (answers what Gate asks). */
     internal fun startInternalForTests(port: Int, tailSecret: String = ""): Boolean = synchronized(bindLock) {
         closeLocalLocked()
         val ss = ServerSocket()
@@ -670,42 +670,43 @@ class ApiServer(private val ctx: Context) {
                 break
             } catch (e: Exception) { continue }
             ctx?.beat()
-            if (sendAcceptAck) {
-                // 2.0.0-beta2: prove the app process itself ran accept() (not a dying/frozen kernel listen queue)
-                // before Gate forwards any client bytes. Only sent on the internal port behind Gate.
-                try {
-                    s.getOutputStream().apply {
-                        write(com.kilon.agentvscreen.core.Gate.ACCEPT_ACK_BYTE)
-                        flush()
-                    }
-                } catch (_: Exception) {
-                    quiet("http-ack-close") { s.close() }
-                    continue
+            if (!sendAcceptAck) { place(s, gated = false); continue }
+            // Behind Gate: it asks with the connection, and the answer shows it that this is the app, and awake
+            // ([com.kilon.agentvscreen.core.GateSeal]). Not on this thread: others may connect and say nothing.
+            try {
+                asked.execute { if (com.kilon.agentvscreen.core.GateSeal.answer(s)) place(s, gated = true) else quiet("http-ask-close") { s.close() } }
+            } catch (_: RejectedExecutionException) { quiet("http-ask-close") { s.close() } }
+        }
+    }
+
+    private val asked = java.util.concurrent.ThreadPoolExecutor(0, 16, 10, java.util.concurrent.TimeUnit.SECONDS, java.util.concurrent.SynchronousQueue()) { r ->
+        Thread(r, "vscreen-http-ask").apply { isDaemon = true }
+    }
+
+    /** Give an accepted connection to a worker. */
+    private fun place(s: Socket, gated: Boolean) {
+        // 1.2: a bounded pool. When every worker is taken the connection is told so at once (503) instead of
+        // one more thread being made for it: a flood of connections can no longer exhaust the app.
+        // 1.2.0-beta2: a worker waiting for a request that has not come is not doing anything. When every worker
+        // is taken, the connection that has been silent longest is closed and the new one gets its place, so
+        // idle connections cannot keep real commands out.
+        var placed = try { pool.execute { serve(s, acceptGatePreface = gated) }; true } catch (e: RejectedExecutionException) { false }
+        if (!placed) {
+            val victim = synchronized(reading) { reading.keys.firstOrNull()?.also { reading.remove(it) } }
+            if (victim != null) {
+                quiet("http-evict") { victim.close() }
+                evicted++
+                for (i in 0 until 40) {
+                    placed = try { pool.execute { serve(s, acceptGatePreface = gated) }; true } catch (e: RejectedExecutionException) { false }
+                    if (placed) break
+                    try { Thread.sleep(5) } catch (_: InterruptedException) { break }
                 }
             }
-            // 1.2: a bounded pool. When every worker is taken the connection is told so at once (503) instead of
-            // one more thread being made for it: a flood of connections can no longer exhaust the app.
-            // 1.2.0-beta2: a worker waiting for a request that has not come is not doing anything. When every worker
-            // is taken, the connection that has been silent longest is closed and the new one gets its place, so
-            // idle connections cannot keep real commands out.
-            var placed = try { pool.execute { serve(s, acceptGatePreface = sendAcceptAck) }; true } catch (e: RejectedExecutionException) { false }
-            if (!placed) {
-                val victim = synchronized(reading) { reading.keys.firstOrNull()?.also { reading.remove(it) } }
-                if (victim != null) {
-                    quiet("http-evict") { victim.close() }
-                    evicted++
-                    for (i in 0 until 40) {
-                        placed = try { pool.execute { serve(s, acceptGatePreface = sendAcceptAck) }; true } catch (e: RejectedExecutionException) { false }
-                        if (placed) break
-                        try { Thread.sleep(5) } catch (_: InterruptedException) { break }
-                    }
-                }
-            }
-            if (!placed) {
-                refused++
-                quiet("http-busy") { s.soTimeout = 500; write(s.getOutputStream(), Resp.err(503, "SERVER_BUSY", tr(S.api_server_too_many_connections_at_once, MAX_CONN))) }
-                quiet("http-busy-close") { s.close() }
-            }
+        }
+        if (!placed) {
+            refused++
+            quiet("http-busy") { s.soTimeout = 500; write(s.getOutputStream(), Resp.err(503, "SERVER_BUSY", tr(S.api_server_too_many_connections_at_once, MAX_CONN))) }
+            quiet("http-busy-close") { s.close() }
         }
     }
 

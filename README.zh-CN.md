@@ -12,7 +12,7 @@
 
 安卓手机上的**后台副屏**，手机、电脑或云端的 AI agent 都能用。
 
-中文 · [English](README.md) · [日本語](README.ja.md) · [Español](README.es.md)
+中文 · [繁體中文](README.zh-TW.md) · [English](README.md) · [日本語](README.ja.md) · [한국어](README.ko.md) · [Español](README.es.md) · [Français](README.fr.md) · [Português](README.pt-BR.md) · [Русский](README.ru.md) · [Bahasa Indonesia](README.id.md)
 
 <sub>需要其他语言？[开个 issue](https://github.com/kilolonion/agent-vscreen/issues/new?title=Translation%20request%3A%20) 告诉我们，会在后续版本加上。</sub>
 
@@ -22,7 +22,7 @@
 Agent-VScreen 在一块看不见的虚拟屏上打开和操作别的应用，你的主屏照常用，不会被打断；屏幕上只有一个悬浮小窗，让你看到 AI 在做什么，随时可以接管或叫停。不绑定任何模型或客户端，支持命令行 `vscreen`、MCP 与 HTTP。
 
 <!-- version:start -->
-- `main` 分支版本：2.1.1-beta5（versionCode 119） · [最新正式版 APK](https://github.com/kilolonion/agent-vscreen/releases/latest) · [全部版本 / 测试版](https://github.com/kilolonion/agent-vscreen/releases)
+- `main` 分支版本：2.1.1-beta7（versionCode 121） · [最新正式版 APK](https://github.com/kilolonion/agent-vscreen/releases/latest) · [全部版本 / 测试版](https://github.com/kilolonion/agent-vscreen/releases)
 <!-- version:end -->
 - 环境：Android 11+（arm64，推荐 Android 14+） · 包名 `com.kilon.agentvscreen` · 特权：[Shizuku](https://shizuku.rikka.app/) / 兼容分支或 Root
 
@@ -53,7 +53,7 @@ Agent-VScreen 在一块看不见的虚拟屏上打开和操作别的应用，你
 
 1. 下载并安装 APK，打开 Agent-VScreen。
 2. 在 **首次配置** 中选择权限来源：
-   - **Shizuku / 兼容分支（默认）**：先启动 Shizuku（或 Sui、AXManager 等 `API_V23` 兼容分支），点击 **授权**；手机重启后需重新启动服务。
+   - **Shizuku / 兼容分支（默认）**：先启动 Shizuku（或 Sui、AXManager 等 `API_V23` 兼容分支），点击 **授权 Shizuku**；手机重启后需重新启动服务。
    - **Root**：已 root 手机（或 Android 17+ 官方 Shizuku 受限时）点击 **改用 Root（无需 Shizuku）** 并允许授权，无需安装 Shizuku。
 3. 点击 **自动开启** 完成悬浮窗、通知、只读无障碍与电池白名单配置；国产系统建议顺手在系统后台管理中允许自启动与后台活动。
 
@@ -75,7 +75,7 @@ apksigner verify --print-certs downloaded.apk
 
 ### 2. 接入 agent
 
-在 App 底部 **接入 › 新建接入** 中按向导选择运行位置与连接方式，点击 **复制给 agent 的话** 原样发给它即可。新令牌默认长期有效，也可选 30 天、7 天、1 天；命令行、HTTP 与 Operit 还可选 **10 分钟一次性接入码（`avc_...`）**，让令牌不进聊天记录和命令历史；复制凭证时自动标记系统敏感剪贴板隐藏预览。
+在 App 底部 **接入 › 接入新的 agent** 中按向导选择运行位置与连接方式，点击 **复制接入消息** 原样发给它即可。新令牌默认长期有效，也可选 30 天、7 天、1 天；命令行、HTTP 与 Operit 还可选 **10 分钟一次性接入码（`avc_...`）**，让令牌不进聊天记录和命令历史；复制凭证时自动标记系统敏感剪贴板隐藏预览。
 
 <p align="center"><img src="docs/connect.png" width="860" alt="手机、电脑或云端的 agent 接入 Agent-VScreen，在你的主屏旁边得到一块自己的副屏"></p>
 <p align="center"><sub>同一条安装命令，Minis、Eta、RikkaHub、Muse 均可接入。</sub></p>
