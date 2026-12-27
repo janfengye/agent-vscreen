@@ -136,9 +136,10 @@ class SkydiveWireTest {
         val all = listOf(LiveOutcome.DONE, LiveOutcome.STALE, LiveOutcome.FAILED, LiveOutcome.DENIED, LiveOutcome.UNANSWERED)
         all.forEachIndexed { i, o -> wire.report("c$i", o, 12.5 + i) }
         val r = sent.takeLast(all.size).map { it.getJSONArray("results").getJSONObject(0) }
-        assertEquals(listOf("succeeded", "skipped", "failed", "failed", "failed"), r.map { it.getString("status") })
-        assertEquals(listOf("", "stale_context", "invalid_command", "denied", "confirmation_timeout"), r.map { it.optString("code") })
-        assertEquals("the service waits for a picture taken after this", listOf(12.5, 13.5, 14.5, 15.5, 16.5), r.map { it.getDouble("timestamp") })
+        assertEquals(listOf("succeeded", "skipped", "failed", "interrupted", "interrupted"), r.map { it.getString("status") })
+        assertEquals(listOf("", "stale_context", "execution_failed", "review_cancelled", "review_cancelled"), r.map { it.optString("code") })
+        assertEquals("the service waits for a picture taken after this", 12.5, r[0].getDouble("timestamp"), 0.0)
+        assertTrue("with a time on anything that was not done it refuses the whole message", r.drop(1).none { it.has("timestamp") })
     }
 
     @Test fun wordsAppearAsTheyAreWritten() {
@@ -167,10 +168,56 @@ class SkydiveWireTest {
 
     @Test fun aQuestionTakenBackOvertakesTheAnswer() {
         open()
-        batch(0, ready("q", """{"type":"computer.confirm","text":"Send it?"}"""))
-        assertEquals(listOf(LiveCommand.Ask("Send it?")), heard.steps.single().commands)
+        batch(0, ready("q", """{"type":"computer.confirm","action":"Send","at":[10,20],"ms":4000}"""))
+        val (ask, at) = heard.steps.single().commands
+        assertTrue("Send" in (ask as LiveCommand.Ask).text)
+        assertEquals("the click after it names no place", LiveCommand.Move(Axis.To(10.0), Axis.To(20.0)), at)
         batch(1, ready("x", """{"type":"computer.confirm.cancel"}"""))
         assertEquals(1, heard.dropped)
+    }
+
+    @Test fun theUsersYesIsToldInItsOwnWay() {
+        open()
+        batch(0, ready("q", """{"type":"computer.confirm","action":"Send","at":[10,20],"ms":4000}"""), ready("c", """{"type":"computer.click"}"""))
+        for (id in listOf("q", "c")) wire.report(id, LiveOutcome.DONE, 3.0)
+        val r = sent.takeLast(2).map { it.getJSONArray("results").getJSONObject(0) }
+        assertEquals("continued", r[0].getJSONObject("output").getString("review"))
+        assertFalse(r[1].has("output"))
+    }
+
+    @Test fun onlyWhatIsAboutTheInstructionEndsAnInstruction() {
+        open()
+        val id = wire.say("open settings")
+        wire.receive("""{"type":"error","error":{"code":"invalid_event","client_event_id":"another"}}""")
+        assertEquals(0, heard.ended)
+        wire.receive("""{"type":"error","error":{"code":"invalid_value","client_event_id":"$id"}}""")
+        assertEquals(LiveFault.Kind.REJECTED, heard.fault?.kind)
+    }
+
+    @Test fun whatItIsGivenToKeepIsAcknowledgedOrTheModelWaitsForEver() {
+        val dir = java.nio.file.Files.createTempDirectory("memory").toFile()
+        val disk = java.util.concurrent.Executors.newSingleThreadScheduledExecutor()
+        try {
+            val told = ArrayList<String>()
+            val events = object : LiveEvents by heard {
+                override fun heard(id: String, text: String) { told += "$id $text" }
+                override fun done(text: String) { told += text }
+            }
+            val w = SkydiveWire({ sent += JSONObject(it) }, events, memory = SkydiveMemory(java.io.File(dir, "1.json"), "me", disk).offer())
+            w.bind("s1"); w.receive("""{"type":"session.created","session":{"id":"s1"}}""")
+            w.receive("""{"type":"memory.update","update":{"update_id":"u1","base_revision":0,"next_task_id":2,"upsert_tasks":[{"id":1,"title":"已打开","request":"打开设置","source":"spoken_summary","state":"done"}],"delete_task_ids":[],"upsert_files":[],"delete_file_ids":[]}}""")
+            assertEquals("memory.updated u1 committed 1", listOf("type", "update_id", "outcome", "revision").joinToString(" ") { sent.last().get(it).toString() })
+            assertEquals(listOf("task-1 打开设置", "已打开"), told)
+            w.receive("""{"type":"memory.attachment.request","attachment_id":"a","transfer_id":"t"}""")
+            assertEquals("memory.attachment.unavailable a t", listOf("type", "attachment_id", "transfer_id").joinToString(" ") { sent.last().getString(it) })
+            assertFalse(w.worked)
+        } finally { disk.shutdownNow(); dir.deleteRecursively() }
+    }
+
+    @Test fun aCloseWithAReasonIsNotTheUsersFault() {
+        open()
+        wire.receive("""{"type":"session.closed","reason":"expired"}""")
+        assertEquals("NETWORK: expired", heard.fault?.message)
     }
 
     @Test fun theModelsVoiceStopsWhenItIsTakenBack() { open(); wire.receive("""{"type":"audio_clear"}"""); assertEquals(1, heard.hushed) }

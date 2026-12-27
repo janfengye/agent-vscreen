@@ -1,5 +1,6 @@
 package com.kilon.agentvscreen.live.skydive
 
+import com.kilon.agentvscreen.S
 import com.kilon.agentvscreen.host.AppLogger
 import com.kilon.agentvscreen.live.Axis
 import com.kilon.agentvscreen.live.LiveCommand
@@ -7,6 +8,7 @@ import com.kilon.agentvscreen.live.LiveEvents
 import com.kilon.agentvscreen.live.LiveFault
 import com.kilon.agentvscreen.live.LiveOutcome
 import com.kilon.agentvscreen.live.LiveStep
+import com.kilon.agentvscreen.tr
 import org.json.JSONArray
 import org.json.JSONException
 import org.json.JSONObject
@@ -14,12 +16,15 @@ import java.util.UUID
 
 /**
  * Skydive's data channel: JSON events in, JSON events out. The protocol is not published; what is here was learned from
- * open clients of it (joyride, skyphone, Skydive-Android; all MIT). Pure, one thread.
+ * open clients of it (joyride, skyphone, Skydive-Android, skydive-linux-niri-dms; all MIT). Pure, one thread.
  */
 internal class SkydiveWire(
     private val send: (String) -> Unit, private val events: LiveEvents,
     /** How long ago the picture with this stamp was taken. */
     private val age: (Long) -> Long? = { null },
+    /** What this connection was given to remember, and keeps for the next one; null: nothing is remembered. */
+    private val memory: SkydiveMemory.Reader? = null,
+    private val sendBytes: (ByteArray) -> Unit = {},
     private val newId: () -> String = { UUID.randomUUID().toString() },
 ) {
     private var sessionId: String? = null
@@ -32,6 +37,10 @@ internal class SkydiveWire(
     /** The instruction not yet acknowledged. */
     private var unheard: String? = null
     private val ignored = HashSet<String>()
+    /** Commands that were a question to the user: they are answered in their own way. */
+    private val questions = HashSet<String>()
+    /** Whether the model has done anything at all. */
+    var worked = false; private set
 
     /** The id the signaling call answered with. */
     fun bind(id: String) { sessionId = id }
@@ -40,7 +49,7 @@ internal class SkydiveWire(
         val id = newId()
         unheard = id
         send(JSONObject().put("type", "input.text.append").put("source", "typed").put("text", text)
-            .put("event_id", id).put("submission_id", newId()).toString())
+            .put("event_id", id).put("submission_id", id).toString())
         return id
     }
 
@@ -53,13 +62,15 @@ internal class SkydiveWire(
      */
     fun report(id: String, outcome: LiveOutcome, atSec: Double, modifiers: List<String> = emptyList()) {
         if (over) return
-        val r = JSONObject().put("command_id", id).put("timestamp", atSec)
+        val r = JSONObject().put("command_id", id)
+        val question = questions.remove(id)
         when (outcome) {
-            LiveOutcome.DONE -> r.put("status", "succeeded")
+            // Only what was done has a time; with one on any other result the service refuses the whole message, and the
+            // model waits for an answer that never comes.
+            LiveOutcome.DONE -> r.put("status", "succeeded").put("timestamp", atSec).also { if (question) it.put("output", JSONObject().put("review", "continued")) }
             LiveOutcome.STALE -> r.put("status", "skipped").put("code", "stale_context")
-            LiveOutcome.FAILED -> r.put("status", "failed").put("code", "invalid_command")
-            LiveOutcome.DENIED -> r.put("status", "failed").put("code", "denied")
-            LiveOutcome.UNANSWERED -> r.put("status", "failed").put("code", "confirmation_timeout")
+            LiveOutcome.FAILED -> r.put("status", "failed").put("code", "execution_failed")
+            LiveOutcome.DENIED, LiveOutcome.UNANSWERED -> r.put("status", "interrupted").put("code", "review_cancelled")
         }
         send(JSONObject().put("type", "computer.command.results").put("event_id", newId())
             .put("results", JSONArray().put(r)).put("held_modifiers", JSONArray(modifiers)).toString())
@@ -115,15 +126,32 @@ internal class SkydiveWire(
                 val f = faultOf(x)
                 // The rest is about one message of ours, not about the session, which goes on; an instruction that was not
                 // taken is the exception: the user would wait for nothing.
-                if (f.kind != LiveFault.Kind.REJECTED || !active || unheard != null) end(f)
+                val about = x.optString("client_event_id")
+                if (f.kind != LiveFault.Kind.REJECTED || !active || unheard != null && (about.isEmpty() || about == unheard)) end(f)
             }
-            "closed", "session.closed" -> end(null)
+            "memory.update" -> memory?.update(e, ::learned)?.let { send(it.put("event_id", newId()).toString()) }
+            "memory.history.request" -> memory?.history(e, sendBytes) { send(it.put("event_id", newId()).toString()) }
+            // Pictures it handed over are not kept: the model has the present one.
+            "memory.attachment.request" -> send(JSONObject().put("type", "memory.attachment.unavailable").put("event_id", newId())
+                .put("attachment_id", e.optString("attachment_id")).put("transfer_id", e.optString("transfer_id")).toString())
+            "closed", "session.closed" -> {
+                val why = e.optString("reason").takeIf(WORD::matches)
+                AppLogger.info("Live", "skydive closes: ${why ?: "-"}")
+                end(why?.let { LiveFault(LiveFault.Kind.NETWORK, it) })
+            }
             // telemetry.*, and whatever is added next: nothing to do here, but good to know of.
             else -> e.optString("type").let { t -> if (ignored.size < 24 && WORD.matches(t) && ignored.add(t)) AppLogger.info("Live", "skydive event not used: $t") }
         }
     }
 
+    /** The words of what was said aloud, and what a task came to when nothing else was said about it. */
+    private fun learned(tasks: List<SkydiveMemory.Task>) = tasks.forEach { t ->
+        if (t.heard && t.request.isNotBlank()) events.heard("task-${t.id}", t.request)
+        if (t.done && t.title.isNotBlank()) events.done(t.title)
+    }
+
     private fun commands(e: JSONObject) {
+        worked = true
         val n = e.optLong("batch_seq", -1)
         // Missing one would mean acting on half of what the model did.
         if (n < 0 || (batch >= 0 && n != batch + 1)) return end(LiveFault(LiveFault.Kind.PROTOCOL, "batch"))
@@ -157,6 +185,7 @@ internal class SkydiveWire(
                     val on = stamp ?: before?.stamp
                     // The question waits on the user, and with it everything behind it: this has to overtake it.
                     if (c?.optString("type") == "computer.confirm.cancel") revoke()
+                    if (c?.optString("type") == "computer.confirm") questions += id
                     ready += LiveStep(id, on, c?.let { decode(it, id) }.orEmpty(), c?.let(::nameOf).orEmpty(), on?.let(age))
                 }
             }
@@ -200,7 +229,12 @@ internal class SkydiveWire(
         "computer.launch_app", "computer.open_app" ->
             listOf("app", "package", "name").map { c.optString(it) }.firstOrNull { it.isNotBlank() }?.let { listOf(LiveCommand.Open(it)) }.orEmpty()
         "computer.tap_text", "computer.click_text" -> c.optString("text").takeIf { it.isNotBlank() }?.let { listOf(LiveCommand.TapText(it)) }.orEmpty()
-        "computer.confirm" -> listOf("text", "title", "prompt").map { c.optString(it) }.firstOrNull { it.isNotBlank() }?.let { listOf(LiveCommand.Ask(it)) }.orEmpty()
+        // The step it is about to take, in a word or two, and where: the click that follows names no place.
+        "computer.confirm" -> {
+            val at = c.optJSONArray("at")?.takeIf { it.length() == 2 }
+            listOf(LiveCommand.Ask(tr(S.live_confirm, c.optString("action").trim().ifEmpty { "…" }))) +
+                at?.let { listOf(LiveCommand.Move(Axis.To(it.getDouble(0)), Axis.To(it.getDouble(1)))) }.orEmpty()
+        }
         "computer.confirm.cancel" -> NOTHING
         // A closer look at a part of the screen: the pictures are all there is, and they are sharp enough to read.
         "computer.inspect" -> NOTHING

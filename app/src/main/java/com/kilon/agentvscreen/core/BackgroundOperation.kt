@@ -836,6 +836,7 @@ object BackgroundOperation {
 
     /** 1.4.2-beta4: the user's own "close screen" (full screen page): always allowed, a takeover included. */
     fun userRelease(sessionId: String) {
+        if (sessionId == Live.SESSION) Live.end()
         if (_state.value.ownerSessionId == sessionId) { Control.bump(); releaseScreen(tr(S.background_operation_you_closed_the_screen)) }
     }
 
@@ -845,6 +846,7 @@ object BackgroundOperation {
      */
     fun releaseOwnerForHandover(sessionId: String) {
         if (sessionId.isEmpty()) return
+        if (sessionId == Live.SESSION) Live.end()
         // Detach the live display before draining the old turn. A late completion has no owner to resume.
         controlChange(agentAllowedAfter = true) { st ->
             if (st.ownerSessionId == sessionId) {
@@ -879,6 +881,7 @@ object BackgroundOperation {
      */
     fun endCurrentRun(reason: String = tr(S.background_operation_you_closed_the_screen)) {
         val owner = _state.value.ownerSessionId
+        if (owner == Live.SESSION) Live.end()
         _state.update { it.copy(windowHidden = false, userStopped = false, stoppedAt = 0L) }
         if (owner != null && ManualScreen.isManual(owner)) {
             ManualScreen.end { Control.bump(); releaseScreen(reason) }
@@ -1323,7 +1326,7 @@ object BackgroundOperation {
     /** 1.1: BUSY says who owns the screen, when it will be free by itself, and how the owner frees it now. */
     private fun busy(owner: String?, sid: String): ActionError = com.kilon.agentvscreen.host.Needs.refused(sid, owner).let { busyError(owner) }
 
-    private fun busyError(owner: String?): ActionError = if (ManualScreen.isManual(owner)) ActionError("BUSY",
+    internal fun busyError(owner: String?): ActionError = if (ManualScreen.isManual(owner)) ActionError("BUSY",
         data = org.json.JSONObject().put("owner", "user").put("frees_in_s", org.json.JSONObject.NULL),
         message = tr(S.background_operation_the_user_is_using_an)) else ActionError("BUSY",
         data = org.json.JSONObject().put("owner", owner ?: org.json.JSONObject.NULL)

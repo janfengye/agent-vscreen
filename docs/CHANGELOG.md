@@ -2,6 +2,17 @@
 
 Full release history follows newest first. See also [GitHub Releases](https://github.com/kilolonion/agent-vscreen/releases) and [中文版本记录](CHANGELOG.zh-CN.md).
 
+## 2.1.1-beta4 (versionCode 118)
+
+Conversations with Skydive no longer break off, it remembers and goes on with earlier ones, and agents can give it tasks. The signature is unchanged: install over 2.1.0 or an earlier beta.
+
+- **Skydive no longer drops you back to its start page in the middle of a conversation.** A written session ended after 60 idle seconds and took the page with it, and the moment in which the background screen is rebuilt for a landscape app could pass for you closing it. An idle disconnect, a dropped connection, the other side closing or Stop now leave you in the conversation, which says "Paused" or why it broke off, and goes on with what you say next. The back arrow leaves it. It is still there after the system has killed the app.
+- **Skydive remembers what was said.** It leaves its memory with the client, and we did not keep it, so after a reconnect it often could not see the conversation. Each conversation's memory is now kept on the phone, given back with the next connection, and deleted with the session. When the service does not take it, the text of the conversation goes along instead.
+- **Go on with an earlier conversation.** Continue in the session list takes the place of Do it again, and brings the memory of that conversation back.
+- **Spoken words have text.** A voice bubble shows the words once Skydive has understood them.
+- **Agents can give Skydive tasks.** New command `vscreen live "<task>"`: hand over the whole job and get the result back; `--more` adds to it or goes on in the same conversation, `stop` ends it. The task shows on the Skydive page with the agent's name. It runs under that agent's own permissions, never joins a conversation of yours, and lifts neither your Stop nor your takeover. "Let agents give it tasks" on the Skydive page turns it off.
+- Fixed: the service refused our reports of steps that did not work out, and the model kept waiting for them. Its question before a decisive step was never shown. The last words it had not shown yet when it finished are no longer lost.
+
 ## 2.1.1-beta3 (versionCode 117)
 
 Adds realtime control (experimental) and the fixes of a full security review. The signature is unchanged: install over 2.1.0 or an earlier beta.

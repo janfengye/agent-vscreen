@@ -8,11 +8,13 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 import java.util.concurrent.Executors
+import java.util.concurrent.ScheduledExecutorService
 
-/** What was said in earlier sessions, newest first. Kept on the phone only. */
+/** The conversations, the last used first. Kept on the phone only. */
 object LiveLog {
-    /** [at]: when it began (wall clock, ms); also its id. */
-    data class Entry(val at: Long, val provider: String, val seconds: Int, val voice: Boolean, val lines: List<Live.Line>, val fault: String? = null) {
+    /** [at]: when it began (wall clock, ms); also its id. [last]: when it was last used. [open]: the user has not left it. */
+    data class Entry(val at: Long, val provider: String, val seconds: Int, val voice: Boolean, val lines: List<Live.Line>, val fault: String? = null,
+                     val last: Long = at, val open: Boolean = false) {
         /** What it was about: the first thing asked, or what came of it when it was asked aloud. Empty: nobody wrote a word. */
         val title: String get() = (lines.firstOrNull { it.who == Live.Who.USER && it.text.isNotEmpty() } ?: lines.lastOrNull { it.who == Live.Who.MODEL } ?: lines.first()).text
         val answer: String? get() = lines.lastOrNull { it.who == Live.Who.MODEL }?.text
@@ -22,13 +24,19 @@ object LiveLog {
     private val _entries = MutableStateFlow<List<Entry>?>(null)
     /** Null until read. */
     val entries = _entries.asStateFlow()
-    private val disk by lazy { Executors.newSingleThreadExecutor { Thread(it, "vscreen-live-log").apply { isDaemon = true } } }
+    internal val disk: ScheduledExecutorService by lazy { Executors.newSingleThreadScheduledExecutor { Thread(it, "vscreen-live-log").apply { isDaemon = true } } }
 
     private fun file(ctx: Context) = File(ctx.applicationContext.filesDir, "live/sessions.json")
 
+    private fun memories(ctx: Context) = File(ctx.applicationContext.filesDir, "live/memory")
+    /** What the vendor's model remembers of the conversation [at]: goes when it goes. */
+    fun memory(ctx: Context, at: Long) = File(memories(ctx), "$at.json")
+
     fun load(ctx: Context) { if (_entries.value == null) disk.execute { read(ctx) } }
 
-    fun add(ctx: Context, e: Entry) = change(ctx) { (listOf(e) + it).take(KEEP) }
+    fun put(ctx: Context, e: Entry) = change(ctx) { all -> (listOf(e) + all.filterNot { it.at == e.at }.map { if (e.open && it.open) it.copy(open = false) else it }).sortedByDescending { it.last }.take(KEEP) }
+    /** The user left them all. */
+    fun close(ctx: Context) = change(ctx) { all -> all.map { if (it.open) it.copy(open = false) else it } }
     fun remove(ctx: Context, at: Long) = change(ctx) { all -> all.filterNot { it.at == at } }
     fun clear(ctx: Context) = change(ctx) { emptyList() }
 
@@ -36,6 +44,8 @@ object LiveLog {
         try {
             val next = how(read(ctx))
             _entries.value = next
+            val kept = next.mapTo(HashSet()) { "${it.at}" } + "${Live.state.value.id}"
+            memories(ctx).listFiles()?.forEach { if (it.name.substringBefore('.') !in kept) it.delete() }
             val f = file(ctx)
             if (next.isEmpty()) { f.delete(); return@execute }
             f.parentFile?.mkdirs()
@@ -56,8 +66,9 @@ object LiveLog {
 
     internal fun write(all: List<Entry>): String = JSONArray().also { a ->
         all.forEach { e ->
-            val lines = JSONArray().also { l -> e.lines.forEach { l.put(JSONObject().put("who", it.who.name).put("text", it.text).putOpt("ms", it.clip?.ms).putOpt("bars", it.clip?.let { c -> JSONArray(c.bars) })) } }
-            a.put(JSONObject().put("at", e.at).put("provider", e.provider).put("seconds", e.seconds).put("voice", e.voice).put("lines", lines).putOpt("fault", e.fault))
+            val lines = JSONArray().also { l -> e.lines.forEach { l.put(JSONObject().put("who", it.who.name).put("text", it.text).putOpt("by", it.by).putOpt("ms", it.clip?.ms).putOpt("bars", it.clip?.let { c -> JSONArray(c.bars) })) } }
+            a.put(JSONObject().put("at", e.at).put("provider", e.provider).put("seconds", e.seconds).put("voice", e.voice).put("lines", lines).putOpt("fault", e.fault)
+                .put("last", e.last).put("open", e.open))
         }
     }.toString()
 
@@ -68,8 +79,9 @@ object LiveLog {
         return (0 until a.length()).mapNotNull { i ->
             val o = a.optJSONObject(i) ?: return@mapNotNull null
             val l = o.optJSONArray("lines") ?: return@mapNotNull null
-            val lines = (0 until l.length()).mapNotNull { n -> l.optJSONObject(n)?.let { x -> Live.Who.entries.firstOrNull { it.name == x.optString("who") }?.let { Live.Line(it, x.optString("text"), clip = clip(x)) } } }
-            if (lines.isEmpty()) null else Entry(o.optLong("at"), o.optString("provider"), o.optInt("seconds"), o.optBoolean("voice"), lines, o.optString("fault").ifEmpty { null })
+            val lines = (0 until l.length()).mapNotNull { n -> l.optJSONObject(n)?.let { x -> Live.Who.entries.firstOrNull { it.name == x.optString("who") }?.let { Live.Line(it, x.optString("text"), clip = clip(x), by = x.optString("by").ifEmpty { null }) } } }
+            if (lines.isEmpty()) null else Entry(o.optLong("at"), o.optString("provider"), o.optInt("seconds"), o.optBoolean("voice"), lines, o.optString("fault").ifEmpty { null },
+                o.optLong("last", o.optLong("at")), o.optBoolean("open"))
         }
     }
 }

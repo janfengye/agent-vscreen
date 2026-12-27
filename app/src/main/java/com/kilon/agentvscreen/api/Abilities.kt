@@ -42,6 +42,14 @@ object Abilities {
             news = "When the service runs on demand it shuts down after you finish: after done the screen closes in about 20 s with its apps, release closes it at once, and the next command wakes it cleanly (re-launch needed). Hand pages meant for the user to the main screen with handoff out first.",
         ),
         Ability(
+            id = "live", since = 118, changed = 118,
+            whenText = "the user asks for Skydive, or a long visual task needs no check at each step",
+            can = "`vscreen live \"<task>\"` hands it to Skydive, the user's realtime model, and returns its answer",
+            how = "`vscreen live \"find the cheapest … and report name and price\" --app <app>`: say what is wanted and what to report back; Skydive looks and taps by itself. It waits 50 s; on `LIVE_RUNNING` go on with `vscreen live --wait 2m` (or start it with `--async`). `vscreen live \"…\" --more` corrects it while it works, or asks the next thing in the same conversation. Check the result with `vscreen act` (no steps). `LIVE_OFF` means the user has not set it up: do it yourself. It uses the user's own allowance, so not for a tap or two.",
+            commands = listOf("live"),
+            news = "New: live hands a whole task to Skydive, the realtime model the user is signed in to, and returns its answer.",
+        ),
+        Ability(
             id = "schedule", since = 14, changed = 43,
             whenText = "anything timed that will use the phone: the user asks for daily or at 8:00 (check-ins, periodic checks), or I set up my own timer, cron or reminder",
             can = "set both: my timer wakes me, not the phone. Book the same time with `vscreen schedule \"<when>\" --name <name>`; change or cancel both together",

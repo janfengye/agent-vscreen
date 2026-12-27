@@ -193,6 +193,18 @@ For flows that are hard to describe, keep failing, or the user knows better. Lau
 
 scope: `operate`
 
+### `live ["<task>"] | stop [--app <app>] [--more] [--wait <duration>] [--async]`
+
+hand a whole task to the realtime model the user is signed in to (OpenAI Skydive). It watches the background screen as a video and operates it by itself, then its closing words come back. Say what is wanted and what to report, not how to tap. What the screen shows goes to OpenAI and counts toward the user's own Skydive allowance, so keep small things for act.
+One task at a time, in a conversation of its own; the screen belongs to it meanwhile, and afterwards it is yours with the page left as it is (look with act without steps). With no argument: how your last task stands, or its result. stop ends it. Your permissions and the user's app rules hold for it too; payments and steps that cannot be undone are confirmed on the phone.
+
+- `--app <app>` the app to begin in
+- `--more` go on with your last task: a correction while it works, the next step or an answer to its question afterwards (it remembers the conversation)
+- `--wait <duration>` how long to wait for the result (default 50s, at most 5m; then LIVE_RUNNING, and live --wait 2m waits again)
+- `--async` do not wait for it: returns a task id at once, fetch the result later with task <id> (for long operations or short connection timeouts)
+
+scope: `operate` (without a task look is enough)
+
 ### `schedule ["when"] | off <name|all> [--name <name>] [--for <duration>]`
 
 book the times you will use the phone (for timed tasks): 3 minutes before each window the service is started, and the selected permission source (Shizuku or root) and the connection are checked; the user is notified if it is not ready, and the result is sent to this session as an event. With no argument: the schedules and whether it is ready now.
@@ -370,6 +382,11 @@ scope: `look`
 | `ASK_DECLINED` | `ask_user` | The user chose not to answer. Don't ask the same again; go another way or tell the user where you stopped. |
 | `USER_FEEDBACK` | `ask_user` | The user did not answer the way you asked but said something instead (in feedback, verbatim). Most likely the question, the page or your reading was off: adjust to it; don't ask the same again. |
 | `NOT_AT_START` | `none` | The screen differs from where the lesson was recorded (page or starting input state), so the segment still ran. Compare [Now] and the attached storyboard to verify the result. |
+| `LIVE_RUNNING` | `retry_later` | Skydive is still at the task you gave it. live --wait 2m waits for its answer, live "…" --more adds to it, live stop ends it. Don't operate the screen meanwhile. |
+| `LIVE_BUSY` | `retry_later` | Skydive takes one task at a time and is busy with the user or another task. Do it yourself with act, or try later; a session of the user's is never yours to end. |
+| `LIVE_OFF` | `ask_user` | Skydive cannot be given tasks: the user is not signed in to it, or has not allowed it. Do the task yourself with act; tell the user only if they asked for Skydive. |
+| `LIVE_STOPPED` | `ask_user` | The task you gave Skydive was ended before it was done. Unless you ended it, the user did: don't start it again, ask what they want. |
+| `LIVE_FAILED` | `ask_user` | Skydive could not be reached or broke off; the reply says why. Look at the screen before doing the rest yourself: part of it may be done. |
 | `KEEP_LIMIT` | `fix_command` | Too many watches at once: turn one off with keep off. |
 | `TASK_NOT_FOUND` | `fix_command` | No such task id (results are kept 30 minutes). task lists this session's tasks. |
 | `TASK_RUNNING` | `retry_later` | The task is still running. |

@@ -899,12 +899,27 @@ kept_share_too_big	ui	文件过大	The file is too large	ファイルが大き�
 kept_share_write_failed	ui	保存失败	Could not save	保存できませんでした	No se pudo guardar
 kit_about_this	ui	说明	About this	これについて	Acerca de esto
 live_account	ui	账号与权限	Account and access	アカウントと権限	Cuenta y permisos
+live_agents	ui	允许 agent 派任务	Let agents give it tasks	エージェントからの依頼を許可	Permitir que los agentes le den tareas
 live_allowance_again	ui	{0} 恢复	resets {0}	{0} にリセット	se renueva {0}
 live_allowance_left	ui	剩余 {0}%	{0}% left	残り {0}%	queda {0} %
 live_asking	ui	等你确认	Needs your OK	確認待ち	Espera tu confirmación
+live_broken_off	ui	已中断	Interrupted	中断されました	Interrumpida
+live_busy_other	agent	{0} 派的任务还在用 {1}，一次只能有一个。自己用 act 做，或稍后再试	A task from {0} is using {1}, which takes one at a time. Do it yourself with act, or try later
+live_busy_own	agent	你上一个任务还没做完。加 --more 是补充或纠正它，live stop 是结束它	Your last task is still under way. Add --more to correct it or add to it; live stop ends it
+live_busy_user	agent	用户正在用 {0}，一次只能有一个会话。没有派出去：自己用 act 做，或稍后再试	The user is using {0} right now, and it holds one session at a time. Nothing was sent: do it yourself with act, or try later
 live_cancel	ui	取消	Cancel	キャンセル	Cancelar
 live_checking	ui	安全检查中	Safety check	安全確認中	Control de seguridad
 live_clear_marks	ui	清除标注	Clear marks	書き込みを消す	Borrar marcas
+live_cmd_done	agent	{0} 做完了（{1}s）：{2}	{0} is done ({1}s): {2}
+live_cmd_done_silent	agent	{0} 结束了（{1}s），没有说结果。用 act（不带步骤）看一眼画面	{0} has ended ({1}s) without saying what came of it. Look at the screen with act (no steps)
+live_cmd_failed	agent	{0} 没能完成：{1}	{0} could not do it: {1}
+live_cmd_none	agent	你在这个会话里还没派过任务：live "<任务>"	You have not given it a task in this session yet: live "<task>"
+live_cmd_off	agent	用户没有允许 agent 给 {0} 派任务（开关在 App 的 {0} 页）。自己用 act 做	The user does not let agents give {0} tasks (the switch is on the app's {0} page). Do it yourself with act
+live_cmd_on_the_way	agent	过程中：	On the way:
+live_cmd_running	agent	{0} 还在做（{1}s）。live --wait 2m 继续等结果，live "…" --more 补充或纠正，live stop 结束	{0} is still at it ({1}s). live --wait 2m waits for the result, live "…" --more adds to it, live stop ends it
+live_cmd_signed_out	agent	用户还没登录 {0}（在 App 的 {0} 页登录）。自己用 act 做；用户点名要用 {0} 时，请他先登录	The user is not signed in to {0} (they can on the app's {0} page). Do it yourself with act; if the user asked for {0}, ask them to sign in first
+live_cmd_stopped	agent	{0} 的任务没做完就被结束了（{1}s）	The task for {0} was ended before it was done ({1}s)
+live_confirm	ui	要继续“{0}”吗？	Go ahead with "{0}"?	「{0}」を実行しますか？	¿Continuar con «{0}»?
 live_connecting	ui	正在连接	Connecting	接続中	Conectando
 live_connecting_go_ahead	ui	说吧，正在连接	Go ahead, connecting	話してください（接続中）	Habla, conectando
 live_deaf	ui	麦克风没有声音，可能正被其他应用占用	No sound from the microphone. Another app may be using it	マイクの音が入りません。他のアプリが使用中かもしれません	No llega sonido del micrófono. Puede que lo use otra aplicación
@@ -914,7 +929,6 @@ live_effort_high	ui	高	High	高	Alto
 live_effort_least	ui	极低	Minimal	最小	Mínimo
 live_effort_low	ui	低	Low	低	Bajo
 live_effort_medium	ui	中	Medium	中	Medio
-live_ended	ui	已结束	Ended	終了	Terminado
 live_example_1	ui	打开系统设置，看看还剩多少存储空间	Open Settings and see how much storage is left	設定を開いてストレージの空き容量を確認して	Abre Ajustes y mira cuánto almacenamiento queda
 live_example_2	ui	在地图里找附近评分最高的咖啡馆	Find the best rated café nearby in Maps	地図で近くの評価が一番高いカフェを探して	Busca en Mapas la cafetería cercana mejor valorada
 live_example_3	ui	打开日历，看看明天有什么安排	Open the calendar and see what is on tomorrow	カレンダーを開いて明日の予定を確認して	Abre el calendario y mira qué hay mañana
@@ -934,6 +948,7 @@ live_frame_no_app_is_running_on	ui	副屏上没有运行的应用（空闲）	No
 live_frame_no_background_screen_right_now	ui	当前没有副屏画面	No background screen right now	今はバックグラウンド画面がありません	No hay imagen de la pantalla en segundo plano en este momento
 live_frame_the_background_screen_is_blank	ui	副屏暂时没有画面	The background screen is blank right now	バックグラウンド画面は今は空白です	La pantalla en segundo plano no muestra imagen por ahora
 live_go_ahead	ui	说吧	Go ahead	どうぞ	Adelante
+live_go_on	ui	继续聊	Continue	会話を続ける	Continuar
 live_help_change_account	ui	换账号	Change account	アカウントを変更	Cambiar de cuenta
 live_help_copy_shell	ui	复制包名	Copy name	パッケージ名をコピー	Copiar nombre
 live_help_end_it_elsewhere	ui	结束其他设备上的会话	End the session on your other device	ほかの端末のセッションを終了する	Termina la sesión en tu otro dispositivo
@@ -962,9 +977,9 @@ live_net_through_the_vpn	ui	已连通，经 VPN	Reachable, through the VPN	接�
 live_no_browser	ui	没有可用的浏览器	No browser available	使えるブラウザがありません	No hay ningún navegador disponible
 live_no_such_app	ui	没有找到应用“{0}”	No app called “{0}”	「{0}」というアプリはありません	No hay ninguna aplicación llamada «{0}»
 live_no_such_text	ui	屏幕上没有“{0}”	“{0}” is not on the screen	画面に「{0}」がありません	«{0}» no está en la pantalla
-live_once_more	ui	再做一次	Do it again	もう一度	Repetir
 live_options	ui	选项	Options	オプション	Opciones
 live_paste_address	ui	没有自动返回？粘贴浏览器地址	Not returning? Paste the browser address	戻らない場合はブラウザのアドレスを貼り付け	¿No vuelve? Pega la dirección del navegador
+live_paused	ui	已暂停	Paused	一時停止中	En pausa
 live_pointer	ui	指针	Pointer	ポインター	Puntero
 live_response	ui	响应	Response	応答	Respuesta
 live_returning	ui	重新连接	Reconnecting	再接続中	Reconectando

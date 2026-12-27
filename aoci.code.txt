@@ -82,6 +82,7 @@ UserWait.kt[AU7T]: F:把需手机处理的命令状态附成待用户说明及�
 VScreenAct.kt[DB9L]: F:执行副屏动作序列、条件等待与启动，结合观察、风险门禁和步骤结果生成回读报告 | R:code:app/src/main/java/com/kilon/agentvscreen/cmd/VScreenSteps.kt,code:app/src/main/java/com/kilon/agentvscreen/cmd/VScreenReport.kt,code:app/src/main/java/com/kilon/agentvscreen/core/InputRoute.kt,code:app/src/main/java/com/kilon/agentvscreen/cmd/CmdTypes.kt | A:act,runSegment,Probe,StepRefused,launchCmd | S:确认取实时页面，不能回放已执行前段。闭环观察先交付帧泵挂起帧，等待用单调时钟；动作报告的注记须保留第三方屏幕数据围栏
 VScreenArgs.kt[CB4T]: F:统一解析矩形与时长，检查计数及时间的上下限，按请求线程暂存并取出已调整参数的提示 | R:code:app/src/main/java/com/kilon/agentvscreen/cmd/VScreenOptions.kt | A:parseRect,parseDuration,bounded,boundedMs,capMs,takeAdjusted | S:低于最小值抛参数错误；超过最大值才截断并留提示。取走提示时清除线程内状态。
 VScreenAsk.kt[DU6S]: F:建立或收取手机提问，返回用户点位框选、选项、文本或已核对的结构化字段，字段答复不查历史元素 | R:code:app/src/main/java/com/kilon/agentvscreen/host/UserAsk.kt,code:app/src/main/java/com/kilon/agentvscreen/core/Clock.kt | A:askCmd,collectedAsk,elementAt,elementsIn,ASK_DEFAULT_WAIT_MS | S:提问时改用与帧一致的单调时间；超时返回待回答并保留已有提问，而不是当作拒答或再次替用户创建；字段提问绑定调用运行，重读编号只在凭据仍有效时给出
+VScreenLive.kt[LV6S]: F:live命令：把整件事交给用户登录的实时模型并取回结果，可补充、续问或结束 | R:code:app/src/main/java/com/kilon/agentvscreen/live/Live.kt,code:app/src/main/java/com/kilon/agentvscreen/live/LiveErrand.kt,code:app/src/main/java/com/kilon/agentvscreen/live/LivePrefs.kt | A:liveCmd | S:叫停、接管、未登录或未允许时不开始；每个agent只看得到自己的任务；断开连接不影响任务，取消任务则结束
 VScreenDiag.kt[OO6S]: F:读取版本、连接、感知、功耗、活性、审计、回复流量与画面通道状态，生成带话题和请求开关的诊断报告 | R:code:app/src/main/java/com/kilon/agentvscreen/host/DiagReport.kt,code:app/src/main/java/com/kilon/agentvscreen/host/LogDigest.kt | A:diagCmd,diagReport,diagText,report | S:CLI diag可主动复查OCR；连接或功耗反馈不给无关OCR施加自动冷启动；日志仍经过脱敏
 VScreenElevate.kt[AI7T]: F:处理调用方对单类权限或预设档位的带理由申请，先比较实际权限缺口，再交手机强确认受理 | R:code:app/src/main/java/com/kilon/agentvscreen/host/Permissions.kt,code:app/src/main/java/com/kilon/agentvscreen/host/StrongConfirm.kt,code:app/src/main/java/com/kilon/agentvscreen/api/Policy.kt | A:elevateCmd | S:理由限120字，不能申请单次或自定义档，固定禁止项不走升级。已覆盖就直接返回；首次未经确认的客户端要把新客户端与权限放宽合并到同次请求。
 VScreenEvents.kt[EM5T]: F:按当前会话取出并格式化事件批次，展示时刻及重投标志，支持有条件长等待和 again 重取 | R:code:app/src/main/java/com/kilon/agentvscreen/api/EventHub.kt | A:eventsCmd | S:盯守、待答及用户接管等来源都不存在时不等待；again 只重取原批，不确认它或查询整段历史。
@@ -218,30 +219,32 @@ RootLink.kt[IS7T]: F:导出的provider，接收root进程交来的屏幕服务bi
 Reach.kt[DR6T]: F:按三种开启级别判定每个接入入口此刻是否在线，并在用户停留接入页面时请求唤醒与保留按需服务 | R:code:app/src/main/java/com/kilon/agentvscreen/host/ServiceControl.kt,code:app/src/main/java/com/kilon/agentvscreen/host/OnDemand.kt,code:app/src/main/java/com/kilon/agentvscreen/host/PublicAccess.kt,code:app/src/main/java/com/kilon/agentvscreen/host/Access.kt | A:Reach,state,now,onlineTime,label,UserHold | S:本机入口能唤醒服务；内置与系统Tailscale和公网住在服务里只随服务在线，按需时绝不单独撑住服务；入口开关表示允许接入而非运行
 
 ===/<repository>/app/src/main/java/com/kilon/agentvscreen/live/===
-Live.kt[LV1S]: F:唯一的实时操控会话：以保留会话名@live占用副屏，管理连接、指令排队与撤回、断线续接、提问、空闲关闭、过热与接管，并为页面发布状态 | R:code:app/src/main/java/com/kilon/agentvscreen/live/LiveHands.kt,code:app/src/main/java/com/kilon/agentvscreen/live/LiveProvider.kt,code:app/src/main/java/com/kilon/agentvscreen/core/ManualScreen.kt | A:SESSION,isLive,start,say,mic,end,open,State | S:指令只在到达时的修订号下执行；画面先到再说第一句话；结束由任意线程触发且只生效一次
+Live.kt[LV1S]: F:唯一的实时操控会话：以保留会话名@live占用副屏，管理连接、指令排队与撤回、断线续接、提问、空闲关闭、过热与接管，并为页面发布状态；对话比连接长，连接结束只是暂停，再说话即续上，也接收agent派来的任务 | R:code:app/src/main/java/com/kilon/agentvscreen/live/LiveHands.kt,code:app/src/main/java/com/kilon/agentvscreen/live/LiveProvider.kt,code:app/src/main/java/com/kilon/agentvscreen/core/ManualScreen.kt | A:SESSION,isLive,start,send,recall,mic,end,leave,resume,back,open,State | S:指令只在到达时的修订号下执行；画面先到再说第一句话；结束由任意线程触发且只生效一次；副屏短暂消失可能是重建，不当作用户关闭；agent的任务按其自身令牌权限执行，且不解除叫停与接管
+LiveErrand.kt[LE5S]: F:agent派给实时模型的一件任务及其结果：等待、所说的话、结束方式 | R:code:app/src/main/java/com/kilon/agentvscreen/live/Live.kt,code:app/src/main/java/com/kilon/agentvscreen/cmd/VScreenLive.kt | A:LiveErrand,End | S:运行中读当前对话，结束后读留存的那一份
 LiveHands.kt[LH2E]: F:在副屏执行实时模型的指令，复用act的应用规则、付款确认、接管与历元检查，写入任务记录与审计 | R:code:app/src/main/java/com/kilon/agentvscreen/core/Guard.kt,code:app/src/main/java/com/kilon/agentvscreen/core/BackgroundOperation.kt,code:app/src/main/java/com/kilon/agentvscreen/host/Consent.kt | A:perform,home,open,lift,scale,sweep | S:需要画面的指令必须对得上仍有效的画面；忘抬的手指用cancel收回，绝不抬起
 LiveModel.kt[LM3T]: F:厂商中立的指令、步骤、结果与故障类型 | R:code:app/src/main/java/com/kilon/agentvscreen/live/LiveHands.kt | A:LiveCommand,LiveStep,LiveOutcome,LiveFault,Axis | S:故障细节只放短技术事实，不放令牌或网页
-LivePrefs.kt[LP4T]: F:实时操控的页面开关、标注/指针/语音开关、厂商与选项设置 | R:code:app/src/main/java/com/kilon/agentvscreen/live/LiveProvider.kt | A:enabled,load,provider,option | S:默认开启；关闭页面即结束会话
-LiveProvider.kt[LR5T]: F:厂商适配接口：账号、选项、连接与事件，以及厂商列表 | R:code:app/src/main/java/com/kilon/agentvscreen/live/skydive/SkydiveProvider.kt | A:LiveProvider,LiveAccount,LiveLink,LiveEvents,LiveProviders | S:厂商不得直接操作副屏
+LivePrefs.kt[LP4T]: F:实时操控的页面开关、标注/指针/语音开关、厂商与选项设置 | R:code:app/src/main/java/com/kilon/agentvscreen/live/LiveProvider.kt | A:enabled,agents,load,provider,option | S:默认开启；关闭页面即结束会话
+LiveProvider.kt[LR5T]: F:厂商适配接口：账号、选项、连接与事件，以及厂商列表 | R:code:app/src/main/java/com/kilon/agentvscreen/live/skydive/SkydiveProvider.kt | A:LiveProvider,LiveAccount,LiveLink,LiveEvents,LiveProviders | S:厂商不得直接操作副屏；memory文件由厂商自定格式，随对话删除
 LiveVoice.kt[VC7E]: F:实时会话的声音：点下即录，连接期间先存着，按说话速度交给连接并靠缩短停顿追上；判断用户与模型谁在说及音量 | R:code:app/src/main/java/com/kilon/agentvscreen/live/Live.kt | A:record,take,played,silent,behindMs | S:只在内存中保留未发出的录音；模型说话时麦克风里的声音不算用户说的
 LiveScreen.kt[LS6E]: F:把副屏画面作为视频源，限帧并登记每张已发画面对应的尺寸、代次与控制历元 | R:code:app/src/main/java/com/kilon/agentvscreen/core/VScreenDisplay.kt | A:start,book,find,current,awaitFirst,fits | S:落定的最后一帧不受限帧约束；静止画面每500毫秒重发；按时间就近匹配画面，不要求时间戳完全一致
 LiveNet.kt[LN7S]: F:判断VPN是否把本应用排除在外并为实时厂商选路，改写WebRTC应答地址使媒体走中转 | R:code:app/src/main/java/com/kilon/agentvscreen/core/Egress.kt,code:app/src/main/java/com/kilon/agentvscreen/core/VScreenRemoteDisplay.kt,code:app/src/main/java/com/kilon/agentvscreen/live/LiveProvider.kt | A:LiveNet,LiveRoute,LiveWay,relayed,withoutLoopback | S:有VPN且本应用不在其中时先走shell，未见VPN时shell作后备，本应用在VPN内时只走自身；检查只在用户点登录、检查、点输入框或开始会话时进行；不改动也不绕过用户的VPN
 LiveMarks.kt[LK5S]: F:标注的形状与坐标，以及全局唯一的标注板：增改、草稿、清除、擦除 | R:code:app/src/main/java/com/kilon/agentvscreen/live/LivePainter.kt | A:LiveMark,Shape,Spot,LiveBoard | S:标注板内坐标是屏幕占比；字幕同时只有一条
 LivePainter.kt[LX6T]: F:把标注、字幕与指针画到任意画布，模型视频与用户预览共用 | R:code:app/src/main/java/com/kilon/agentvscreen/live/LiveMarks.kt | A:marks,pointer,colorOf,unit | S:尺寸一律按短边折算；每线程一个实例
-LiveLog.kt[LG8T]: F:在本机保存最近50次实时会话的对话记录 | R:code:app/src/main/java/com/kilon/agentvscreen/live/Live.kt | A:entries,load,add,remove,clear,Entry | S:只存对话与故障说明，不存令牌或画面
+LiveLog.kt[LG8T]: F:在本机保存最近50段实时对话，边聊边存并标记是否仍开着，连同厂商记忆文件一起增删 | R:code:app/src/main/java/com/kilon/agentvscreen/live/Live.kt | A:entries,load,put,close,remove,clear,memory,Entry | S:只存对话与故障说明，不存令牌或画面
 LiveNotice.kt[LO1T]: F:用户离开本应用时，用通知送达实时任务的答复 | R:code:app/src/main/java/com/kilon/agentvscreen/live/Live.kt | A:answer,cancel | S:-
 
 ===/<repository>/app/src/main/java/com/kilon/agentvscreen/live/rtc/===
-RtcPeer.kt[RP7E]: F:通用WebRTC连接：H.264视频、可选双向语音与一条JSON数据通道 | R:code:app/src/main/java/com/kilon/agentvscreen/live/LiveScreen.kt,code:app/src/main/java/com/kilon/agentvscreen/live/rtc/ScreenVideo.kt | A:offer,answer,send,mic,post,close | S:所有WebRTC调用在同一线程；告别消息先发完再按依赖次序释放
+RtcPeer.kt[RP7E]: F:通用WebRTC连接：H.264视频、可选双向语音与一条数据通道 | R:code:app/src/main/java/com/kilon/agentvscreen/live/LiveScreen.kt,code:app/src/main/java/com/kilon/agentvscreen/live/rtc/ScreenVideo.kt | A:offer,answer,send,mic,post,close | S:所有WebRTC调用在同一线程；告别消息先发完再按依赖次序释放
 ScreenVideo.kt[RV8E]: F:副屏帧转I420、缩放、转正并携带其画面信息送入WebRTC | R:code:app/src/main/java/com/kilon/agentvscreen/live/LiveScreen.kt | A:sizeFor,pictureOf | S:缓冲按引用计数释放；宽高须为偶数
 Stencil.kt[RS9E]: F:把半透明标注图预先换算后叠到I420画面 | R:code:app/src/main/java/com/kilon/agentvscreen/live/rtc/ScreenVideo.kt | A:Stencil,onto | S:只改动被覆盖的像素，不动行尾填充
 
 ===/<repository>/app/src/main/java/com/kilon/agentvscreen/live/skydive/===
 FrameStamp.kt[SF1E]: F:在H.264首个切片前写入Skydive识别画面的时间戳SEI | R:code:app/src/main/java/com/kilon/agentvscreen/live/skydive/SkydiveProvider.kt | A:FrameStamp,StampedEncoders | S:须插入防起始码字节；小数部分向上取整
 SkydiveAccount.kt[SA2S]: F:ChatGPT OAuth登录(PKCE、本机回调端口或手工粘贴地址)，令牌经AndroidKeyStore加密保存与续期，换令牌失败时只记录状态码与服务给出的错误代码 | R:code:app/src/main/java/com/kilon/agentvscreen/live/LiveProvider.kt,code:app/src/main/java/com/kilon/agentvscreen/host/UserHold.kt | A:signIn,finishWith,credentials,signOut | S:令牌与授权码绝不进日志；续期被拒即退出登录
-SkydiveProvider.kt[SP3T]: F:Skydive适配器：选项、握手与连接的组装 | R:code:app/src/main/java/com/kilon/agentvscreen/live/rtc/RtcPeer.kt,code:app/src/main/java/com/kilon/agentvscreen/live/skydive/SkydiveWire.kt,code:app/src/main/java/com/kilon/agentvscreen/live/skydive/SkydiveSignal.kt | A:SkydiveProvider | S:401只用新令牌重试一次；指令未获确认不重发
+SkydiveProvider.kt[SP3T]: F:Skydive适配器：选项、握手与连接的组装，每段对话一份记忆 | R:code:app/src/main/java/com/kilon/agentvscreen/live/rtc/RtcPeer.kt,code:app/src/main/java/com/kilon/agentvscreen/live/skydive/SkydiveWire.kt,code:app/src/main/java/com/kilon/agentvscreen/live/skydive/SkydiveSignal.kt | A:SkydiveProvider | S:401只用新令牌重试一次；指令未获确认不重发；带记忆的连接还没做事就被拒或无响应时，改为不带记忆立即重连
 SkydiveSignal.kt[SG4T]: F:建立Skydive会话的HTTPS握手与拒绝原因归类 | R:code:app/src/main/java/com/kilon/agentvscreen/live/skydive/SkydiveAccount.kt | A:open,body,answer,refusal,AGENT | S:以自身名义请求，不冒充官方客户端；错误只留状态码和短代号
-SkydiveWire.kt[SW5E]: F:Skydive数据通道编解码与桌面按键映射 | R:code:app/src/main/java/com/kilon/agentvscreen/live/LiveModel.kt | A:SkydiveWire,SkydiveKeys,faultOf | S:批次缺号即结束会话；只执行ready指令
+SkydiveWire.kt[SW5E]: F:Skydive数据通道编解码与桌面按键映射 | R:code:app/src/main/java/com/kilon/agentvscreen/live/LiveModel.kt | A:SkydiveWire,SkydiveKeys,faultOf | S:批次缺号即结束会话；只执行ready指令；只有成功的回执带时间，否则整条被拒；收到的记忆必须确认，否则模型不动
+SkydiveMemory.kt[SY6S]: F:保管Skydive一段对话的记忆：应用更新、按新会话交还、超出部分分页，过期与无引用的清除 | R:code:app/src/main/java/com/kilon/agentvscreen/live/skydive/SkydiveWire.kt,code:app/src/main/java/com/kilon/agentvscreen/live/skydive/SkydiveSignal.kt,code:app/src/main/java/com/kilon/agentvscreen/live/LiveLog.kt | A:SkydiveMemory,Reader,Task,offer,update,history,flush | S:更新整体生效或整体拒绝，基准版本不符即拒；只有最近一次交还的连接可写；换账号后不可用
 SkydiveDrawing.kt[SD6T]: F:解析Skydive的图形与画笔标注，含逐步到达的草稿 | R:code:app/src/main/java/com/kilon/agentvscreen/live/LiveMarks.kt | A:TOOLS,mark,rubbed,SkydiveDraft | S:坐标是画面像素；缺少位置的图形不画
 
 ===/<repository>/app/src/main/java/com/kilon/agentvscreen/ui/===
@@ -289,9 +292,9 @@ ConnectionStatus.kt[EU7S]: F:按来源刷新接入检查，接入页显示一行
 LiveHomeActivity.kt[LH6T]: F:副屏上的应用列表，充当实时模型的主屏，可搜索并打开应用 | R:code:app/src/main/java/com/kilon/agentvscreen/live/Live.kt,code:app/src/main/java/com/kilon/agentvscreen/core/AppCatalog.kt | A:LiveHomeActivity | S:导出但须DUMP权限；落在主屏时自行关闭；不列出被用户禁止的应用
 LiveTab.kt[LT7T]: F:底栏第四页：登录、下达任务、上次结果、响应档位、显示开关、账号与额度 | R:code:app/src/main/java/com/kilon/agentvscreen/live/Live.kt,code:app/src/main/java/com/kilon/agentvscreen/live/LivePrefs.kt | A:LiveTab,LiveIcon | S:登录前须说明画面与语音会发给厂商；麦克风只在用户按下后申请
 LiveLayer.kt[LY5T]: F:在副屏画面上叠加标注与会滑动的指针 | R:code:app/src/main/java/com/kilon/agentvscreen/live/LivePainter.kt | A:LiveLayer | S:关闭动画时直接定位
-LiveSession.kt[LQ7T]: F:进行中的实时会话页：大画面、一列控制、提问卡、对话，底部按麦克风开关切换声波与输入框，并让悬浮窗让位 | R:code:app/src/main/java/com/kilon/agentvscreen/live/Live.kt,code:app/src/main/java/com/kilon/agentvscreen/ui/LiveLayer.kt | A:SessionView,phaseWord,FloatingWindowAside,Bubble | S:-
+LiveSession.kt[LQ7T]: F:实时对话页，连接结束后仍停在这里：大画面、一列控制、提问卡、对话，底部按麦克风开关切换声波与输入框，并让悬浮窗让位 | R:code:app/src/main/java/com/kilon/agentvscreen/live/Live.kt,code:app/src/main/java/com/kilon/agentvscreen/ui/LiveLayer.kt | A:SessionView,phaseWord,FloatingWindowAside,Bubble | S:-
 LiveWave.kt[WV5T]: F:随用户与模型真实音量起伏的声波、语音气泡与等待点 | R:code:app/src/main/java/com/kilon/agentvscreen/live/LiveVoice.kt | A:LiveWave,Said,Pondering | S:只在绘制时读取音量，无声时不逐帧刷新
-LiveHistory.kt[LI4T]: F:实时会话记录页：按日列出、查看对话、再做一次、删除与清空 | R:code:app/src/main/java/com/kilon/agentvscreen/live/LiveLog.kt | A:LiveHistoryPage,EntryRow | S:-
+LiveHistory.kt[LI4T]: F:实时会话记录页：按日列出、查看对话、继续聊、删除与清空 | R:code:app/src/main/java/com/kilon/agentvscreen/live/LiveLog.kt | A:LiveHistoryPage,EntryRow | S:-
 LiveHelp.kt[LH8T]: F:实时操控失败的说明与分步处理、登录三步清单的行样式 | R:code:app/src/main/java/com/kilon/agentvscreen/live/LiveModel.kt,code:app/src/main/java/com/kilon/agentvscreen/live/LiveNet.kt,code:app/src/main/java/com/kilon/agentvscreen/ui/LiveTab.kt | A:Trouble,stepsFor,StepRow,netWord | S:本应用被VPN排除时引导用户放行Shell，绝不让用户取消对本应用的排除
 
 ===/<repository>/app/src/main/res/drawable/===
@@ -455,12 +458,14 @@ LiveCoverTest.kt[TS5S]: F:测试用户接管期间与被禁止的应用在前台
 LiveRulesTest.kt[TS5S]: F:用替身注入器测试实时会话的规则：双击中途换了内容要重新检查、盖住的画面不可点、输入文字不进记录、应用列表按占用者身份打开应用 | R:code:app/src/main/java/com/kilon/agentvscreen/live/LiveHands.kt,code:app/src/main/java/com/kilon/agentvscreen/live/Live.kt | A:- | S:-
 LiveInputTest.kt[TL5S]: F:测试手势与修饰键状态、滚轮缩放、目标位置变化判定及按键只认名称 | R:code:app/src/main/java/com/kilon/agentvscreen/live/LiveHands.kt,code:app/src/main/java/com/kilon/agentvscreen/live/LiveScreen.kt | A:- | S:-
 LiveEndTest.kt[TL5S]: F:测试手动停止与自然结束时悬浮窗、停止锁和下一轮的先后关系 | R:code:app/src/main/java/com/kilon/agentvscreen/live/Live.kt,code:app/src/main/java/com/kilon/agentvscreen/core/BackgroundOperation.kt | A:- | S:-
+LiveRunTest.kt[TR7S]: F:用假厂商跑完整对话：空闲、掉线、重建副屏、进程重启后对话仍在，agent派任务的占用、续问与拒绝 | R:code:app/src/main/java/com/kilon/agentvscreen/live/Live.kt,code:app/src/main/java/com/kilon/agentvscreen/cmd/VScreenLive.kt,code:app/src/main/java/com/kilon/agentvscreen/live/LiveLog.kt | A:- | S:-
 LiveLabelsTest.kt[TL4S]: F:测试多条文字标注互不遮挡、放不下时先收起最早的并让出字幕位置 | R:code:app/src/main/java/com/kilon/agentvscreen/live/LivePainter.kt | A:- | S:-
 
 ===/<repository>/app/src/test/java/com/kilon/agentvscreen/live/skydive/===
 FrameStampTest.kt[TF2T]: F:测试时间戳SEI的位置、转义与取值往返 | R:code:app/src/main/java/com/kilon/agentvscreen/live/skydive/FrameStamp.kt | A:- | S:-
 SkydiveSignalTest.kt[TG3T]: F:测试握手请求体、应答校验与拒绝归类 | R:code:app/src/main/java/com/kilon/agentvscreen/live/skydive/SkydiveSignal.kt | A:- | S:拒绝信息不得带出网页或正文
 SkydiveWireTest.kt[TW4T]: F:测试会话事件、批次次序、撤回、结果回报与按键映射 | R:code:app/src/main/java/com/kilon/agentvscreen/live/skydive/SkydiveWire.kt | A:- | S:-
+SkydiveMemoryTest.kt[TY6S]: F:测试记忆的写入、冲突、分片、过期、分页与换账号 | R:code:app/src/main/java/com/kilon/agentvscreen/live/skydive/SkydiveMemory.kt | A:- | S:-
 SkydiveAccountTest.kt[TK6S]: F:测试换令牌失败的原因归类：服务给出的错误代码、浏览器校验，且不留存网页或令牌 | R:code:app/src/main/java/com/kilon/agentvscreen/live/skydive/SkydiveAccount.kt | A:- | S:失败说明只含HTTP状态与短代号
 
 ===/<repository>/app/src/test/java/com/kilon/agentvscreen/ui/===
@@ -684,6 +689,7 @@ ADR-011-local-queries-private-queries-and-version-codes.md[SR3T]: F:记录字段
 ADR-012-live-control-providers.md[SV3T]: F:架构决策记录012：实时操控的厂商中立会话、厂商适配边界、画面登记、统一权限检查与ChatGPT登录 | R:code:app/src/main/java/com/kilon/agentvscreen/live/Live.kt,code:app/src/main/java/com/kilon/agentvscreen/live/LiveProvider.kt | A:- | S:Skydive为未公开接口，协议异常即结束会话并说明原因
 ADR-013-live-network-way-out.md[SN7T]: F:架构决策记录013：实时厂商随用户VPN经shell出网、Tailscale保持直连，以及中转边界和失败引导 | R:code:app/src/main/java/com/kilon/agentvscreen/core/Egress.kt,code:app/src/main/java/com/kilon/agentvscreen/live/LiveNet.kt | A:- | S:不得以让用户取消VPN排除来解决
 ADR-014-live-is-a-stream.md[SR9T]: F:架构决策记录014：实时会话按流处理：停稳帧、补帧、码率、回执时间、标注进画面与断线续接 | R:code:app/src/main/java/com/kilon/agentvscreen/live/LiveScreen.kt,code:app/src/main/java/com/kilon/agentvscreen/live/LiveHands.kt | A:- | S:-
+ADR-015-live-conversations.md[SC8T]: F:架构决策记录015：对话独立于连接、本机保管厂商记忆、记忆被拒时的退路，以及agent派任务的边界 | R:code:app/src/main/java/com/kilon/agentvscreen/live/Live.kt,code:app/src/main/java/com/kilon/agentvscreen/live/skydive/SkydiveMemory.kt,code:app/src/main/java/com/kilon/agentvscreen/cmd/VScreenLive.kt | A:- | S:记忆协议未公开，可能随时变化
 
 ===/<repository>/app/src/main/res/values-ja/===
 strings.xml[FL3T]: F:Android系统页显示的日语无障碍用途说明，解释副屏读取和输入范围 | R:code:app/src/main/res/xml/vscreen_accessibility_service.xml | A:a11y_desc | S:-

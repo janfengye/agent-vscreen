@@ -35,6 +35,7 @@ import androidx.compose.material.icons.outlined.Apps
 import androidx.compose.material.icons.outlined.Draw
 import androidx.compose.material.icons.outlined.PictureInPictureAlt
 import androidx.compose.material.icons.outlined.Public
+import androidx.compose.material.icons.outlined.SmartToy
 import androidx.compose.material.icons.outlined.TouchApp
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -100,6 +101,7 @@ import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.overlay.OverlayBottomSheet
 import top.yukonga.miuix.kmp.preference.ArrowPreference
+import top.yukonga.miuix.kmp.preference.SwitchPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 /** The mark of the page (and of the one vendor there is so far). */
@@ -120,10 +122,14 @@ fun LiveTab(bottom: Dp) {
     val who by provider.account.state.collectAsState()
     val live by Live.state.collectAsState()
     var more by remember { mutableStateOf(false) }
+    val log by LiveLog.entries.collectAsState()
+    val seen = LocalUiVisible.current
     LaunchedEffect(provider) { provider.account.load(ctx); LiveLog.load(ctx) }
+    LaunchedEffect(log == null, seen) { if (seen) log?.let { Live.back(ctx, it) } }
     val account = who as? LiveAccount.State.In
     fun change(p: LiveProvider) { provider = p; LivePrefs.setProvider(ctx, p) }
-    if (live.on) SessionView(live, bottom, onOptions = { more = true })
+    // Only the user leaves a conversation: when its connection ends it waits here, to be gone on with.
+    if (live.on || live.parked && account != null) SessionView(live, bottom, onOptions = { more = true }, trouble = if (live.fault == null) null else ({ SessionTrouble(live, provider) }))
     else MiuixPage(provider.title, back = false, bottom = bottom) {
         if (account == null) SignIn(provider, who)
         else {
@@ -361,10 +367,12 @@ internal fun Around(p: LiveProvider, who: LiveAccount.State.In?) {
         (net as? LiveNet.State.Bad)?.let { Box(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) { Trouble(it.fault, it.vpn, p.title, null) } }
         ArrowPreference(title = tr(S.settings_app_rules), startAction = { SettingsIconBadge(Icons.Outlined.Apps) },
             endActions = { Value(if (rules.isEmpty()) tr(S.settings_none) else tr(S.settings_rule_count, rules.size)) }, onClick = { nav.go(Route.Rules) })
+        val agents by LivePrefs.agents.collectAsState()
+        SwitchPreference(checked = agents, onCheckedChange = { LivePrefs.setAgents(ctx, it) }, title = tr(S.live_agents), startAction = { SettingsIconBadge(Icons.Outlined.SmartToy) })
     }
     Note(tr(S.live_what_is_sent, p.title), modifier = Modifier.padding(horizontal = Edge.text, vertical = 6.dp))
     if (leaving) GlassDialog(onDismissRequest = { leaving = false }, title = { DialogTitle(who?.name ?: tr(S.live_signed_in)) },
-        confirmButton = { LinkButton(onClick = { leaving = false; Live.end(); p.account.signOut(ctx) }) { Text(tr(S.live_sign_out), color = Palette.stopped) } },
+        confirmButton = { LinkButton(onClick = { leaving = false; Live.leave(ctx); p.account.signOut(ctx) }) { Text(tr(S.live_sign_out), color = Palette.stopped) } },
         dismissButton = { LinkButton(onClick = { leaving = false }) { Text(tr(S.app_picker_cancel)) } })
 }
 
@@ -390,14 +398,14 @@ private fun SessionTrouble(live: Live.State, p: LiveProvider) {
     val privileged by Privileged.snapshot.collectAsState()
     val action: Pair<String, () -> Unit>? = when {
         fault.kind == LiveFault.Kind.SCREEN && privileged.state != ShizukuManager.State.READY -> tr(S.live_step_authorize) to { nav.go(Route.Setup) }
-        fault.kind == LiveFault.Kind.NO_ACCESS -> tr(S.live_help_change_account) to { Live.clearFault(); p.account.signOut(ctx) }
+        fault.kind == LiveFault.Kind.NO_ACCESS -> tr(S.live_help_change_account) to { Live.leave(ctx); p.account.signOut(ctx) }
         fault.kind == LiveFault.Kind.SAFETY || fault.kind == LiveFault.Kind.PROTOCOL -> null
         else -> {
             val asked = live.lines.lastOrNull { it.who == Live.Who.USER }?.text?.takeIf { it.isNotEmpty() }
             if (asked == null && !live.voice) null else tr(S.live_help_try_again) to { Live.start(ctx, asked, live.voice) }
         }
     }
-    Card(Modifier.padding(horizontal = 12.dp, vertical = 6.dp).fillMaxWidth(), insideMargin = PaddingValues(16.dp)) {
+    Card(Modifier.padding(horizontal = if (live.parked) 0.dp else 12.dp, vertical = if (live.parked) 10.dp else 6.dp).fillMaxWidth(), insideMargin = PaddingValues(16.dp)) {
         val left by produceState<List<LiveAllowance>?>(null, fault) {
             if (fault.kind == LiveFault.Kind.BUSY_ACCOUNT) value = withContext(Dispatchers.IO) { runCatching { p.allowance(ctx) }.getOrNull() }
         }

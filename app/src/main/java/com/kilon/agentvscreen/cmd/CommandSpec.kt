@@ -360,6 +360,25 @@ internal object CommandSpec {
                 "Full workflow: call `vscreen` with `command=\"help teach\"`.",
         ),
         Cmd(
+            name = "live",
+            positional = "[\"<task>\"] | stop",
+            body = listOf(
+                "hand a whole task to the realtime model the user is signed in to (OpenAI Skydive). It watches the background screen as a video and operates it by itself, then its closing words come back. Say what is wanted and what to report, not how to tap. What the screen shows goes to OpenAI and counts toward the user's own Skydive allowance, so keep small things for act.",
+                "One task at a time, in a conversation of its own; the screen belongs to it meanwhile, and afterwards it is yours with the page left as it is (look with act without steps). With no argument: how your last task stands, or its result. stop ends it. Your permissions and the user's app rules hold for it too; payments and steps that cannot be undone are confirmed on the phone.",
+            ),
+            opts = listOf(
+                Opt("app", Kind.VALUE, "app", "the app to begin in"),
+                Opt("more", Kind.SWITCH, null, "go on with your last task: a correction while it works, the next step or an answer to its question afterwards (it remembers the conversation)"),
+                Opt("wait", Kind.DURATION, "duration", "how long to wait for the result (default 50s, at most 5m; then LIVE_RUNNING, and live --wait 2m waits again)"),
+            ),
+            screen = false,
+            long = true,
+            sum = "hand a whole task to Skydive, the realtime model the user is signed in to, and get its answer",
+            mcp = "Hand a whole task to Skydive (the user's own realtime model): it watches and operates the background screen by itself and its closing words come back. Say what is wanted and what to report. Omit `args` for the state or result of your last task; `stop` ends it.",
+            scopeOf = { a -> if (a.positional.isEmpty()) Scope.LOOK else Scope.OPERATE },
+            scopeNote = "without a task look is enough",
+        ),
+        Cmd(
             name = "schedule",
             positional = "[\"when\"] | off <name|all>",
             body = listOf(
@@ -471,7 +490,7 @@ internal object CommandSpec {
                 val a1 = argv.drop(1).firstOrNull { !it.startsWith("-") }?.lowercase()
                 a1 == null || a1 == "list"
             }
-            "keep", "schedule" -> argv.drop(1).none { !it.startsWith("-") }
+            "keep", "schedule", "live" -> argv.drop(1).none { !it.startsWith("-") }
             "act" -> argv.drop(1).all { a -> a.isBlank() || (a.startsWith("-") && a.trimStart('-').substringBefore('=') in PASSIVE_ACT_FLAGS) }
             else -> false
         }
@@ -601,7 +620,7 @@ internal object CommandSpec {
         args?.takeIf { it.isNotBlank() }?.let { a ->
             when (c.name) {
                 "act", "title", "launch" -> out += a
-                "ask", "teach" -> out += singleTextArg(a)
+                "ask", "teach", "live" -> out += singleTextArg(a)
                 else -> out += com.kilon.agentvscreen.api.ApiServer.splitCommand(a)
             }
         }

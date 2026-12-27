@@ -22,7 +22,7 @@
 Agent-VScreen は見えない仮想ディスプレイ上でほかのアプリを開いて操作するため、メイン画面はそのまま使い続けられます。画面に表示されるのは小さなフローティングウィンドウだけで、AI が何をしているかを確認でき、いつでも操作を引き継いだり止めたりできます。特定のモデルやクライアントに依存せず、コマンドライン `vscreen`、MCP、HTTP に対応しています。
 
 <!-- version:start -->
-- `main` ブランチのバージョン：2.1.1-beta3（versionCode 117） · [最新の正式版 APK](https://github.com/kilolonion/agent-vscreen/releases/latest) · [すべてのリリース / ベータ版](https://github.com/kilolonion/agent-vscreen/releases)
+- `main` ブランチのバージョン：2.1.1-beta4（versionCode 118） · [最新の正式版 APK](https://github.com/kilolonion/agent-vscreen/releases/latest) · [すべてのリリース / ベータ版](https://github.com/kilolonion/agent-vscreen/releases)
 <!-- version:end -->
 - 動作環境：Android 11+（arm64、Android 14+ 推奨） · パッケージ名 `com.kilon.agentvscreen` · 特権：[Shizuku](https://shizuku.rikka.app/) / 互換フォーク、または Root
 
@@ -33,7 +33,7 @@ Agent-VScreen は見えない仮想ディスプレイ上でほかのアプリを
 - **人がいつでも介入できる**：フローティングウィンドウの枠の色で今だれが画面を操作しているかがわかり、0.5秒の長押しで引き継ぎ、ワンタップで停止できます。ユーザーへの質問（`ask`）、手本を記録して再現できる手順にする機能（`teach`）、パスワードや認証コードの入力をメイン画面に任せる機能（`handoff`）もあります。
 - **エージェントごとの権限と厳格な確認**：エージェントごとに専用のトークンと6行の権限表（見るだけ / 安定 / かんたん / フル）を持ち、アプリごとに操作禁止や読み取り専用を設定できます。支払いやリスクの高い操作は端末上の生体認証 / PIN で承認しないと実行されません。
 - **どのエージェント・モデルでも**：CLI、MCP、HTTP のいずれかに対応していれば、どのエージェントでも接続できます。アプリが代わりにモデルを呼び出すことはありません。
-- **リアルタイム操作**（試験的）：ChatGPT でログインすると、OpenAI Skydive がバックグラウンド画面を動画として見ながら、文字や音声の指示でその場で操作し、操作中に言い直すこともできます。ChatGPT Pro（EEA・英国・スイスを除く）または Business Premium が必要です。非公開のインターフェースを使うため、使えなくなることがあります。画面（と音声）が OpenAI に送信されるのはセッション中だけです。
+- **リアルタイム操作**（試験的）：ChatGPT でログインすると、OpenAI Skydive がバックグラウンド画面を動画として見ながら、文字や音声の指示でその場で操作し、操作中に言い直すこともできます。ChatGPT Pro（EEA・英国・スイスを除く）または Business Premium が必要です。非公開のインターフェースを使うため、使えなくなることがあります。画面（と音声）が OpenAI に送信されるのはセッション中だけです。以前の会話の続きもでき、エージェントから作業を丸ごと任せることもできます（`vscreen live`）。
 
 <p align="center"><img src="docs/control.en.png" width="860" alt="フローティングウィンドウを長押しして引き継ぎ、タップでエージェントに戻し、エージェントごとにできることを設定する"></p>
 
@@ -110,6 +110,6 @@ echo "sdk.dir=/path/to/android-sdk" > local.properties
 
 MIT。同梱の OCR モデル（`app/src/main/assets/vscreen-ocr/`）は PaddleOCR（Apache-2.0）のものです。オプションのアイコン検出モデル（`app/src/main/assets/vscreen-detector/model.onnx` と [agent-vscreen-models](https://github.com/kilolonion/agent-vscreen-models)）は独立した AGPL-3.0 のデータファイルで、ユーザーが同意した場合にのみ有効になります。
 
-リアルタイム操作は [webrtc-sdk](https://github.com/webrtc-sdk/android)（MIT）がパッケージした [WebRTC](https://webrtc.org)（BSD-3-Clause）を使用しています。Skydive のプロトコルはオープンソースのクライアント [joyride-2.0](https://github.com/xy-byt/joyride-2.0)、[Skydive-Android](https://github.com/Whom001x/Skydive-Android)、[skyphone](https://github.com/qybaihe/skyphone)（いずれも MIT）を参考にしました。
+リアルタイム操作は [webrtc-sdk](https://github.com/webrtc-sdk/android)（MIT）がパッケージした [WebRTC](https://webrtc.org)（BSD-3-Clause）を使用しています。Skydive のプロトコルはオープンソースのクライアント [joyride-2.0](https://github.com/xy-byt/joyride-2.0)、[Skydive-Android](https://github.com/Whom001x/Skydive-Android)、[skyphone](https://github.com/qybaihe/skyphone)、[skydive-linux-niri-dms](https://github.com/lihaoze123/skydive-linux-niri-dms)、[freefall](https://github.com/colonelpanic8/freefall)、[ripcord](https://github.com/INotSleep/ripcord)（いずれも MIT）を参考にしました。
 
 謝辞：[LINUX DO](https://linux.do) · [OpenMinis](https://github.com/OpenMinis)

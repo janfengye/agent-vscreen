@@ -8,6 +8,7 @@ import com.kilon.agentvscreen.live.LiveAllowance
 import com.kilon.agentvscreen.live.LiveEvents
 import com.kilon.agentvscreen.live.LiveFault
 import com.kilon.agentvscreen.live.LiveLink
+import com.kilon.agentvscreen.live.LiveLog
 import com.kilon.agentvscreen.live.LiveNet
 import com.kilon.agentvscreen.live.LiveOption
 import com.kilon.agentvscreen.live.LiveOutcome
@@ -18,6 +19,7 @@ import com.kilon.agentvscreen.live.LiveSpec
 import com.kilon.agentvscreen.live.LiveWay
 import com.kilon.agentvscreen.live.rtc.RtcPeer
 import com.kilon.agentvscreen.tr
+import java.io.File
 import java.util.concurrent.TimeUnit
 
 /** OpenAI Skydive: a ChatGPT account, one HTTPS call, then WebRTC with the screen as video and commands as JSON. */
@@ -56,19 +58,32 @@ internal object SkydiveProvider : LiveProvider {
         Link(ctx.applicationContext, spec, screen, events).also { it.open() }
 
     private class Link(private val ctx: Context, private val spec: LiveSpec, screen: LiveScreen, told: LiveEvents) : LiveLink, RtcPeer.Events {
-        private val events: LiveEvents = object : LiveEvents by told { override fun hush() = peer.hush() }
+        private val events: LiveEvents = object : LiveEvents by told {
+            override fun hush() = peer.hush()
+            /** A connection that ends before the model did anything may have stumbled over what it was given to remember. */
+            override fun ended(fault: LiveFault?) {
+                val refused = fault != null && (fault.kind == LiveFault.Kind.REJECTED || fault.kind == LiveFault.Kind.PROTOCOL || fault.detail == "protocol_error")
+                if (memory == null || wire.worked || !refused && fault?.detail != UNHEARD) return told.ended(fault)
+                AppLogger.warning("Live", "skydive got nowhere with its memory (${fault?.message}): going on without")
+                memory = null
+                bare = if (refused) Int.MAX_VALUE else 1
+                told.ended(LiveFault(LiveFault.Kind.NETWORK, fault?.detail, again = true))
+            }
+        }
         @Volatile private var clock: StampedEncoders? = null
         private val peer: RtcPeer = RtcPeer(ctx, screen, spec.voice, { real -> StampedEncoders(real, screen::book).also { clock = it } }, this)
+        private val kept: SkydiveMemory? = spec.memory?.takeIf { offers() }?.let { memoryIn(ctx, it) }
+        @Volatile private var memory: SkydiveMemory.Reader? = kept?.offer()
         /** Only on the peer's thread. */
-        private val wire = SkydiveWire(peer::send, events, age = { clock?.ageMs(it) })
+        private val wire = SkydiveWire(peer::send, events, age = { clock?.ageMs(it) }, memory = memory, sendBytes = peer::send)
 
         fun open() = peer.post {
             try {
                 val route = LiveNet.route(ctx, SkydiveProvider)
                 val offer = route.offer(peer.offer(relayed = route.way == LiveWay.SHELL))
-                val a = try { SkydiveSignal.open(route, SkydiveAccount.credentials(ctx, route), offer, spec) }
+                val a = try { SkydiveSignal.open(route, SkydiveAccount.credentials(ctx, route), offer, spec, memory) }
                     catch (_: SkydiveSignal.Expired) {
-                        try { SkydiveSignal.open(route, SkydiveAccount.credentials(ctx, route, renew = true), offer, spec) }
+                        try { SkydiveSignal.open(route, SkydiveAccount.credentials(ctx, route, renew = true), offer, spec, memory) }
                         catch (_: SkydiveSignal.Expired) { throw LiveFault(LiveFault.Kind.SIGN_IN, "HTTP 401") }
                     }
                 wire.bind(a.session)
@@ -89,7 +104,8 @@ internal object SkydiveProvider : LiveProvider {
 
         override fun say(text: String) = peer.post {
             val id = wire.say(text)
-            peer.thread.schedule({ if (wire.waitsFor(id)) events.ended(LiveFault(LiveFault.Kind.NETWORK, "timeout")) }, HEARD_MS, TimeUnit.MILLISECONDS)
+            peer.thread.schedule({ if (wire.waitsFor(id)) events.ended(LiveFault(LiveFault.Kind.NETWORK, UNHEARD)) }, HEARD_MS, TimeUnit.MILLISECONDS)
+            if (memory != null && !wire.worked) peer.thread.schedule({ if (!peer.over && !wire.worked) events.ended(LiveFault(LiveFault.Kind.NETWORK, UNHEARD)) }, BEGUN_MS, TimeUnit.MILLISECONDS)
         }
 
         override fun mic(on: Boolean) = peer.mic(on)
@@ -99,8 +115,23 @@ internal object SkydiveProvider : LiveProvider {
             wire.report(id, outcome, clock?.seconds(atNs) ?: 0.0, modifiers)
         }
         override val rttMs: Int? get() = peer.rttMs
-        override fun close() = peer.close { wire.close() }
+        override fun close() { peer.close { wire.close() }; kept?.flush() }
     }
+
+    /** So many connections to come are not offered a memory: the service refused one, or did nothing with it. What was said goes along as text instead. */
+    private var bare = 0
+    @Synchronized private fun offers(): Boolean { if (bare in 1 until Int.MAX_VALUE) { bare--; return false }; return bare == 0 }
+    private var open: Pair<String, SkydiveMemory>? = null
+    /** One archive for all connections of a conversation: the next one may begin before the last one is written. */
+    @Synchronized private fun memoryIn(ctx: Context, file: File): SkydiveMemory {
+        val whose = SkydiveAccount.fingerprint(ctx)
+        val key = "$whose ${file.path}"
+        return open?.takeIf { it.first == key }?.second ?: SkydiveMemory(file, whose, LiveLog.disk).also { open = key to it }
+    }
+
+    private const val UNHEARD = "timeout"
+    /** A model that was given a memory and has done nothing at all by then is stuck with it. */
+    private const val BEGUN_MS = 45_000L
 
     /** An instruction the service has not acknowledged by then is lost with the connection; it is never sent twice. */
     private const val HEARD_MS = 15_000L

@@ -1,6 +1,7 @@
 package com.kilon.agentvscreen.ui
 
 import android.view.HapticFeedbackConstants
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
@@ -81,11 +82,13 @@ import kotlinx.coroutines.delay
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.icon.MiuixIcons
+import top.yukonga.miuix.kmp.icon.extended.Back
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 /** The state of a session in a word, and its colour. */
 internal fun phaseWord(live: Live.State): Pair<String, Color> = when {
-    live.phase == Live.Phase.OFF -> tr(S.live_ended) to Palette.idle
+    live.phase == Live.Phase.OFF -> tr(if (live.fault != null) S.live_broken_off else S.live_paused) to if (live.fault != null) Palette.stopped else Palette.idle
     live.phase == Live.Phase.ASKING -> tr(S.live_asking) to Palette.asking
     live.phase == Live.Phase.CHECKING -> tr(S.live_checking) to Palette.asking
     live.phase == Live.Phase.HELD -> tr(S.look_you_are_in_control) to Palette.takeover
@@ -113,9 +116,12 @@ internal fun FloatingWindowAside() {
     }
 }
 
-/** A running session: the screen as large as it gets, what can be done about it beside it, what is said under it. */
+/**
+ * A conversation: the screen as large as it gets, what can be done about it beside it, what is said under it. Once its
+ * connection has ended and the screen is gone, what was said has the page to itself. [trouble]: why it broke off.
+ */
 @Composable
-internal fun SessionView(live: Live.State, bottom: Dp, onOptions: () -> Unit, picture: (@Composable () -> Unit)? = null) {
+internal fun SessionView(live: Live.State, bottom: Dp, onOptions: () -> Unit, trouble: (@Composable () -> Unit)? = null, picture: (@Composable () -> Unit)? = null) {
     val s by BackgroundOperation.state.collectAsState()
     if (live.on && s.displayId != null && s.ownerSessionId == Live.SESSION) FloatingWindowAside()
     val view = LocalView.current
@@ -127,13 +133,20 @@ internal fun SessionView(live: Live.State, bottom: Dp, onOptions: () -> Unit, pi
     val ratio = if (s.screenHeight > 0) s.screenWidth.toFloat() / s.screenHeight else 0.4514f
     BoxWithConstraints(Modifier.fillMaxSize().background(MiuixTheme.colorScheme.surface).statusBarsPadding().padding(bottom = maxOf(bottom, ime + 8.dp))) {
         val wide = maxWidth >= 600.dp
+        val staged = live.on || picture != null || s.displayId != null && s.ownerSessionId == Live.SESSION
         val stage = @Composable { m: Modifier -> Stage(live, s, ratio, m, picture) }
-        if (wide) Row(Modifier.fillMaxSize().padding(horizontal = 24.dp)) {
+        if (!staged) Column(Modifier.fillMaxHeight().widthIn(max = 720.dp).align(Alignment.TopCenter).padding(horizontal = 16.dp)) {
+            StatusLine(live, onOptions)
+            Talk(live, Modifier.weight(1f).fillMaxWidth())
+            trouble?.invoke()
+            Dock(live)
+        } else if (wide) Row(Modifier.fillMaxSize().padding(horizontal = 24.dp)) {
             Column(Modifier.weight(1.1f).fillMaxHeight()) { StatusLine(live, onOptions); stage(Modifier.weight(1f)) }
             Spacer(Modifier.width(24.dp))
             Column(Modifier.weight(1f).fillMaxHeight().padding(top = 16.dp)) {
                 Talk(live, Modifier.weight(1f).fillMaxWidth())
                 Questions()
+                trouble?.invoke()
                 Dock(live)
             }
         } else Column(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
@@ -141,6 +154,7 @@ internal fun SessionView(live: Live.State, bottom: Dp, onOptions: () -> Unit, pi
             stage(Modifier.weight(1f))
             Questions()
             Talk(live, Modifier.fillMaxWidth().padding(top = 10.dp).heightIn(max = if (ime > 0.dp) 84.dp else 148.dp))
+            trouble?.invoke()
             Dock(live)
         }
     }
@@ -151,14 +165,18 @@ private fun StatusLine(live: Live.State, onOptions: () -> Unit) {
     val c = MiuixTheme.colorScheme
     val (word, dot) = phaseWord(live)
     val now = rememberNow(time = Clock::monoMs)
-    Row(Modifier.fillMaxWidth().height(52.dp).padding(start = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+    val ctx = LocalContext.current
+    fun leave() = Live.leave(ctx)
+    BackHandler(enabled = live.parked && LocalUiVisible.current, onBack = ::leave)
+    Row(Modifier.fillMaxWidth().height(52.dp).padding(start = if (live.parked) 0.dp else 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        if (live.parked) IconButton(onClick = ::leave, modifier = Modifier.padding(end = 6.dp)) { Icon(MiuixIcons.Back, tr(S.app_back)) }
         Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
             Dot(dot, 9.dp)
             Text(word, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 9.dp).weight(1f, fill = false))
             val sec = ((now - live.since) / 1000).coerceAtLeast(0)
             if (live.since > 0) Text("%d:%02d".format(sec / 60, sec % 60), fontSize = 14.sp, color = c.onSurfaceVariantSummary, modifier = Modifier.padding(start = 10.dp))
         }
-        IconButton(onClick = onOptions) { Icon(Icons.Outlined.Tune, tr(S.live_options)) }
+        if (live.on) IconButton(onClick = onOptions) { Icon(Icons.Outlined.Tune, tr(S.live_options)) }
     }
 }
 
@@ -256,8 +274,9 @@ internal fun Bubble(l: Live.Line) {
     val c = MiuixTheme.colorScheme
     when (l.who) {
         Live.Who.USER -> Box(Modifier.fillMaxWidth().padding(start = 48.dp), contentAlignment = Alignment.CenterEnd) {
-            Box(Modifier.clip(RoundedCornerShape(18.dp, 18.dp, 5.dp, 18.dp)).background(c.primary).padding(horizontal = 14.dp, vertical = 9.dp)) {
-                if (l.spoken) Said(l, c.onPrimary) else Text(l.text, fontSize = 15.sp, lineHeight = 21.sp, color = c.onPrimary)
+            Column(Modifier.clip(RoundedCornerShape(18.dp, 18.dp, 5.dp, 18.dp)).background(c.primary).padding(horizontal = 14.dp, vertical = 9.dp)) {
+                l.by?.let { Text(it, fontSize = 12.sp, fontWeight = FontWeight.Medium, color = c.onPrimary.copy(alpha = 0.7f)) }
+                if (l.spoken) Said(l, c.onPrimary) else Text(if (l.open) l.text + " ▍" else l.text, fontSize = 15.sp, lineHeight = 21.sp, color = c.onPrimary)
             }
         }
         Live.Who.MODEL -> Box(Modifier.fillMaxWidth().padding(end = 48.dp)) {
@@ -273,14 +292,15 @@ internal fun Bubble(l: Live.Line) {
 private fun Dock(live: Live.State) {
     val c = MiuixTheme.colorScheme
     var text by rememberSaveable { mutableStateOf("") }
-    val talk = rememberTalk { Live.mic(true) }
-    fun send() { text.trim().takeIf { it.isNotEmpty() }?.let { Live.say(it); text = "" } }
+    val ctx = LocalContext.current
+    val talk = rememberTalk { if (live.on) Live.mic(true) else Live.start(ctx, null, voice = true) }
+    fun send() { text.trim().takeIf { it.isNotEmpty() }?.let { Live.start(ctx, it, voice = false); text = "" } }
     Row(Modifier.fillMaxWidth().padding(top = 10.dp).heightIn(min = 56.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        if (LivePrefs.provider(LocalContext.current).voice) RoundButton(if (live.voice && !live.mic) Icons.Filled.MicOff else Icons.Filled.Mic, tr(S.live_talk), c.primary, filled = live.mic) { if (live.mic) Live.mic(false) else talk() }
+        if (LivePrefs.provider(ctx).voice) RoundButton(if (live.on && live.voice && !live.mic) Icons.Filled.MicOff else Icons.Filled.Mic, tr(S.live_talk), c.primary, filled = live.mic) { if (live.mic) Live.mic(false) else talk() }
         if (live.mic) Box(Modifier.weight(1f).height(56.dp).clip(RoundedCornerShape(28.dp)).background(c.secondaryContainer.copy(alpha = 0.6f)), contentAlignment = Alignment.Center) {
             LiveWave(live, Modifier.fillMaxSize().padding(horizontal = 14.dp, vertical = 5.dp))
         } else AvsField(text, { text = it }, tr(S.live_say_more), Modifier.weight(1f).widthIn(min = 0.dp), keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send), onSubmit = ::send)
         if (!live.mic && text.isNotBlank()) RoundButton(Icons.Filled.ArrowUpward, tr(S.live_send), c.primary, filled = true) { send() }
-        else RoundButton(Icons.Filled.Stop, tr(S.connect_stop), Palette.stopped, filled = true) { Live.end() }
+        else if (live.on) RoundButton(Icons.Filled.Stop, tr(S.connect_stop), Palette.stopped, filled = true) { Live.end() }
     }
 }

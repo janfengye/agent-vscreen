@@ -61,7 +61,7 @@ class VScreenOffloadHandler(internal val context: Context) : NativeOffloadHandle
         private val LOOKS_AT_SCREEN = setOf("look", "zoom", "frames", "spots", "act", "tasks", "status")
 
         /** Commands that do not read the app on the screen themselves (act and launch check app rules directly). */
-        internal val RULE_FREE = setOf("status", "apps", "sound", "release", "stop", "fix", "help", "handoff", "note", "keep", "schedule", "ask", "teach", "launch", "act", "events", "done", "title", "task", "tasks", "diag", "elevate", "permissions")
+        internal val RULE_FREE = setOf("status", "apps", "sound", "release", "stop", "fix", "help", "handoff", "note", "keep", "schedule", "ask", "teach", "launch", "act", "events", "done", "title", "task", "tasks", "diag", "elevate", "permissions", "live")
 
         /**
          * 1.2: the screen queue. There is one background screen; commands that work on it run one at a time, in the
@@ -353,6 +353,7 @@ class VScreenOffloadHandler(internal val context: Context) : NativeOffloadHandle
             "schedule" -> scheduleCmd(sid, args)
             "ask" -> askCmd(sid, args)
             "teach" -> teachCmd(sid, args)
+            "live" -> liveCmd(sid, args)
             "stop" -> stopCmd(sid, args)
             "release" -> releaseCmd(sid)
             "handoff" -> handoffCmd(sid, args)

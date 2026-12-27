@@ -241,7 +241,7 @@ Once connected:
     val TOPICS: List<String> = listOf("gesture", "wait", "teach", "schedule", "keep", "screen", "safety", "codes")
 
     private val TOPIC_ABILITIES: Map<String, List<String>> = linkedMapOf(
-        "gesture" to listOf("operate", "collect"),
+        "gesture" to listOf("operate", "collect", "live"),
         "wait" to emptyList(),
         "teach" to listOf("teach", "notes"),
         "schedule" to listOf("schedule"),
@@ -252,7 +252,7 @@ Once connected:
     )
 
     private val TOPIC_COMMANDS: Map<String, List<String>> = linkedMapOf(
-        "gesture" to listOf("act", "collect"),
+        "gesture" to listOf("act", "collect", "live"),
         "wait" to listOf("act", "task"),
         "teach" to listOf("teach", "note"),
         "schedule" to listOf("schedule"),
@@ -266,7 +266,7 @@ Once connected:
     private fun topicSection(via: Abilities.Via): String {
         val byId = Abilities.all.associateBy { it.id }
         val desc = mapOf(
-            "gesture" to "tap/press/swipe/drag/scroll/type/shortcuts/collect",
+            "gesture" to "tap/press/swipe/drag/scroll/type/shortcuts/collect/live",
             "wait" to "conditions, until/try/if/repeat flow and task recap",
             "teach" to "lessons & storyboards, saved segments, textless icons (`note icon`), before/after",
             "schedule" to "book phone readiness windows for timed tasks",

@@ -235,6 +235,26 @@ class LiveShotTest {
                 com.kilon.agentvscreen.host.UserAsk.create(app, com.kilon.agentvscreen.host.UserAsk.Kind.CONFIRM, "live-shot", "把这条消息发给妈妈吗？", "") }
             shoot("live-session-asks", session(working.copy(phase = Live.Phase.ASKING, voice = false, mic = false)))
             com.kilon.agentvscreen.host.UserAsk.reset()
+            // The connection has ended, the conversation has not: with the screen still there, without it, and broken off.
+            val told = listOf(say("打开系统设置，看看还剩多少存储空间"), hear("还剩 154.23 GB，应用占得最多"), spoken.copy(id = null), hear("最大的是相册，26 GB"),
+                spoken.copy(id = null, text = "那把相册里的截图都找出来"), hear("找到 312 张截图，一共 1.4 GB。要我选中它们吗？"))
+            shoot("live-paused-screen", session(Live.State(id = 1, parked = true, lines = told)))
+            session.value = Live.State(id = 1, parked = true, lines = told)
+            shoot("live-paused", page())
+            session.value = Live.State(id = 1, parked = true, lines = told.take(3), fault = com.kilon.agentvscreen.live.LiveFault(com.kilon.agentvscreen.live.LiveFault.Kind.NETWORK, "WebRTC connection"))
+            shoot("live-broken-off", page())
+            org.robolectric.RuntimeEnvironment.setQualifiers("w891dp-h500dp-notnight-xhdpi")
+            session.value = Live.State(id = 1, parked = true, lines = told)
+            shoot("live-paused-wide", page())
+            org.robolectric.RuntimeEnvironment.setQualifiers("w411dp-h891dp-notnight-xhdpi")
+            session.value = Live.State()
+            shoot("live-agent-task", session(working.copy(voice = false, mic = false, lines = listOf(Live.Line(Live.Who.USER, "找最便宜的降噪耳机，报名字和价格", by = "Claude"), hear("正在按价格排序")))))
+            val history = Robolectric.buildActivity(androidx.activity.ComponentActivity::class.java).setup().get().also { h -> h.setContent { Hosted { LiveHistoryPage() } } }
+            shoot("live-history-again", history)
+            history.window.decorView.let { v ->
+                for ((t, act) in listOf(0L to android.view.MotionEvent.ACTION_DOWN, 40L to android.view.MotionEvent.ACTION_UP)) v.dispatchTouchEvent(android.view.MotionEvent.obtain(0L, t, act, 300f, 420f, 0))
+            }
+            shoot("live-history-open", history)
             com.kilon.agentvscreen.I18n.choice = lang0
             session.value = Live.State(Live.Phase.STARTING, lines = listOf(say("打开系统设置")), since = 0L)
             shoot("live-starting", page())

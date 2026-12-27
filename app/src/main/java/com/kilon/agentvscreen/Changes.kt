@@ -38,6 +38,21 @@ object Changes {
     /** Releases ordered newest first. Add a new [Release] entry whenever versionCode bumps. */
     val releases: List<Release> = listOf(
         Release(
+            versionCode = 118,
+            versionName = "2.1.1-beta4",
+            items = listOf(
+                Item(Kind.NEW, Audience.USER, "Skydive：对话能接着聊",
+                    "空闲断开、掉线或叫停后，页面停在原来的对话里，再说一句就继续。会话记录里的旧对话也能“继续聊”，它记得之前做过什么。",
+                    "Skydive: conversations go on",
+                    "After an idle disconnect, a dropped connection or Stop the page stays with the conversation, and what you say next goes on with it. Earlier sessions have Continue, and it remembers what was done before.",
+                    Route.LiveHistory),
+                Item(Kind.NEW, Audience.BOTH, "agent 可以给 Skydive 派任务",
+                    "新命令 live：agent 把整件事交给 Skydive，等它做完拿回结果。可在 Skydive 页关掉。",
+                    "Agents can give Skydive tasks",
+                    "New command live: an agent hands Skydive a whole task and gets its answer back. A switch on the Skydive page turns this off."),
+            ),
+        ),
+        Release(
             versionCode = 117,
             versionName = "2.1.1-beta3",
             items = listOf(

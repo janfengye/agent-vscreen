@@ -9,10 +9,15 @@ object LivePrefs {
     private const val FILE = "live"
     private const val K_ON = "enabled"
     private const val K_PROVIDER = "provider"
+    private const val K_AGENTS = "agents"
 
     private val on = MutableStateFlow(true)
     /** Whether the page is in the bottom bar (Settings > Experimental). */
     val enabled = on.asStateFlow()
+
+    private val sends = MutableStateFlow(true)
+    /** Whether the user's agents may give it tasks (`vscreen live`). */
+    val agents = sends.asStateFlow()
 
     /** What the user sees and hears of a session. [key]: how it is kept. All on until switched off. */
     enum class Sense(val key: String) {
@@ -31,13 +36,19 @@ object LivePrefs {
     fun load(ctx: Context) {
         val p = prefs(ctx)
         on.value = p.getBoolean(K_ON, true)
+        sends.value = p.getBoolean(K_AGENTS, true)
         shown.value = Sense.entries.filter { p.getBoolean(it.key, true) }.toSet()
     }
 
     fun setEnabled(ctx: Context, v: Boolean) {
         prefs(ctx).edit().putBoolean(K_ON, v).apply()
         on.value = v
-        if (!v) Live.end()
+        if (!v) Live.leave(ctx)
+    }
+
+    fun setAgents(ctx: Context, v: Boolean) {
+        prefs(ctx).edit().putBoolean(K_AGENTS, v).apply()
+        sends.value = v
     }
 
     /** [m] as the user wants it: with marks switched off, words are only said and nothing else is drawn. */

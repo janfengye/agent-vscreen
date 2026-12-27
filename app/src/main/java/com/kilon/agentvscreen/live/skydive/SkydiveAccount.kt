@@ -8,6 +8,7 @@ import android.security.keystore.KeyProperties
 import android.util.Base64
 import com.kilon.agentvscreen.S
 import com.kilon.agentvscreen.core.Clock
+import com.kilon.agentvscreen.core.KeptPack
 import com.kilon.agentvscreen.host.AppLogger
 import com.kilon.agentvscreen.host.UserHold
 import com.kilon.agentvscreen.host.quiet
@@ -193,6 +194,9 @@ internal object SkydiveAccount : LiveAccount {
         }
         return Credentials(s.getString("access"), s.getString("account"))
     }
+
+    /** Which account this is, for telling two apart; not its name. */
+    @Synchronized fun fingerprint(ctx: Context): String = KeptPack.sha256(read(ctx)?.optString("account").orEmpty()).take(16)
 
     /** The service says [account] is on [plan] now. */
     @Synchronized fun planIs(ctx: Context, account: String, plan: String) {

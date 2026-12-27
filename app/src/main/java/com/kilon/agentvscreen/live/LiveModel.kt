@@ -83,8 +83,11 @@ enum class LiveOutcome {
     DENIED, UNANSWERED,
 }
 
-/** Why a session could not start or ended early. [detail] is a short technical fact (an HTTP status), never a token or a page. */
-class LiveFault(val kind: Kind, val detail: String? = null) : Exception(kind.name + (detail?.let { ": $it" } ?: "")) {
+/**
+ * Why a session could not start or ended early. [detail] is a short technical fact (an HTTP status), never a token or a page.
+ * [again]: the vendor has put aside what was in the way, and a new connection is worth a try at once.
+ */
+class LiveFault(val kind: Kind, val detail: String? = null, val again: Boolean = false) : Exception(kind.name + (detail?.let { ": $it" } ?: "")) {
     enum class Kind {
         SIGN_IN, NO_ACCESS, BUSY_ACCOUNT,
         /** Not reached at all. */

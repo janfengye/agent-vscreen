@@ -43,6 +43,23 @@ class SkydiveSignalTest {
         assertTrue(SkydiveSignal.context(said).endsWith("So far:\nYou: Two so far"))
     }
 
+    @Test fun aModelWithItsMemoryBackIsNotToldTheConversationAgain() {
+        val said = listOf(Live.Line(Live.Who.USER, "find a café"))
+        val dir = java.nio.file.Files.createTempDirectory("memory").toFile()
+        val disk = java.util.concurrent.Executors.newSingleThreadScheduledExecutor()
+        try {
+            val m = SkydiveMemory(java.io.File(dir, "1.json"), "me", disk)
+            fun session(r: SkydiveMemory.Reader?) = SkydiveSignal.body("v=0", LiveSpec(null, emptyMap(), history = said), r).getJSONObject("session")
+            val fresh = m.offer()
+            assertTrue("nothing to remember yet", session(fresh).getString("context").endsWith("User: find a café"))
+            assertEquals(0, session(fresh).getJSONObject("state_snapshot").getInt("revision")); assertEquals(1, session(fresh).getJSONObject("history").getInt("number"))
+            fresh.update(org.json.JSONObject("""{"update":{"update_id":"u","base_revision":0}}""")) {}
+            val s = session(m.offer()).getString("context")
+            assertFalse("café" in s); assertTrue("Do nothing until the user says something" in s)
+            assertFalse("refused once, it is left out", session(null).has("history"))
+        } finally { disk.shutdownNow(); dir.deleteRecursively() }
+    }
+
     @Test fun theModelIsToldWhatItCanDrawWith() {
         fun tools(marks: Boolean) = SkydiveSignal.body("v=0", LiveSpec(null, emptyMap(), marks)).getJSONObject("session").getJSONObject("computer").getJSONObject("drawing").getJSONArray("supported").length()
         assertEquals(SkydiveDrawing.TOOLS.size, tools(true)); assertEquals(0, tools(false))

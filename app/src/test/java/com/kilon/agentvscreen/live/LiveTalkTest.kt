@@ -35,9 +35,34 @@ class LiveTalkTest {
         for (k in listOf(LiveFault.Kind.BUSY_ACCOUNT, LiveFault.Kind.SAFETY, LiveFault.Kind.SIGN_IN, LiveFault.Kind.SCREEN, LiveFault.Kind.EXIT, LiveFault.Kind.NO_ACCESS)) assertFalse("$k", f(k))
     }
 
+    @Test fun wordsBelongToWhatWasSaidLastWithoutAny() {
+        val clip = Live.Clip(900, listOf(1))
+        fun said(id: String) = Live.Line(Live.Who.USER, "", id, clip = clip)
+        val l = talk(said("voice-1"), model("好"), said("voice-2"))
+        val once = Live.worded(l, "task-1", "打开 QQ")
+        assertEquals(listOf("", "好", "打开 QQ"), once.map { it.text })
+        assertEquals("how it sounded stays", 900, once[2].clip?.ms)
+        assertEquals("understood better", listOf("", "好", "打开微信"), Live.worded(once, "task-1", "打开微信").map { it.text })
+        assertEquals("nothing it could belong to", listOf("好", "再来"), Live.worded(talk(model("好")), "task-2", "再来").map { it.text })
+    }
+
+    @Test fun wordsMayComeWhileTheUserStillSpeaks() {
+        val clip = Live.Clip(900, listOf(1))
+        var l = Live.voiced(emptyList(), "voice-1", open = true, null)
+        l = Live.worded(l, "task-1", "打开设置")
+        assertTrue(l.single().open)
+        l = Live.voiced(l, "voice-1", open = false, clip)
+        assertEquals("one bubble", "打开设置 900", "${l.single().text} ${l.single().clip?.ms}")
+        l = Live.voiced(l, "voice-1", open = true, clip) // going on after a breath
+        l = Live.worded(l, "task-1", "打开设置，看看电池")
+        assertEquals("cut off here, the words stay", listOf("打开设置，看看电池" to false), Live.still(l + model("还", "c", open = true)).map { it.text to it.open })
+        assertTrue("a cough leaves nothing", Live.voiced(Live.voiced(emptyList(), "voice-2", open = true, null), "voice-2", open = false, null).isEmpty())
+    }
+
     @Test fun sessionsComeBackFromDiskAsTheyWere() {
-        val all = listOf(LiveLog.Entry(5, "skydive", 63, true, listOf(user("打开设置"), model("好的\n完成")), "用量已到上限"), LiveLog.Entry(1, "skydive", 4, false, listOf(model("嗨"))))
+        val all = listOf(LiveLog.Entry(5, "skydive", 63, true, listOf(user("打开设置").copy(by = "Claude"), model("好的\n完成")), "用量已到上限", last = 90, open = true), LiveLog.Entry(1, "skydive", 4, false, listOf(model("嗨"))))
         assertEquals(all, LiveLog.parse(LiveLog.write(all)))
+        assertEquals("from before there was a last use", 7L, LiveLog.parse("""[{"at":7,"lines":[{"who":"MODEL","text":"a"}]}]""").single().last)
         assertEquals("打开设置", all[0].title); assertEquals("好的\n完成", all[0].answer)
         assertTrue("one without words is nothing to show", LiveLog.parse("""[{"at":1,"lines":[]}]""").isEmpty())
     }

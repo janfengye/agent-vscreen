@@ -28,6 +28,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
@@ -67,8 +68,8 @@ object Live {
     data class Clip(val ms: Int, val bars: List<Int>) {
         operator fun plus(o: Clip) = Clip(ms + o.ms, squeezed((bars + o.bars).map { it / 100f }))
     }
-    /** [id], [open]: a line that is still being written or said. [clip]: it was said, and nobody told us the words. */
-    data class Line(val who: Who, val text: String, val id: String? = null, val open: Boolean = false, val clip: Clip? = null) {
+    /** [id], [open]: a line that is still being written or said. [clip]: it was said; the words come later, if at all, and under a name of their own ([heard]). [by]: the agent that asked, when it was not the user. */
+    data class Line(val who: Who, val text: String, val id: String? = null, val open: Boolean = false, val clip: Clip? = null, val by: String? = null, val heard: String? = null) {
         val spoken get() = who == Who.USER && text.isEmpty() && (open || clip != null)
     }
     /** Who is heard at this moment. */
@@ -90,7 +91,15 @@ object Live {
         val fault: LiveFault? = null,
         /** When it began ([Clock.monoMs]). */
         val since: Long = 0L,
-    ) { val on: Boolean get() = phase != Phase.OFF }
+        /** Which conversation this is ([LiveLog.Entry.at]). It outlives its connections. */
+        val id: Long = 0L,
+        /** The connection has ended, the conversation has not: what is said next goes on with it. */
+        val parked: Boolean = false,
+    ) {
+        val on: Boolean get() = phase != Phase.OFF
+        /** There is a conversation to look at. Only the user leaves it. */
+        val shown: Boolean get() = on || parked
+    }
 
     private val _state = MutableStateFlow(State())
     val state = _state.asStateFlow()
@@ -137,10 +146,17 @@ object Live {
         synchronized(facts) { facts += "$at $s"; while (facts.size > 8) facts.removeFirst() }
     }
 
-    private const val LINES = 80
-    /** Nobody asked for anything and nothing happened: the video and the connection are not kept for that. */
-    private const val IDLE_TEXT_MS = 60_000L
+    private const val LINES = 200
+    /** Nobody asked for anything and nothing happened: the video and the connection are not kept for that. The conversation is. */
+    private const val IDLE_TEXT_MS = 2 * 60_000L
     private const val IDLE_VOICE_MS = 3 * 60_000L
+    /** An agent has its answer: the screen is free for the next one. What the model still has to put into its memory comes by then. */
+    private const val SETTLED_MS = 3_000L
+    /** A screen that is built anew for another app is gone for about a second. */
+    private const val GONE_MS = 4_000L
+    private const val SAVE_MS = 1_500L
+    /** A conversation left open longer ago than this is over; the vendor's own app draws the line there too. */
+    private const val FRESH_MS = 8 * 3_600_000L
     private const val CONNECT_MS = 60_000L
     /** The model went quiet without saying it is done. */
     private const val QUIET_MS = 8_000L
@@ -154,30 +170,80 @@ object Live {
     private const val STEADY_MS = 20_000L
 
     /**
-     * Start with [text] as the first instruction, or by voice; [on]: the app to begin in. While a session runs, [text]
-     * goes to it.
+     * Say [text], or talk; [on]: the app to begin in. While a session runs, [text] goes to it; a conversation whose
+     * connection has ended goes on with a new one; otherwise a new conversation begins.
      */
     @Synchronized fun start(ctx: Context, text: String?, voice: Boolean, on: String? = null) {
-        run?.let { r -> text?.let(r::say); return }
+        run?.let { r -> text?.let { r.say(it) }; return }
+        begin(ctx, text, voice, on, _state.value.takeIf { it.parked }, null)
+    }
+
+    /**
+     * An agent's task for the model; [last]: goes on with that one. It never mixes with what the user talks about: a session
+     * of somebody else is left alone (LIVE_BUSY), and otherwise it is a conversation of its own.
+     */
+    @Synchronized internal fun send(ctx: Context, session: String, call: Call, text: String, on: String?, last: LiveErrand?): LiveErrand {
+        run?.let { r ->
+            val mine = r.errand ?: throw ActionError("LIVE_BUSY", tr(S.live_busy_user, providerTitle))
+            if (mine !== last) throw ActionError("LIVE_BUSY", if (mine.call.tokenId == call.tokenId) tr(S.live_busy_own) else tr(S.live_busy_other, mine.call.tokenName, providerTitle))
+            r.say(text, call.tokenName)
+            return mine
+        }
+        val before = last?.let { l -> _state.value.takeIf { it.id == l.id } ?: State(id = l.id, lines = l.lines) }
+        // The user's own conversation waits aside and is on the page again afterwards.
+        aside = _state.value.takeIf { it.parked && it.id != last?.id } ?: aside
+        val e = LiveErrand(call, session, before?.id ?: Clock.wallMs())
+        begin(ctx, text, false, on, before ?: State(id = e.id), e)
+        return e
+    }
+    private var aside: State? = null
+    /** The agent calls its task off. */
+    internal fun recall(e: LiveErrand) { run?.takeIf { it.errand === e }?.finish(null, "called off by the agent", cut = true) }
+
+    private fun begin(ctx: Context, text: String?, voice: Boolean, on: String?, from: State?, errand: LiveErrand?) {
         val app = ctx.applicationContext
         val p = LivePrefs.provider(app)
         providerTitle = p.title
+        looked = true
         board.clear()
         LiveNotice.cancel(app)
-        _state.value = State(Phase.STARTING, voice = voice, mic = voice, since = Clock.monoMs())
+        _state.value = State(Phase.STARTING, voice = voice, mic = voice, since = Clock.monoMs(), id = from?.id ?: Clock.wallMs(),
+            // The ids are the last connection's: this one counts anew.
+            lines = from?.lines.orEmpty().map { it.copy(id = null, heard = null) })
         if (voice) HostService.setMic(true)
         val turn = Turn(lastTurn)
         lastTurn = turn
-        val r = Run(app, p, voice, turn)
+        val r = Run(app, p, voice, turn, errand)
         run = r
         r.begin(text, on)
     }
 
-    fun say(text: String) { run?.say(text) }
+    /** Stop what is going on. The conversation stays, to be gone on with. */
+    fun end() { run?.finish(null, "stopped by the user", manual = true) }
+    /** The user is done with the conversation on the page. */
+    @Synchronized fun leave(ctx: Context) {
+        end()
+        aside = null
+        _state.value = State()
+        LiveLog.close(ctx)
+    }
+    /** Look at an earlier conversation; what is said next goes on with it. */
+    @Synchronized fun resume(e: LiveLog.Entry) {
+        if (run != null) return
+        looked = true
+        _state.value = State(id = e.at, parked = true, lines = e.lines)
+    }
+    private var looked = false
+    /** The page is opened: the conversation that was on it when the app was closed or killed is there again, and one from long ago is not. */
+    @Synchronized fun back(ctx: Context, all: List<LiveLog.Entry>) {
+        val now = Clock.wallMs()
+        fun old(e: LiveLog.Entry) = now - e.last > FRESH_MS
+        if (!looked) { looked = true; all.firstOrNull { it.open && !old(it) }?.let(::resume) }
+        else if (run == null && _state.value.parked && all.any { it.at == _state.value.id && old(it) }) leave(ctx)
+    }
+
     fun mic(on: Boolean) { run?.mic(on) }
     fun speaker(on: Boolean) { run?.speaker(on) }
-    fun end() { run?.finish(null, manual = true) }
-    fun clearFault() = _state.update { it.copy(fault = null) }
     /** The user takes the model's marks away. */
     fun clearMarks() { board.clear(); run?.cleared() }
 
@@ -216,17 +282,33 @@ object Live {
         return if (at < 0) (lines + new).takeLast(LINES) else lines.toMutableList().also { it[at] = new }
     }
 
+    /**
+     * What the user said aloud is known in words now, perhaps while they still speak: they belong to what was said last
+     * and has none yet. The same [id] again replaces them.
+     */
+    internal fun worded(lines: List<Line>, id: String, text: String): List<Line> {
+        val at = lines.indexOfFirst { it.heard == id }.takeIf { it >= 0 } ?: lines.indexOfLast { it.spoken }
+        return if (at < 0) added(lines, Line(Who.USER, text, heard = id)) else lines.toMutableList().also { it[at] = it[at].copy(text = text.trim(), heard = id) }
+    }
+    /** The user begins ([open]) or stops saying the line [id], which may have words by now; [clip]: how it sounds so far. */
+    internal fun voiced(lines: List<Line>, id: String, open: Boolean, clip: Clip?): List<Line> =
+        if (lines.any { it.id == id }) lines.map { if (it.id == id) it.copy(open = open, clip = clip) else it }.filterNot { it.id == id && !open && clip == null && it.text.isEmpty() }
+        else added(lines, Line(Who.USER, "", id, open, clip))
+    /** [lines] once nobody writes or speaks any more. */
+    internal fun still(lines: List<Line>): List<Line> = lines.mapNotNull { if (!it.open) it else if (it.who == Who.USER && it.text.isNotEmpty()) it.copy(open = false) else null }
+
     /** Whether a session that lost its connection this way is worth taking up again. */
-    internal fun returns(f: LiveFault?): Boolean = f == null || f.kind == LiveFault.Kind.NETWORK || f.kind == LiveFault.Kind.MEDIA || f.detail == "session_expired"
+    internal fun returns(f: LiveFault?): Boolean = f == null || f.again || f.kind == LiveFault.Kind.NETWORK || f.kind == LiveFault.Kind.MEDIA || f.detail == "session_expired"
 
     /** For the log: half of them are below the first number, nine of ten below the second. */
     internal fun spread(v: List<Long>): String = if (v.isEmpty()) "-" else v.sorted().let { "${it[it.size / 2]}/${it[(it.size * 9 / 10).coerceAtMost(it.lastIndex)]}" }
 
-    private class Run(private val app: Context, private val provider: LiveProvider, @Volatile private var voice: Boolean, private val turn: Turn) {
+    private class Run(private val app: Context, private val provider: LiveProvider, @Volatile private var voice: Boolean, private val turn: Turn, val errand: LiveErrand?) {
         private val worker get() = turn.worker
         private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
         private val screen = LiveScreen()
-        private val call = Call(SESSION, "live:${provider.id}", provider.title)
+        /** A task from an agent runs under that agent's own rules; what the user allowed it for a while does not come along. */
+        private val call = errand?.call?.let { Call(SESSION, it.tokenId, it.tokenName, it.scopes, via = it.via, source = it.source) } ?: Call(SESSION, "live:${provider.id}", provider.title)
         /** Moves when what is waiting is taken back; a step runs only under the count it arrived with. */
         private val revision = AtomicInteger()
         /** A null step cancels the worker's finger and keyboard, before the first step of the new revision. */
@@ -240,6 +322,8 @@ object Live {
         @Volatile private var feed: Feed? = null
         @Volatile private var closed = false
         @Volatile private var held = false
+        /** The end cut short what waited under this revision: what it was about to do is off, what it was about to say is its answer. */
+        @Volatile private var standing = -1
         /** Connected and shown the screen: instructions go out at once. */
         @Volatile private var up = false
         @Volatile private var upAt = 0L
@@ -247,7 +331,10 @@ object Live {
         /** The revision the step on the worker runs under. */
         @Volatile private var running = 0
         private val began = Clock.monoMs()
-        private val beganAt = Clock.wallMs()
+        private val id = _state.value.id
+        /** What the conversation held before this connection. */
+        private val before = _state.value.lines
+        private val secondsBefore = LiveLog.entries.value?.firstOrNull { it.at == id }?.seconds ?: 0
 
         /** What was asked of the screen and how it went, by kind; no content. */
         private val tally = ConcurrentSkipListMap<String, Int>()
@@ -258,14 +345,17 @@ object Live {
 
         fun begin(text: String?, on: String?) {
             ear.record(voice)
-            if (text != null) { line(Line(Who.USER, text)); first += text }
+            // Trying again what did not get through: it stands there already.
+            if (text != null) { if (before.lastOrNull()?.let { it.who == Who.USER && it.text == text } != true) line(Line(Who.USER, text, by = errand?.call?.tokenName)); first += text }
             turn.begin()
             onWorker {
                 scope.launch { watch() }
+                // The app may be killed at any time: what was said is kept as it goes.
+                scope.launch { _state.map { still(it.lines) }.distinctUntilChanged().conflate().collect { save(it, null); delay(SAVE_MS) } }
                 scope.launch {
                     combine(board.marks, _state.map { it.pointer }.distinctUntilChanged()) { m, p -> LiveScreen.Over(m, p) }.collect { screen.over = it }
                 }
-                join { claim(on) }
+                join(before) { claim(on) }
             }
         }
 
@@ -275,19 +365,20 @@ object Live {
             val f = Feed().also { feed = it }
             val spoken = voice
             val t0 = Clock.monoMs()
-            link = provider.connect(app, LiveSpec(ear.takeIf { spoken }, LivePrefs.options(app, provider), LivePrefs.Sense.MARKS in LivePrefs.senses.value, history), screen, f)
+            link = provider.connect(app, LiveSpec(ear.takeIf { spoken }, LivePrefs.options(app, provider), LivePrefs.Sense.MARKS in LivePrefs.senses.value, history, LiveLog.memory(app, id)), screen, f)
             if (closed) return
             meanwhile()
             if (closed) return
+            fun anew() { f.off = true; quiet("live-close") { link?.close() }; join(history) }
             if (!f.answered.await(CONNECT_MS, TimeUnit.MILLISECONDS)) throw LiveFault(LiveFault.Kind.NETWORK)
-            f.fault?.let { throw it }
+            f.fault?.let { if (it.again) return anew() else throw it }
             if (closed) return
             val t1 = Clock.monoMs()
             // The model must see the screen before it hears what to do with it.
             if (!screen.awaitPicture(6_000L, seen)) throw LiveFault(LiveFault.Kind.VIDEO)
-            f.fault?.let { throw it }
+            f.fault?.let { if (it.again) return anew() else throw it }
             // The microphone was turned on meanwhile: this connection has no ear for it.
-            if (voice != spoken) { f.off = true; quiet("live-close") { link?.close() }; return join(history) }
+            if (voice != spoken) return anew()
             f.joined = true
             upAt = Clock.monoMs()
             lastAt.set(upAt)
@@ -308,8 +399,14 @@ object Live {
             try {
                 ManualScreen.wakeService(app, "live")
                 if (closed) return
-                ManualScreen.handOver()
-                if (BackgroundOperation.state.value.userStopped) BackgroundOperation.userResume()
+                if (errand == null) {
+                    ManualScreen.handOver()
+                    if (BackgroundOperation.state.value.userStopped) BackgroundOperation.userResume()
+                } else BackgroundOperation.state.value.let { s ->
+                    // An agent's task does not undo what the user decided about the screen; the agent's own turn on it makes way.
+                    if (s.userStopped) throw ActionError("USER_STOPPED", BackgroundOperation.userStoppedMessage())
+                    if (s.ownerSessionId == errand.session && s.takeoverSessionId == null) BackgroundOperation.onTaskFinished(errand.session)
+                }
                 Control.withPlan(Control.epoch) {
                     val had = BackgroundOperation.currentDisplay() != null
                     val d = BackgroundOperation.acquire(SESSION, create = true)
@@ -348,10 +445,9 @@ object Live {
                     }
                     val lines = _state.value.lines
                     if (working) synchronized(first) {
-                        val task = lines.lastOrNull { it.who == Who.USER }?.text?.takeIf { it.isNotEmpty() }
-                        if (first.isEmpty() && task != null) first += RESUME + task
+                        if (first.isEmpty()) first += RESUME + (lines.lastOrNull { it.who == Who.USER }?.text?.takeIf { it.isNotEmpty() }?.let { ": $it" } ?: ".")
                     }
-                    try { join(lines.filterNot { it.open }); break }
+                    try { join(still(lines)); break }
                     catch (e: LiveFault) {
                         if (!returns(e)) throw e
                         last = e
@@ -364,6 +460,8 @@ object Live {
 
         private suspend fun watch() {
             var owned = false
+            var goneAt = 0L
+            var asked = false
             var page: String? = null
             var round = 0
             while (!closed) {
@@ -371,11 +469,17 @@ object Live {
                 try {
                     val s = BackgroundOperation.state.value
                     val mine = s.ownerSessionId == SESSION && s.displayId != null
-                    if (mine) owned = true
+                    if (mine) { owned = true; goneAt = 0L; asked = false }
+                    else if (owned && goneAt == 0L) goneAt = Clock.monoMs()
                     when {
-                        ThermalGuard.locked -> finish(LiveFault(LiveFault.Kind.SCREEN, ThermalGuard.reason()))
-                        // The user pressed Stop, closed the screen, or gave it to another agent.
-                        owned && (!mine || s.userStopped) -> finish(null)
+                        ThermalGuard.locked -> finish(LiveFault(LiveFault.Kind.SCREEN, ThermalGuard.reason()), "")
+                        // Stop and closing the screen come through [end]; this is somebody else's screen now.
+                        owned && (s.userStopped || s.ownerSessionId != null && s.ownerSessionId != SESSION) -> finish(null, "the screen went to ${if (s.userStopped) "the user" else "another session"}", cut = true)
+                        // Built anew for another app, it is back in a moment; lost with its service, it is asked for once more.
+                        owned && !mine -> if (Clock.monoMs() - goneAt > GONE_MS) {
+                            if (asked) finish(LiveFault(LiveFault.Kind.SCREEN), "the screen is gone")
+                            else { asked = true; goneAt = Clock.monoMs(); fact("the screen is gone, asked for again"); onWorker { claim(null) } }
+                        }
                         !up -> {}
                         s.takeoverSessionId != null -> { if (_state.value.phase != Phase.HELD) phase(Phase.HELD); lastAt.set(Clock.monoMs()) }
                         held -> { if (_state.value.phase != Phase.CHECKING) phase(Phase.CHECKING); lastAt.set(Clock.monoMs()) }
@@ -384,7 +488,8 @@ object Live {
                             val phase = _state.value.phase
                             val idle = busy.get() == 0
                             if (phase == Phase.HELD || phase == Phase.CHECKING || (phase == Phase.WORKING && idle && quiet > QUIET_MS)) phase(Phase.READY)
-                            if (idle && quiet > if (_state.value.mic) IDLE_VOICE_MS else IDLE_TEXT_MS) finish(null)
+                            val enough = when { _state.value.mic -> IDLE_VOICE_MS; errand != null && settled -> SETTLED_MS; else -> IDLE_TEXT_MS }
+                            if (idle && quiet > enough) finish(null, if (enough == SETTLED_MS) "done" else "nothing happened for ${enough / 1000} s")
                         }
                     }
                     if (closed) return
@@ -415,20 +520,25 @@ object Live {
 
         // ── the user ──────────────────────────────────────────────────────
 
-        fun say(text: String) {
-            line(Line(Who.USER, text))
+        fun say(text: String, by: String? = null) {
+            line(Line(Who.USER, text, by = by))
             synchronized(first) { if (up) tell(text) else first += text }
         }
 
         private fun tell(text: String) {
             drop()
             board.clear()
+            settled = false; untold = false
             lastAt.set(Clock.monoMs())
             phase(Phase.WORKING)
             spokenAt = lastAt.get()
             talk(Talk.PENDING)
-            link?.say(text)
+            link?.say(if (errand == null) text else "$text\n\n$REPORT")
         }
+        /** The model has said that it is done with what it was told last. */
+        @Volatile private var settled = false
+        /** It did, without a word of what came of it: the user hears when the words come. */
+        @Volatile private var untold = false
 
         fun mic(on: Boolean) {
             ear.record(on)
@@ -444,26 +554,26 @@ object Live {
 
         private var clips = 0
         /** What the line that is being said held before it was gone on with. */
-        private var before: Clip? = null
+        private var breath: Clip? = null
         @Volatile private var spokenAt = 0L
         /** From the moment of the tap, before there is a connection. */
         private val ear = LiveVoice(object : LiveVoice.Told {
             override fun began() {
                 if (closed) return
                 lastAt.set(Clock.monoMs())
-                before = _state.value.lines.lastOrNull()?.takeIf { it.spoken && Clock.monoMs() - spokenAt < SAME_BREATH_MS }?.clip
-                if (before == null) clips++
-                _state.update { if (closed) it else it.copy(talk = Talk.USER, lines = added(it.lines, Line(Who.USER, "", "voice-$clips", open = true, clip = before))) }
+                breath = _state.value.lines.lastOrNull()?.takeIf { it.id == "voice-$clips" && Clock.monoMs() - spokenAt < SAME_BREATH_MS }?.clip
+                if (breath == null) clips++
+                _state.update { if (closed) it else it.copy(talk = Talk.USER, lines = voiced(it.lines, "voice-$clips", open = true, breath)) }
             }
             override fun ended(clip: Clip?) {
                 if (closed) return
                 spokenAt = Clock.monoMs()
                 lastAt.set(spokenAt)
-                val all = if (clip != null) before?.plus(clip) ?: clip else before
+                val all = if (clip != null) breath?.plus(clip) ?: clip else breath
                 _state.update { s ->
                     if (closed) s else s.copy(
                         talk = if (s.talk != Talk.USER) s.talk else if (clip != null && s.phase != Phase.WORKING) Talk.PENDING else Talk.NOBODY,
-                        lines = if (all == null) s.lines.filterNot { it.id == "voice-$clips" } else added(s.lines, Line(Who.USER, "", "voice-$clips", clip = all)))
+                        lines = voiced(s.lines, "voice-$clips", open = false, all))
                 }
             }
             override fun model(speaks: Boolean) {
@@ -473,6 +583,8 @@ object Live {
             override fun deaf() { if (!closed) line(Line(Who.NOTE, tr(S.live_deaf))) }
         })
         private fun talk(t: Talk, only: Talk? = null) = _state.update { if (closed || (only != null && it.talk != only)) it else it.copy(talk = t) }
+        /** The words [s] writes, if it writes any. */
+        private fun spell(s: LiveStep) = s.commands.forEach { c -> ((c as? LiveCommand.Draw)?.mark?.shape as? Shape.Words)?.let { line(Line(Who.MODEL, it.text, s.id)) } }
         /** The model does something: what the user said has arrived. */
         private fun stirs() {
             lastAt.set(Clock.monoMs())
@@ -492,7 +604,7 @@ object Live {
         private fun ask(text: String): Boolean? {
             val rev = running
             phase(Phase.ASKING)
-            val a = Call.with(call) { UserAsk.create(app, UserAsk.Kind.CONFIRM, "live:$beganAt:${text.hashCode()}:${Clock.monoMs()}", text.take(200), "", validMs = ANSWER_MS) }
+            val a = Call.with(call) { UserAsk.create(app, UserAsk.Kind.CONFIRM, "live:$id:${text.hashCode()}:${Clock.monoMs()}", text.take(200), "", validMs = ANSWER_MS) }
             try {
                 val w = Clock.Wait(ANSWER_MS)
                 while (!closed && revision.get() == rev && a.answer == null) {
@@ -528,6 +640,12 @@ object Live {
             }
             override fun said(text: String) { if (!off) { talk(Talk.NOBODY, only = Talk.PENDING); line(Line(Who.MODEL, text)) } }
             override fun note(text: String) { if (!off) line(Line(Who.NOTE, text)) }
+            override fun heard(id: String, text: String) { if (!off) _state.update { it.copy(lines = worded(it.lines, id, text)) } }
+            override fun done(text: String) {
+                if (off || answer() != null) return
+                line(Line(Who.MODEL, text))
+                if (untold) tellAway()
+            }
             override fun draft(id: String, stamp: Long?, mark: LiveMark?) {
                 if (off) return
                 lastAt.set(Clock.monoMs())
@@ -541,18 +659,22 @@ object Live {
                 if (off || closed) return
                 if (!joined) { this.fault = fault ?: LiveFault(LiveFault.Kind.NETWORK, "closed"); answered.countDown(); return }
                 val wanted = _state.value.phase != Phase.READY || _state.value.mic
-                if (returns(fault) && wanted) rejoin(fault, changing = false) else finish(if (returns(fault)) null else fault)
+                if (returns(fault) && (wanted || fault?.again == true)) rejoin(fault, changing = false) else finish(if (returns(fault)) null else fault, "closed by the other side")
             }
         }
 
         @Synchronized private fun arrived(batch: List<LiveStep>) {
             lastAt.set(Clock.monoMs())
             val ends = batch.any { s -> s.commands.any { it == LiveCommand.Finish || it == LiveCommand.HangUp } }
-            if (ends && busy.get() > 0) drop()
+            if (ends && busy.get() > 0) {
+                standing = revision.get()
+                drop()
+            }
             val rev = if (held) -1 else revision.get()
             synchronized(ages) { batch.forEach { s -> s.ageMs?.takeIf { it in 0..60_000 }?.let(ages::add) } }
             busy.addAndGet(batch.size)
             batch.forEach { queue += it to rev }
+            settled = false
             if (ends) talk(Talk.NOBODY, only = Talk.PENDING) else stirs()
             onWorker(::work)
         }
@@ -593,10 +715,10 @@ object Live {
                     count(one, out.name.lowercase() + how?.takeIf { it.isNotEmpty() }?.let { " ($it)" }.orEmpty())
                     link?.report(one.id, out, at, hands.modifiers)
                 }
+                if (out == LiveOutcome.DONE || rev == standing) spell(s)
                 if (out != LiveOutcome.DONE) return
-                s.commands.forEach { c -> ((c as? LiveCommand.Draw)?.mark?.shape as? Shape.Words)?.let { line(Line(Who.MODEL, it.text, s.id)) } }
-                if (LiveCommand.HangUp in s.commands) finish(null)
-                else if (LiveCommand.Finish in s.commands) { phase(Phase.READY); done() }
+                if (LiveCommand.HangUp in s.commands) finish(null, "the model hung up")
+                else if (LiveCommand.Finish in s.commands) { phase(Phase.READY); settled = true; tellAway() }
             } finally {
                 busy.addAndGet(-1 - same.size)
                 lastAt.set(Clock.monoMs())
@@ -604,13 +726,15 @@ object Live {
             }
         }
 
-        /** The model says it is done: tell a user who went on with something else. */
-        private fun done() {
-            if (AppFront.visible) return
-            val lines = _state.value.lines
-            val asked = lines.indexOfLast { it.who == Who.USER }
-            val answer = lines.drop(asked + 1).lastOrNull { it.who == Who.MODEL }?.text ?: return
-            LiveNotice.answer(app, provider.title, lines.getOrNull(asked)?.text?.takeIf { it.isNotEmpty() } ?: provider.title, answer)
+        /** What the model last said to what it was last asked. */
+        private fun answer(): String? = _state.value.lines.let { l -> l.drop(l.indexOfLast { it.who == Who.USER } + 1).lastOrNull { it.who == Who.MODEL && !it.open }?.text }
+
+        /** The model says it is done: tell a user who went on with something else. An agent tells them itself. */
+        private fun tellAway() {
+            if (AppFront.visible || errand != null) return
+            val answer = answer()
+            untold = answer == null
+            LiveNotice.answer(app, provider.title, _state.value.lines.lastOrNull { it.who == Who.USER }?.text?.takeIf { it.isNotEmpty() } ?: provider.title, answer ?: return)
         }
 
         @Synchronized private fun drop(pending: List<LiveStep> = emptyList()) {
@@ -629,35 +753,44 @@ object Live {
             quiet("live-worker") {
                 worker.execute {
                     try { if (!closed) block() }
-                    catch (e: LiveFault) { finish(e) }
-                    catch (e: InterruptedException) { if (!closed) finish(null) }
+                    catch (e: LiveFault) { finish(e, "") }
+                    catch (e: InterruptedException) { if (!closed) finish(null, "interrupted") }
                     catch (t: Throwable) {
                         if (t is VirtualMachineError) throw t
                         AppLogger.error("Live", "session failed", t)
-                        finish(LiveFault(LiveFault.Kind.SCREEN, t.message ?: t.javaClass.simpleName))
+                        finish(LiveFault(LiveFault.Kind.SCREEN, t.message ?: t.javaClass.simpleName), "")
                     }
                 }
             }
         }
 
-        fun finish(fault: LiveFault?, manual: Boolean = false) = synchronized(Live) {
+        private val seconds get() = ((Clock.monoMs() - began) / 1000).toInt()
+        private fun save(lines: List<Line>, fault: LiveFault?) {
+            if (lines.any { it.who != Who.NOTE }) LiveLog.put(app, LiveLog.Entry(id, provider.id, secondsBefore + seconds, voice, lines.map { it.copy(id = null, heard = null) }, fault?.text, Clock.wallMs(), open = users(lines)))
+        }
+        /** Whether the user has a part in it; an agent's task alone does not take their page. */
+        private fun users(lines: List<Line>) = errand == null || lines.any { it.who == Who.USER && it.by == null }
+
+        /** The connection ends, for [why] or because of [fault]. The conversation stays where it is, whoever ended it. */
+        fun finish(fault: LiveFault?, why: String, manual: Boolean = false, cut: Boolean = manual) = synchronized(Live) {
             if (closed) return@synchronized
             closed = true
             call.cancelled = true
             feed?.off = true
             BackgroundOperation.endLive(manual, pages.get() > 0)
-            val seconds = ((Clock.monoMs() - began) / 1000).toInt()
             fact(synchronized(ages) {
-                "${provider.id} ended: ${fault?.message ?: "ok"}; $seconds s, ${screen.sent} pictures, stamps ${screen.exact} exact/${screen.neighbour} nearby, picture to step ${spread(ages)} ms, step ${spread(takes)} ms, rtt ${rtt ?: "-"} ms, "
+                "${provider.id} ended: ${fault?.message ?: why}; $seconds s, ${screen.sent} pictures, stamps ${screen.exact} exact/${screen.neighbour} nearby, picture to step ${spread(ages)} ms, step ${spread(takes)} ms, rtt ${rtt ?: "-"} ms, "
             } + if (tally.isEmpty()) "no commands" else tally.entries.take(30).joinToString { "${it.key} x${it.value}" })
             feed?.answered?.countDown()
             ear.record(false)
             HostService.setMic(false)
             board.clear()
-            _state.update { s -> s.copy(phase = Phase.OFF, mic = false, talk = Talk.NOBODY, pointer = null, fault = fault, lines = s.lines.filterNot { it.open }) }
-            _state.value.lines.takeIf { l -> l.any { it.who == Who.USER || it.who == Who.MODEL } }?.let {
-                LiveLog.add(app, LiveLog.Entry(beganAt, provider.id, seconds, voice, it.map { l -> Line(l.who, l.text, clip = l.clip) }, fault?.text))
-            }
+            val lines = still(_state.value.lines)
+            val stays = users(lines) || pages.get() > 0
+            _state.update { if (!stays) aside ?: State() else it.copy(phase = Phase.OFF, mic = false, talk = Talk.NOBODY, pointer = null, fault = fault, lines = lines, since = 0L, parked = lines.any { l -> l.who != Who.NOTE }) }
+            aside = null
+            save(lines, fault)
+            errand?.finish(if (fault != null) LiveErrand.End.FAILED else if (cut) LiveErrand.End.STOPPED else LiveErrand.End.DONE, fault, lines)
             scope.cancel()
             run = null
             turn.end {
@@ -682,5 +815,7 @@ object Live {
     }
 
     /** To the model, before the instruction that was under way when the connection dropped. */
-    private const val RESUME = "The connection was interrupted. Go on with this from what the screen shows now, and do not repeat what is already done: "
+    private const val RESUME = "The connection was interrupted. Go on with what was under way from what the screen shows now, and do not repeat what is already done"
+    /** To the model, after a task that came from an agent: nobody watches, and only its words get back. */
+    private const val REPORT = "This comes from an assistant that cannot see the screen and gets only your closing words. When it is done, or cannot be done, look at the screen once more and end with a short label that holds what came of it: the facts that were asked for, or what stood in the way. Do not do anything twice to make sure. Leave out passwords and codes."
 }

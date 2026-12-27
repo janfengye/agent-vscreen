@@ -109,7 +109,13 @@ internal class LiveHands(
     fun perform(step: LiveStep): LiveOutcome {
         why = ""
         if (step.commands.isEmpty()) { why = "unknown"; return LiveOutcome.FAILED }
-        (step.commands.first() as? LiveCommand.Ask)?.let { return when (ask(it.text)) { true -> LiveOutcome.DONE; false -> LiveOutcome.DENIED; null -> LiveOutcome.UNANSWERED } }
+        (step.commands.first() as? LiveCommand.Ask)?.let { q ->
+            val yes = ask(q.text) ?: return LiveOutcome.UNANSWERED
+            if (!yes) return LiveOutcome.DENIED
+            // The click that follows names no place: it means the one that was asked about.
+            (step.commands.getOrNull(1) as? LiveCommand.Move)?.let { at -> screen.find(step.stamp)?.let { gesture.move(at, it) } }
+            return LiveOutcome.DONE
+        }
         val (pic, basis) = screen.decision(step.stamp)
         val state = BackgroundOperation.state.value
         val blocked = state.takeoverSessionId != null || state.userStopped

@@ -3,6 +3,7 @@ package com.kilon.agentvscreen.live
 import android.content.Context
 import com.kilon.agentvscreen.live.skydive.SkydiveProvider
 import kotlinx.coroutines.flow.StateFlow
+import java.io.File
 
 /**
  * A vendor of realtime screen control. To add one: implement this in a folder of its own and list it in
@@ -53,6 +54,8 @@ class LiveSpec(
     val marks: Boolean = true,
     /** What was said so far, when this goes on with an earlier connection the vendor no longer knows of. */
     val history: List<Live.Line> = emptyList(),
+    /** Where the vendor may keep what its model wants to remember of this conversation, in a form of its own; it goes with the conversation. */
+    val memory: File? = null,
 )
 
 /** Signing in to a vendor. */
@@ -104,6 +107,10 @@ interface LiveEvents {
     fun hold(on: Boolean)
     /** The model's words, when they come on their own and not as a [LiveCommand.Draw]. */
     fun said(text: String)
+    /** What the user said aloud, in words; the same [id] again: understood better. */
+    fun heard(id: String, text: String) {}
+    /** What a task came to, for when the model says nothing else about it. */
+    fun done(text: String) {}
     /** The command [id] will draw [mark]; this much of it is there. [stamp]: of the picture it is drawn on. Null: it will not come. */
     fun draft(id: String, stamp: Long?, mark: LiveMark?)
     /** The vendor explains something to the user: why it refused a step. */
@@ -116,5 +123,7 @@ interface LiveEvents {
 
 object LiveProviders {
     val all: List<LiveProvider> = listOf(SkydiveProvider)
-    fun byId(id: String?): LiveProvider = all.firstOrNull { it.id == id } ?: all.first()
+    /** For tests: stands in for them all. */
+    @Volatile internal var stand: LiveProvider? = null
+    fun byId(id: String?): LiveProvider = stand ?: all.firstOrNull { it.id == id } ?: all.first()
 }

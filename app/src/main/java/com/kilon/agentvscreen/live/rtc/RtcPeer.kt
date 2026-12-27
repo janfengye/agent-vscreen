@@ -68,6 +68,8 @@ internal class RtcPeer(
         private const val MAX_MESSAGE = 1 shl 18
         private const val FAREWELL_MS = 500L
         private const val SILENCE_MS = 1_500L
+        private const val CLEAR = 1L shl 20
+        private const val CLEAR_MS = 10_000L
         private var ready = false
         /** Loads the library, once. */
         @Synchronized fun initialize(ctx: Context) {
@@ -79,6 +81,7 @@ internal class RtcPeer(
 
     val thread: ScheduledExecutorService = Executors.newSingleThreadScheduledExecutor { Thread(it, "vscreen-live-rtc").apply { isDaemon = true } }
     @Volatile private var closed = false
+    val over get() = closed
     /** Whether the connection ever stood. */
     @Volatile var connected = false; private set
     private var factory: PeerConnectionFactory? = null
@@ -158,8 +161,15 @@ internal class RtcPeer(
     }
 
     /** On [thread]. */
-    fun send(text: String) {
-        if (channel?.send(DataChannel.Buffer(ByteBuffer.wrap(text.toByteArray()), false)) != true) lost("send")
+    fun send(text: String) = send(text.toByteArray(), false)
+    /** Bytes that are not text. Many at once wait for the line: the channel holds 16 MB and closes when more is pushed into it. */
+    fun send(bytes: ByteArray) {
+        val w = Clock.Wait(CLEAR_MS)
+        while (!closed && (channel?.bufferedAmount() ?: 0) > CLEAR && w.remainingMs() > 0) Thread.sleep(10)
+        send(bytes, true)
+    }
+    private fun send(bytes: ByteArray, binary: Boolean) {
+        if (channel?.send(DataChannel.Buffer(ByteBuffer.wrap(bytes), binary)) != true) lost("send")
     }
 
     @Volatile private var heard = true
@@ -223,7 +233,7 @@ internal class RtcPeer(
         override fun onBufferedAmountChange(previous: Long) {}
         override fun onStateChange() = post { if (channel?.state() == DataChannel.State.CLOSED) lost("channel") }
         override fun onMessage(b: DataChannel.Buffer) {
-            if (b.binary || b.data.remaining() > MAX_MESSAGE) { lost("message"); return }
+            if (b.data.remaining() > MAX_MESSAGE) { lost("message"); return }
             val text = Charsets.UTF_8.decode(b.data).toString()
             post { events.message(text) }
         }

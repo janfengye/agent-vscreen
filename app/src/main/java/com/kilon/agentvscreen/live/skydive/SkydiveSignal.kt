@@ -56,16 +56,19 @@ internal object SkydiveSignal {
     private val HEARD = """
         The user talks to you while you work. Do not wait for them to finish: as soon as the first part of a sentence names something you can do, such as an app to open, start with it, and go on as the rest comes. Whatever they say later adds to the request or corrects it: change course at once from where the screen is now, without asking and without starting over. Only a step that cannot be undone, like sending, buying or deleting, waits until the request is complete.
     """.trimIndent()
+    /** To a model that has its memory back: what the user left unfinished is not taken up unasked. */
+    private const val GOES_ON = "This goes on with an earlier conversation. Do nothing until the user says something, and finish what was left open only if they ask for it."
     private const val HISTORY = 4_000
 
-    /** [CONTEXT], and what was said before when a dropped connection is taken up again. */
-    internal fun context(history: List<Live.Line>, heard: Boolean = false): String {
+    /** [CONTEXT], and what was said before, unless the model has it from its memory ([remembers]). */
+    internal fun context(history: List<Live.Line>, heard: Boolean = false, remembers: Boolean = false): String {
         val start = if (heard) "$CONTEXT\n$HEARD" else CONTEXT
+        if (remembers) return "$start\n$GOES_ON"
         val said = history.filter { it.text.isNotEmpty() }.mapNotNull { l -> when (l.who) { Live.Who.USER -> "User: "; Live.Who.MODEL -> "You: "; Live.Who.NOTE -> null }?.plus(l.text) }
-        return if (said.isEmpty()) start else "$start\nThis goes on with an interrupted session. So far:\n" + said.joinToString("\n").takeLast(HISTORY)
+        return if (said.isEmpty()) start else "$start\n$GOES_ON So far:\n" + said.joinToString("\n").takeLast(HISTORY)
     }
 
-    internal fun body(sdp: String, spec: LiveSpec): JSONObject {
+    internal fun body(sdp: String, spec: LiveSpec, memory: SkydiveMemory.Reader? = null): JSONObject {
         val options = spec.options
         val computer = JSONObject().put("platform", "macos")
             .put("reasoning_effort", options["effort"] ?: "low")
@@ -74,12 +77,14 @@ internal object SkydiveSignal {
             .put("keyboard", JSONObject().put("keys", JSONArray()).put("symbolic_hotkeys", JSONArray()))
             .put("drawing", JSONObject().put("supported", JSONArray(if (spec.marks) SkydiveDrawing.TOOLS else emptyList<String>())))
             .put("previews", JSONArray().put("label_text"))
-        val session = JSONObject().put("type", "skydive").put("computer", computer).put("context", context(spec.history, heard = spec.voice != null)).put("input", JSONArray())
+        val session = JSONObject().put("type", "skydive").put("computer", computer).put("input", JSONArray())
+            .put("context", context(spec.history, heard = spec.voice != null, remembers = (memory?.snapshot?.optLong("revision") ?: 0) > 0))
+        memory?.let { session.put("state_snapshot", it.snapshot).put("history", it.history) }
         options["model"]?.let { session.put("model", it) }
         return JSONObject().put("session", session).put("transport", JSONObject().put("type", "webrtc").put("dcid", 0).put("sdp", sdp))
     }
 
-    fun open(route: LiveRoute, who: SkydiveAccount.Credentials, sdp: String, spec: LiveSpec): Answer {
+    fun open(route: LiveRoute, who: SkydiveAccount.Credentials, sdp: String, spec: LiveSpec, memory: SkydiveMemory.Reader?): Answer {
         val c = route.open(ADDRESS)
         try {
             c.instanceFollowRedirects = false
@@ -90,7 +95,7 @@ internal object SkydiveSignal {
             c.setRequestProperty("Authorization", "Bearer ${who.token}")
             c.setRequestProperty("ChatGPT-Account-ID", who.account)
             c.setRequestProperty("X-Skydive-Preview", "1")
-            c.outputStream.use { it.write(body(sdp, spec).toString().toByteArray()) }
+            c.outputStream.use { it.write(body(sdp, spec, memory).toString().toByteArray()) }
             val status = c.responseCode
             if (status == 401) throw Expired()
             if (status !in 200..299) throw refusal(status, said(c), c.getHeaderField("cf-mitigated") != null)

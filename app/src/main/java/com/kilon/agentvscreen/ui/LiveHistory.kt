@@ -26,6 +26,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.kilon.agentvscreen.S
+import com.kilon.agentvscreen.live.Live
 import com.kilon.agentvscreen.live.LiveLog
 import com.kilon.agentvscreen.tr
 import top.yukonga.miuix.kmp.basic.Icon
@@ -44,7 +45,7 @@ fun LiveHistoryPage() {
     var clearing by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { LiveLog.load(ctx) }
     val entries = all.orEmpty()
-    val days = entries.groupBy { day(it.at) }
+    val days = entries.groupBy { day(it.last) }
     MiuixLazyPage(tr(S.live_history), actions = {
         if (entries.isNotEmpty()) IconButton(onClick = { clearing = true }, modifier = Modifier.padding(end = 12.dp)) { Icon(Icons.Outlined.DeleteOutline, tr(S.automation_clear)) }
     }) {
@@ -60,9 +61,7 @@ fun LiveHistoryPage() {
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     SoftButton(onClick = { LiveLog.remove(ctx, e.at); open = null }, modifier = Modifier.weight(1f)) { Text(tr(S.automation_delete), color = Palette.stopped) }
-                    if (e.lines.any { it.who == com.kilon.agentvscreen.live.Live.Who.USER && it.text.isNotEmpty() }) PrimaryButton(onClick = { LiveDesk.text.value = e.title; open = null; nav.back() }, modifier = Modifier.weight(1f)) {
-                        Text(tr(S.live_once_more), color = MiuixTheme.colorScheme.onPrimary)
-                    }
+                    PrimaryButton(onClick = { Live.resume(e); open = null; nav.back() }, modifier = Modifier.weight(1f)) { Text(tr(S.live_go_on), color = MiuixTheme.colorScheme.onPrimary) }
                 }
             }
         }
@@ -79,7 +78,7 @@ internal fun EntryRow(e: LiveLog.Entry, onClick: () -> Unit) {
     Column(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 13.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(e.title.ifEmpty { tr(S.live_spoken) }, fontSize = 15.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-            Text(clock(e.at), fontSize = 12.5.sp, color = c.onSurfaceVariantSummary, modifier = Modifier.padding(start = 12.dp))
+            Text(clock(e.last), fontSize = 12.5.sp, color = c.onSurfaceVariantSummary, modifier = Modifier.padding(start = 12.dp))
         }
         (e.fault ?: e.answer.takeIf { it != e.title })?.let {
             Text(it, fontSize = 13.sp, lineHeight = 18.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, color = if (e.fault != null) Palette.stopped else c.onSurfaceVariantSummary)
