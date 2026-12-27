@@ -10,11 +10,13 @@ import com.kilon.agentvscreen.cmd.VScreenOptions
 import com.kilon.agentvscreen.cmd.liveCmd
 import com.kilon.agentvscreen.core.BackgroundOperation
 import com.kilon.agentvscreen.core.BackgroundOperation.ActionError
+import com.kilon.agentvscreen.core.ExecAllowlist
 import com.kilon.agentvscreen.core.VScreenRemoteDisplay
 import com.kilon.agentvscreen.core.VScreenShell
 import com.kilon.agentvscreen.core.VScreenStore
 import com.kilon.agentvscreen.core.withTestDisplay
 import com.kilon.agentvscreen.host.HostService
+import com.kilon.agentvscreen.host.ShizukuManager
 import com.kilon.agentvscreen.host.StrongConfirm
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.After
@@ -78,6 +80,7 @@ class LiveRunTest {
     }
     private val vendor = Vendor()
     private val source = VScreenShell.taskSource
+    private val runner = VScreenShell.runner
     private val alive = HostService::class.java.getDeclaredField("running").apply { isAccessible = true }.get(null) as MutableStateFlow<Boolean>
 
     @Before fun setUp() {
@@ -94,6 +97,7 @@ class LiveRunTest {
         StrongConfirm.resetForTests()
         LivePrefs.setAgents(ctx, true)
         VScreenShell.taskSource = source
+        VScreenShell.runner = runner
     }
 
     private fun until(what: String, ms: Long = 5_000, ok: () -> Boolean) {
@@ -203,6 +207,18 @@ class LiveRunTest {
         until("refused") { !Live.state.value.on }
         assertFalse("nothing was said: the page to begin on", Live.state.value.shown)
         assertEquals(LiveFault.Kind.NO_ACCESS, Live.state.value.fault?.kind)
+    }
+
+    /** With Root, and where Shizuku runs no commands itself, the privileged service checks each one against its list. */
+    @Test fun anEmptyScreenBeginsWithAnAppListThePrivilegedServiceLetsThrough() = session {
+        val sent = CopyOnWriteArrayList<List<String>>()
+        VScreenShell.taskSource = { emptyList() }
+        VScreenShell.runner = { argv, _ -> sent += argv.toList(); ShizukuManager.ProcessResult(0, "", "") }
+        asked("看看天气")
+        val start = sent.first { it.take(2) == listOf("am", "start") }
+        assertTrue("$start", start.last().endsWith("LiveHomeActivity"))
+        for (argv in sent) assertNull("$argv", ExecAllowlist.check(argv.toTypedArray(), null, null, ctx.packageName, "/data/app/base.apk"))
+        assertTrue(Live.state.value.on)
     }
 
     // ── tasks from agents ─────────────────────────────────────────────────

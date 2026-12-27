@@ -119,7 +119,9 @@ class ExecAllowlistTest {
         ok("am", "start", "-W", "--display", "2", "--windowingMode", "1", "-f", "0x18000000", "-n", "com.example.app/.MainActivity")
         // Our own pages stay off the background screen, but for the app list made for it.
         ok("am", "start", "--display", "2", "-n", "$ownPkg/com.kilon.agentvscreen.ui.LiveHomeActivity")
+        ok("am", "start", "--display", "2", "--windowingMode", "1", "-f", "0x18000000", "-n", "$ownPkg/.ui.LiveHomeActivity")
         deny("am", "start", "--display", "2", "-n", "$ownPkg/com.kilon.agentvscreen.ui.StrongConfirmActivity")
+        deny("am", "start", "--display", "2", "-n", "$ownPkg/.ui.StrongConfirmActivity")
         deny("am", "start", "--display", "2", "-n", "$ownPkg/.ui.MainActivity")
         ok(
             "/system/bin/app_process", "/system/bin", "com.kilon.agentvscreen.core.VScreenShellMain", "ime-hide", "2",
@@ -178,5 +180,36 @@ class ExecAllowlistTest {
         deny("cmd", "deviceidle", "tempwhitelist", "-d", "60000", "com.other.app")
         deny("cmd", "appops", "set", "com.other.app", "SYSTEM_ALERT_WINDOW", "allow")
         deny("cmd", "appops", "set", "com.foo;id", "PLAY_AUDIO", "ignore")
+    }
+
+    @Test
+    fun liveHomeActivityAllowlistHandlesShortAndFullComponentNames() {
+        ok("am", "start", "--display", "143", "--windowingMode", "1", "-f", "0x18000000", "-n", "$ownPkg/.ui.LiveHomeActivity")
+        ok("am", "start", "--display", "143", "--windowingMode", "1", "-f", "0x18000000", "-n", "$ownPkg/com.kilon.agentvscreen.ui.LiveHomeActivity")
+
+        deny("am", "start", "--display", "143", "-n", "$ownPkg/.ui.LiveHomeActivity2")
+        deny("am", "start", "--display", "143", "-n", "$ownPkg/..ui.LiveHomeActivity")
+        deny("am", "start", "--display", "143", "-n", "$ownPkg/.LiveHomeActivity")
+        deny("am", "start", "--display", "143", "-n", "$ownPkg/ui.LiveHomeActivity")
+
+        val suffixedPkg = "$ownPkg.debug"
+        assertNull(
+            ExecAllowlist.check(
+                arrayOf("am", "start", "--display", "143", "-n", "$suffixedPkg/com.kilon.agentvscreen.ui.LiveHomeActivity"),
+                null,
+                null,
+                suffixedPkg,
+                ownApk,
+            ),
+        )
+        assertNotNull(
+            ExecAllowlist.check(
+                arrayOf("am", "start", "--display", "143", "-n", "$suffixedPkg/.ui.LiveHomeActivity"),
+                null,
+                null,
+                suffixedPkg,
+                ownApk,
+            ),
+        )
     }
 }

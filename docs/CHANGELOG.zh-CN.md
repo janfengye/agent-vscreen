@@ -2,6 +2,12 @@
 
 以下按时间倒序列出完整版本历史；另见 [GitHub Releases](https://github.com/kilolonion/agent-vscreen/releases) 与 [English Changelog](CHANGELOG.md)。
 
+## 2.1.1-beta5（versionCode 119）
+
+修复 beta3、beta4 里 Skydive 在部分手机上开不起来的问题。签名不变，可直接覆盖安装。
+
+- **空副屏上能正常开始 Skydive 了（#157）。** 副屏上没有应用时，Skydive 要先打开自己的应用列表，特权服务的命令白名单只认这个页面的完整名称，不认实际发出的缩写，于是报“cannot start own package on non-0 display”。受影响的是 Root 模式，以及 Shizuku 不能直接执行命令、改由特权服务执行的手机。感谢 [vifdiwxfs](https://github.com/vifdiwxfs) 定位并修复。
+
 ## 2.1.1-beta4（versionCode 118）
 
 Skydive 的对话不再中断，能记住并接着以前的内容，agent 也可以给它派任务。签名不变，可从 2.1.0 或之前的测试版直接覆盖安装。

@@ -2,6 +2,12 @@
 
 Full release history follows newest first. See also [GitHub Releases](https://github.com/kilolonion/agent-vscreen/releases) and [中文版本记录](CHANGELOG.zh-CN.md).
 
+## 2.1.1-beta5 (versionCode 119)
+
+Fixes Skydive not starting on some phones in beta3 and beta4. The signature is unchanged: install over any earlier version.
+
+- **Skydive begins on an empty background screen again (#157).** With no app there it opens its own app list first. The privileged service's list of allowed commands knew that page only by its full name, not by the short one that is sent, and refused it with "cannot start own package on non-0 display". This concerned Root, and phones where Shizuku does not run commands itself and the privileged service does. Thanks to [vifdiwxfs](https://github.com/vifdiwxfs) for finding and fixing it.
+
 ## 2.1.1-beta4 (versionCode 118)
 
 Conversations with Skydive no longer break off, it remembers and goes on with earlier ones, and agents can give it tasks. The signature is unchanged: install over 2.1.0 or an earlier beta.

@@ -417,8 +417,12 @@ object ExecAllowlist {
         }
         if (displayId != null && displayId > 0 && ownPkg.isNotBlank()) {
             // Its one page made for the background screen: the app list a realtime session starts on.
-            val home = "$ownPkg/${com.kilon.agentvscreen.ui.LiveHomeActivity::class.java.name}"
-            if (component?.substringBefore('/') == ownPkg && component != home) return "cannot start own package on non-0 display"
+            val homeClass = com.kilon.agentvscreen.ui.LiveHomeActivity::class.java.name
+            val homeFull = "$ownPkg/$homeClass"
+            val homeShort = if (homeClass.startsWith("$ownPkg.")) "$ownPkg/${homeClass.removePrefix(ownPkg)}" else null
+            if (component?.substringBefore('/') == ownPkg && component != homeFull && component != homeShort) {
+                return "cannot start own package on non-0 display"
+            }
         }
         return null
     }

@@ -38,6 +38,16 @@ object Changes {
     /** Releases ordered newest first. Add a new [Release] entry whenever versionCode bumps. */
     val releases: List<Release> = listOf(
         Release(
+            versionCode = 119,
+            versionName = "2.1.1-beta5",
+            items = listOf(
+                Item(Kind.IMPROVED, Audience.USER, "修复 Skydive 在空副屏上开不起来",
+                    "副屏上没有应用时，Root 模式和部分 Shizuku 手机上 Skydive 一开始就报错，现在能正常打开应用列表。",
+                    "Fixed: Skydive could not begin on an empty background screen",
+                    "With Root, and on some phones with Shizuku, it failed at once when no app was on the background screen. Now its app list opens as it should."),
+            ),
+        ),
+        Release(
             versionCode = 118,
             versionName = "2.1.1-beta4",
             items = listOf(
