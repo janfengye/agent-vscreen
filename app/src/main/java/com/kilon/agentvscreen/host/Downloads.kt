@@ -102,10 +102,11 @@ object Downloads {
     @Synchronized fun letGo(id: String) { runs[id]?.takeIf { !it.wasAsked }?.let(::stop) }
 
     @Synchronized fun start(ctx: Context, item: Item) {
-        val run = runs[item.id] ?: launch(ctx.applicationContext, item)
-        if (run.wasAsked) return
+        val here = runs[item.id]
+        if (here?.wasAsked == true) return
         _states.update { it + (item.id to State.Connecting) }
-        run.asked.countDown()
+        // Asked for before its thread runs: else that may take it for a preparation and begin with a small piece.
+        if (here != null) here.asked.countDown() else launch(ctx.applicationContext, item, asked = true)
         DownloadService.start(ctx.applicationContext, item.id)
     }
 
@@ -122,7 +123,8 @@ object Downloads {
 
     private fun thread(name: String, block: () -> Unit) = Thread(block, "vscreen-download-$name").apply { isDaemon = true }.start()
 
-    private fun launch(ctx: Context, item: Item): Run = Run(item).also { run ->
+    private fun launch(ctx: Context, item: Item, asked: Boolean = false): Run = Run(item).also { run ->
+        if (asked) run.asked.countDown()
         runs[item.id] = run
         thread(item.id) { work(ctx, run) }
     }

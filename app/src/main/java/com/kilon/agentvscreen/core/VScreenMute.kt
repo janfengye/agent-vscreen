@@ -31,6 +31,7 @@ object VScreenMute {
     fun init(context: Context) {
         if (ctx != null) return
         ctx = context.applicationContext
+        VScreenRemoteDisplay.onNewService = { if (held().isNotEmpty()) Thread { runCatching { holdAgain() } }.apply { isDaemon = true; name = "vscreen-mute-again" }.start() }
         // Before beta11 the app kept its own list (files/vscreen/muted.json): give those back once, through the shell.
         legacy()?.takeIf { it.isNotEmpty() }?.let { old ->
             Thread {
@@ -79,6 +80,20 @@ object VScreenMute {
     /** "allow" / "ignore" / "default" … as `appops get` says it, or null when it cannot be read. */
     internal fun parseMode(out: String): String? = VScreenDisplayService.parsePlayAudio(out)
 
+    /** Silenced while they were being opened; [sync] tells of them once they are there. */
+    private val ahead = HashSet<String>()
+
+    /**
+     * [pkg] is being opened on the background screen. Until 2.1.1-beta8 it was silenced once its picture had settled, and
+     * what it played first came out of the phone. Costs the opening nothing: it runs beside it. Same rules as [sync].
+     */
+    fun opening(pkg: String, mainTop: String?) {
+        val c = ctx ?: return
+        if (!enabled || pkg == c.packageName || pkg == mainTop || VScreenShell.isProtected(pkg) || pkg in plays()) return
+        Thread { runCatching { if (VScreenRemoteDisplay.soundAhead(pkg).getOrDefault(false)) synchronized(ahead) { ahead += pkg } } }
+            .apply { isDaemon = true; name = "vscreen-mute-ahead" }.start()
+    }
+
     /**
      * Make what is on [displayId] silent and give back what left it. [mainTop] = the package in front on the main screen
      * (never muted, given back if it was). Returns the packages newly muted (for the reply).
@@ -89,7 +104,8 @@ object VScreenMute {
         val here = runCatching { VScreenHandoff.tasksOn(displayId).map { it.pkg } }.getOrNull() ?: return emptyList()
         val want = here.filter { it != c.packageName && it != mainTop && !VScreenShell.isProtected(it) && it !in plays() }.toSet()
         val held = VScreenRemoteDisplay.soundList().getOrNull()?.toSet() ?: return emptyList()
-        val codes = want.filter { it !in held }.associateWith { VScreenRemoteDisplay.soundMute(it).getOrNull() ?: 0 }
+        val early = synchronized(ahead) { ahead.toSet().also { ahead.clear() } }
+        val codes = want.filter { it !in held || it in early }.associateWith { VScreenRemoteDisplay.soundMute(it).getOrNull() ?: 0 }
         val newly = codes.filterValues { it == 1 || it == 3 }.keys.toList()
         // 1.4.0-beta13: silenced, but a player it already had keeps playing until the app plays again (said, not hidden).
         heard = codes.filterValues { it == 3 }.keys.toList()
@@ -142,7 +158,8 @@ object VScreenMute {
         val raw = VScreenRemoteDisplay.soundScan().getOrNull()?.takeIf { it.contains("@@") }
             ?: scanDirect()?.takeIf { it.contains("@@") }
             ?: return@runCatching null
-        PlayAudio.parseScan(raw).filter { PlayAudio.silent(it.modes) }
+        val routed = VScreenRemoteDisplay.soundRoutes().getOrNull().orEmpty()
+        PlayAudio.parseScan(raw).mapNotNull { h -> if (h.uid in routed) h.copy(routed = true) else h.takeIf { PlayAudio.silent(it.modes) } }
     }.getOrNull()?.also { lastSilenced = it }
 
     /**
@@ -165,6 +182,7 @@ object VScreenMute {
         var anyDenied = false
         for (h in bad) {
             if (!PackageNames.isValid(h.pkg)) { no += h; continue }
+            if (h.routed && h.uid != null) VScreenRemoteDisplay.soundHand(h.uid, false)
             val stepOut = StringBuilder()
             runCatching {
                 for (argv in PlayAudio.giveBackArgvs(h.user, h.pkg, h.uid)) {
@@ -180,7 +198,8 @@ object VScreenMute {
             val after = PlayAudio.parse(readOut)
             if (!PlayAudio.silent(after)) ok += h else no += h
         }
-        put(K_MANUAL, manual() - ok.filter { it.user == 0 }.map { it.pkg }.toSet())
+        val given = ok.filter { it.user == 0 }.map { it.pkg }.toSet()
+        put(K_MANUAL, manual() - given); put(K_HELD, held() - given)
         if (ok.isNotEmpty()) AppLogger.info(TAG, "repair gave back ${ok.map { "${it.user}/${it.pkg}" }}")
         if (no.isNotEmpty()) AppLogger.warning(TAG, "repair could not give back ${no.map { "${it.user}/${it.pkg}" }}: ${logOut.toString().take(300)}")
         return Repair(ok, no, anyDenied)
@@ -192,6 +211,17 @@ object VScreenMute {
 
     private const val K_MANUAL = "manual"
     private const val K_PLAYS = "plays"
+    /** Of [manual], those the system keeps no app-op for: the screen service holds them silent while it runs. */
+    private const val K_HELD = "held"
+    private fun held(): Set<String> = set(K_HELD)
+
+    /** #154: the app-op did not take. Silence the copies by their sound's route instead; the first user's is what counts. */
+    private fun hold(copies: List<Pair<Int, Int?>>): Boolean {
+        fun one(uid: Int?) = uid != null && VScreenRemoteDisplay.soundHand(uid, true).getOrDefault(false)
+        return one(copies.first().second).also { if (it) copies.drop(1).forEach { (_, uid) -> one(uid) } }
+    }
+
+    private fun holdAgain() = held().forEach { p -> if (!hold(copies(p))) AppLogger.warning(TAG, "$p is not held silent any more") }
     private fun set(k: String): Set<String> = ctx?.getSharedPreferences(PREFS, Context.MODE_PRIVATE)?.getStringSet(k, emptySet())?.toSet() ?: emptySet()
     private fun put(k: String, v: Set<String>) { ctx?.getSharedPreferences(PREFS, Context.MODE_PRIVATE)?.edit()?.putStringSet(k, v)?.apply() }
 
@@ -238,12 +268,16 @@ object VScreenMute {
     fun mute(pkg: String): Change {
         if (!PackageNames.isValid(pkg)) return Change(false, null, "invalid-package")
         val copies = copies(pkg).map { (user, uid) -> user to uid?.takeIf { it % 100_000 >= 10_000 } }
-        val c = everywhere(copies) { user, uid -> applyArgvs(PlayAudio.silenceArgvs(user, pkg, uid), PlayAudio.readArgv(user, pkg)) { PlayAudio.took(it) } }
-        if (!c.ok) return c
+        val op = everywhere(copies) { user, uid -> applyArgvs(PlayAudio.silenceArgvs(user, pkg, uid), PlayAudio.readArgv(user, pkg)) { PlayAudio.took(it) } }
+        val routed = !op.ok && op.why != "no-shizuku" && hold(copies)
+        if (!op.ok && !routed) return op
+        val c = if (routed) Change(true, op.modes) else op
         put(K_MANUAL, manual() + pkg); put(K_PLAYS, plays() - pkg)
+        put(K_HELD, if (routed) held() + pkg else held() - pkg)
         // #132: the op is set; whether the system reached what is playing is read back from the players.
         val heard = runCatching {
             Thread.sleep(300)
+            if (routed) return@runCatching VScreenRemoteDisplay.soundRoutes().getOrThrow().let { r -> copies.any { (_, uid) -> r[uid] == true } }
             val dump = VScreenShell.run(arrayOf("dumpsys", "audio"), 6_000L).combined
             copies.any { (_, uid) -> uid != null && PlayAudio.audible(dump, uid) == true }
         }.getOrDefault(false)
@@ -254,7 +288,12 @@ object VScreenMute {
     fun unmute(pkg: String): Change {
         if (!PackageNames.isValid(pkg)) return Change(false, null, "invalid-package")
         runCatching { if (VScreenRemoteDisplay.isConnected()) VScreenRemoteDisplay.soundGive(pkg) }
-        return everywhere(copies(pkg)) { user, uid -> applyArgvs(PlayAudio.giveBackArgvs(user, pkg, uid), PlayAudio.readArgv(user, pkg)) { !PlayAudio.silent(it) } }
+        val copies = copies(pkg)
+        if (pkg in held()) {
+            if (copies.any { (_, uid) -> uid != null && !VScreenRemoteDisplay.soundHand(uid, false).getOrDefault(false) }) return Change(false, null, "no-shizuku")
+            put(K_HELD, held() - pkg)
+        }
+        return everywhere(copies) { user, uid -> applyArgvs(PlayAudio.giveBackArgvs(user, pkg, uid), PlayAudio.readArgv(user, pkg)) { !PlayAudio.silent(it) } }
             .also { if (it.ok) put(K_MANUAL, manual() - pkg) }
     }
 
@@ -278,13 +317,16 @@ object VScreenMute {
      * muting the picked app does not reach. Null without the privileged connection or when this system does not say.
      */
     fun heardNow(): List<PlayAudio.Heard>? = runCatching {
-        val players = PlayAudio.players(VScreenShell.run(arrayOf("dumpsys", "audio"), 6_000L).combined) ?: return@runCatching null
+        val routed = VScreenRemoteDisplay.soundRoutes().getOrNull().orEmpty()
+        // A player whose sound goes to our loopback is muted by nothing, and heard by nobody.
+        val players = PlayAudio.players(VScreenShell.run(arrayOf("dumpsys", "audio"), 6_000L).combined)?.filter { routed[it.uid] != false } ?: return@runCatching null
         if (players.none { it.heard }) return@runCatching emptyList()
         val byUid = PlayAudio.packagesByUid(VScreenShell.run(arrayOf("pm", "list", "packages", "-U", "--user", "0"), 6_000L).combined)
         // Read the app-op of just the packages that sound now (a handful), not the last full scan, which may be old.
         val sounding = players.filter { it.heard }.flatMap { byUid[it.uid].orEmpty() }.distinct()
+        val stillLoud = routed.keys.flatMap { byUid[it].orEmpty() }.toSet()
         val silent = sounding.filter { p ->
-            runCatching { PlayAudio.silent(PlayAudio.parse(VScreenShell.run(PlayAudio.readArgv(0, p).toTypedArray(), 4_000L).combined)) }.getOrDefault(false)
+            p in stillLoud || runCatching { PlayAudio.silent(PlayAudio.parse(VScreenShell.run(PlayAudio.readArgv(0, p).toTypedArray(), 4_000L).combined)) }.getOrDefault(false)
         }.toSet()
         val own = ctx?.packageName
         PlayAudio.heard(players, byUid, silent).filterNot { h -> h.packages.all { it == own } }

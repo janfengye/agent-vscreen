@@ -74,6 +74,9 @@ object ExecAllowlist {
             "pm" -> checkPm(argv, ownPkg)
             "cmd" -> checkCmd(argv, ownPkg)
             "am" -> checkAm(argv, ownPkg)
+            "content" -> if (argv.size == 8 && PackageNames.isValid(argv[7].removeSurrounding("pkgname='", "'")) &&
+                argv.contentEquals(Vendor.vivoBackgroundPagesArgv(argv[7].removeSurrounding("pkgname='", "'")))
+            ) null else "content only permitted to read one app's background pages on vivo"
             else -> "binary not in allowlist: $bin"
         }
     }

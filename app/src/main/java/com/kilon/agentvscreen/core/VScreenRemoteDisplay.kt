@@ -358,7 +358,7 @@ internal object VScreenRemoteDisplay {
                             }
                         }
                     }
-                    if (failure == null) AppLogger.info(TAG, label)
+                    if (failure == null) { AppLogger.info(TAG, label); if (register) onNewService() }
                     else AppLogger.warning(TAG, failure + if (conn !== current) ", trying ${conn.path}" else "")
                     if (current.shell && (register || failure != null)) runCatching { rememberShell(failure == null) }
                         .onFailure { AppLogger.warning(TAG, "shell preference: ${it.techMessage()}") }
@@ -409,6 +409,9 @@ internal object VScreenRemoteDisplay {
 
     val displayLaunch get() = if (Privileged.via == Privileged.Via.SHIZUKU) binding.launch else null
     internal fun acceptShell(caller: Int, request: String, b: IBinder) = binding.acceptShell(caller, request, b)
+
+    /** A service process was reached for the first time: what lives only in that process has to be asked of it again. */
+    @Volatile internal var onNewService: () -> Unit = {}
 
     val lastBindError get() = binding.error?.techMessage()
     val lastBindErrorAtMs get() = binding.errorAtMs
@@ -726,6 +729,12 @@ internal object VScreenRemoteDisplay {
     fun soundGive(pkg: String): Result<Unit> = call(VScreenDisplayService.SOUND, { it.writeInt(1); it.writeString(pkg) }) { }
     fun soundGiveAll(): Result<Unit> = call(VScreenDisplayService.SOUND, { it.writeInt(3) }) { }
     fun soundList(): Result<List<String>> = call(VScreenDisplayService.SOUND, { it.writeInt(2) }) { r -> List(r.readInt()) { r.readString().orEmpty() } }
+    /** Silence an app that is about to be opened on our screen; true when this call did it. */
+    fun soundAhead(pkg: String): Result<Boolean> = call(VScreenDisplayService.SOUND, { it.writeInt(7); it.writeString(pkg) }) { it.readInt() == 1 }
+    /** 2.1.1-beta8 (#154): silence uid [uid] for good without the app-op ([SilentRoute]), or end that. True when it is as asked. */
+    fun soundHand(uid: Int, on: Boolean): Result<Boolean> = call(VScreenDisplayService.SOUND, { it.writeInt(5); it.writeInt(uid); it.writeInt(if (on) 1 else 0) }) { it.readInt() == 1 }
+    /** Every uid silenced that way, and whether it is heard all the same. */
+    fun soundRoutes(): Result<Map<Int, Boolean>> = call(VScreenDisplayService.SOUND, { it.writeInt(6) }) { r -> (0 until r.readInt()).associate { r.readInt() to (r.readInt() == 1) } }
     fun soundScan(): Result<String> = call(VScreenDisplayService.SOUND, { it.writeInt(4) }, extraMs = 80_000L) { it.readString().orEmpty() }
 
     /** 2.0.2-beta2 (protocol 21): put [text] on the clipboard as the shell user; true when the user's clip was saved. */

@@ -295,6 +295,12 @@ object VScreenRecorder {
         runCatching { t.dir.deleteRecursively() }
     }
 
+    /** Pictures of screens that are gone; a screen that is there keeps its track. */
+    internal fun leftFiles(): List<File> {
+        val live = synchronized(tracks) { tracks.values.map { it.dir } }
+        return root()?.walkTopDown()?.onEnter { it !in live }?.filter { it.isFile }?.toList().orEmpty()
+    }
+
     /** At startup: tracks of a previous process are stale. */
     fun clearAll() { runCatching { root()?.deleteRecursively() } }
 }

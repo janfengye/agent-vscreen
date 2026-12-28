@@ -47,6 +47,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
@@ -79,6 +80,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -262,7 +264,7 @@ private fun Stage(s: BackgroundOperation.State, mode: Mode, last: TaskLog.Card?,
             Row(verticalAlignment = Alignment.Bottom) {
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) { StageWords(s, mode, last, live, app, icon, off, onDemand) }
                 Spacer(Modifier.width(8.dp))
-                StageActions(s, live, open, off, power)
+                StageActions(s, live, open, off, widest = 60.dp, power)
             }
         } else Row {
             picture(Modifier.width(112.dp))
@@ -270,7 +272,7 @@ private fun Stage(s: BackgroundOperation.State, mode: Mode, last: TaskLog.Card?,
             Column(Modifier.weight(1f).height(112.dp / ratio), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 StageWords(s, mode, last, live, app, icon, off, onDemand)
                 Spacer(Modifier.weight(1f))
-                StageActions(s, live, open, off, power)
+                StageActions(s, live, open, off, widest = 84.dp, power)
             }
         }
     }
@@ -310,7 +312,7 @@ private fun StageWords(s: BackgroundOperation.State, mode: Mode, last: TaskLog.C
 }
 
 @Composable
-private fun StageActions(s: BackgroundOperation.State, live: Boolean, open: () -> Unit, off: Boolean, power: () -> Unit) {
+private fun StageActions(s: BackgroundOperation.State, live: Boolean, open: () -> Unit, off: Boolean, widest: Dp, power: () -> Unit) {
     val c = MiuixTheme.colorScheme
     val ctx = LocalContext.current
     val host = LocalHost.current
@@ -330,25 +332,51 @@ private fun StageActions(s: BackgroundOperation.State, live: Boolean, open: () -
                 .onFailure { host.say(it.message ?: tr(S.overview_could_not_open_it)) }
         }, "vscreen-manual-open").apply { isDaemon = true }.start()
     }
-    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        val appCtx = ctx.applicationContext
-        if (off) { RoundAction(Icons.Filled.PowerSettingsNew, tr(S.overview_turn_on), c.primary) { power() }; return@Row }
+    val appCtx = ctx.applicationContext
+    ActionRow(if (off) listOf(StageAction(Icons.Filled.PowerSettingsNew, tr(S.overview_turn_on), c.primary, onClick = power)) else buildList {
         // 1.4.2: the user opens an app on the screen themselves (no agent needed) when nothing runs on it.
-        if (!live) RoundAction(Icons.Filled.Apps, tr(S.overview_open_app), c.primary) { picking = true }
-        if (live) RoundAction(Icons.Filled.PanTool, tr(S.fullscreen_activity_take_over), c.primary, enabled = !s.userStopped) {
+        if (!live) add(StageAction(Icons.Filled.Apps, tr(S.overview_open_app), c.primary) { picking = true })
+        if (live) add(StageAction(Icons.Filled.PanTool, tr(S.fullscreen_activity_take_over), c.primary, enabled = !s.userStopped) {
             s.ownerSessionId?.let { BackgroundOperation.beginTakeover(it) }; open()
-        }
-        if (s.userStopped) RoundAction(Icons.Filled.PlayArrow, tr(S.overview_resume_agent), c.primary) { BackgroundOperation.userResume() }
-        else if (live) RoundAction(Icons.Filled.Stop, tr(S.connect_stop), Palette.stopped) { BackgroundOperation.userStop() }
-        if (s.displayId != null && !live) RoundAction(Icons.Filled.Fullscreen, tr(S.overview_view), c.primary) { open() }
-        if (s.displayId != null) RoundAction(Icons.Filled.Close, tr(S.overview_release), c.onSurfaceVariantSummary) {
+        })
+        if (s.userStopped) add(StageAction(Icons.Filled.PlayArrow, tr(S.overview_resume_agent), c.primary) { BackgroundOperation.userResume() })
+        else if (live) add(StageAction(Icons.Filled.Stop, tr(S.connect_stop), Palette.stopped) { BackgroundOperation.userStop() })
+        if (s.displayId != null && !live) add(StageAction(Icons.Filled.Fullscreen, tr(S.overview_view), c.primary, onClick = open))
+        if (s.displayId != null) add(StageAction(Icons.Filled.Close, tr(S.overview_release), c.onSurfaceVariantSummary) {
             Thread({
                 ServiceControl.endRun(appCtx, "home release")
                 host.say(tr(S.overview_screen_released))
             }, "vscreen-home-release").apply { isDaemon = true }.start()
-        }
-    }
+        })
+    }, widest)
 }
+
+internal class StageAction(val icon: ImageVector, val label: String, val tint: Color, val enabled: Boolean = true, val onClick: () -> Unit)
+
+/**
+ * The stage's buttons, all equally wide, so that neither a longer word nor another state of the screen moves or squeezes
+ * one of them. (2.1.1-beta8: each took what its word needed and the last one the rest; in languages with longer words its
+ * circle became an oval.) The words go on a second line, and all get smaller together until they fit there.
+ */
+@Composable
+internal fun ActionRow(actions: List<StageAction>, widest: Dp) = androidx.compose.foundation.layout.BoxWithConstraints {
+    // Room for three also when there are fewer: a button stays where it is when another one comes.
+    val slot = minOf(maxWidth / maxOf(actions.size, 3), widest)
+    val measurer = androidx.compose.ui.text.rememberTextMeasurer()
+    val room = with(androidx.compose.ui.platform.LocalDensity.current) { (slot - 6.dp).toPx() }
+    // Korean is broken between words, not inside them.
+    val labels = actions.map { it.label.replace(IN_KOREAN_WORD, "\u2060") }
+    val size = remember(labels, room, measurer) {
+        fun fits(label: String, sp: Float) = measurer.measure(label, androidx.compose.ui.text.TextStyle(fontSize = sp.sp), maxLines = 2,
+            constraints = androidx.compose.ui.unit.Constraints(maxWidth = room.toInt())).let { it.multiParagraph.minIntrinsicWidth <= room && !it.didOverflowHeight }
+        LABEL_SIZES.firstOrNull { sp -> labels.all { fits(it, sp) } } ?: LABEL_SIZES.last()
+    }
+    Row { actions.forEachIndexed { i, a -> RoundAction(a, labels[i], size.sp, Modifier.width(slot)) } }
+}
+
+private val IN_KOREAN_WORD = Regex("(?<=[가-힣])(?=[가-힣])")
+/** The last ones are for phones with large text, where they come out as large as the first. */
+private val LABEL_SIZES = listOf(11.5f, 11f, 10.5f, 10f, 9.5f, 9f, 8.5f, 8f, 7.5f, 7f)
 
 /** "启动 com.android.settings" → "启动 设置": package names in a step read as the app's name. */
 internal fun humanAction(ctx: android.content.Context, t: String): String = PKG.replace(t) { m ->
@@ -395,19 +423,21 @@ private fun StatusPill(text: String, mode: Mode, home: Home, folded: () -> Float
 
 /** A round button with its word under it; it shrinks a little under the finger. */
 @Composable
-private fun RoundAction(icon: ImageVector, label: String, tint0: Color, enabled: Boolean = true, onClick: () -> Unit) {
-    val tint = if (enabled) tint0 else MiuixTheme.colorScheme.onSurfaceVariantSummary.copy(alpha = 0.45f)
+private fun RoundAction(a: StageAction, label: String, size: androidx.compose.ui.unit.TextUnit, modifier: Modifier) {
+    val tint = if (a.enabled) a.tint else MiuixTheme.colorScheme.onSurfaceVariantSummary.copy(alpha = 0.45f)
     val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
     val press = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
     val down by press.collectIsPressedAsState()
     val k by androidx.compose.animation.core.animateFloatAsState(if (down) 0.88f else 1f, label = "press")
     Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp),
-        modifier = Modifier.clip(RoundedCornerShape(12.dp)).clickable(press, null, enabled = enabled) { haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress); onClick() }.padding(4.dp)) {
-        Box(Modifier.size(44.dp).graphicsLayer { scaleX = k; scaleY = k }
+        modifier = modifier.clip(RoundedCornerShape(12.dp)).clickable(press, null, enabled = a.enabled) { haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress); a.onClick() }.padding(vertical = 4.dp)) {
+        // Required: a circle, whatever room it is given.
+        Box(Modifier.requiredSize(44.dp).graphicsLayer { scaleX = k; scaleY = k }
             .clip(CircleShape).background(tint.copy(alpha = 0.14f)), contentAlignment = Alignment.Center) {
-            Icon(icon, label, tint = tint, modifier = Modifier.size(20.dp))
+            Icon(a.icon, a.label, tint = tint, modifier = Modifier.size(20.dp))
         }
-        Text(label, fontSize = 11.5.sp, color = if (enabled) MiuixTheme.colorScheme.onSurfaceVariantSummary else tint)
+        Text(label, fontSize = size, lineHeight = size * 1.25f, textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis,
+            color = if (a.enabled) MiuixTheme.colorScheme.onSurfaceVariantSummary else tint)
     }
 }
 

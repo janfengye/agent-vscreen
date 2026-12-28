@@ -75,6 +75,7 @@ internal object VScreenShell {
             ?: return fail("APP_NOT_FOUND", tr(S.vscreen_shell_no_launch_entry_for_not, clean))
         val targetPkg = if (component.isEmpty()) clean else component.substringBefore('/')
         val what = if (intent != null) intent.joinToString(" ") else component
+        if (displayId > 0) VScreenMute.opening(targetPkg, runCatching { topPackage(0) }.getOrNull())
         var prefix = ""
         if (mode == LaunchMode.RESTART) {
             val r = run(arrayOf("am", "force-stop", targetPkg), 8_000L)
@@ -453,7 +454,10 @@ internal object VScreenShell {
     fun longPress(displayId: Int, x: Int, y: Int, ms: Int): Outcome {
         Control.admitInput()
         val (ix, iy) = mx(displayId, x, y)
-        return injected("press", displayId, injector.gesture(displayId, ix, iy, ix, iy, 0, ms.coerceIn(300, 10_000)), ms.coerceIn(300, 10_000).toLong())
+        // 2.1.1-beta8 (#160): held exactly as long as asked (steps take 100 ms and up). It was at least 300 ms before, and
+        // the reply still named the shorter time.
+        val hold = ms.coerceIn(TAP_MS, 10_000)
+        return injected("press", displayId, injector.gesture(displayId, ix, iy, ix, iy, 0, hold), hold.toLong())
     }
 
     /** A swipe: the finger moves at an even speed and lifts while moving, so lists fling (hold = -1). */

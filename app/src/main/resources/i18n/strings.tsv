@@ -1857,6 +1857,17 @@ sound_page_unmute	ui	恢复	Unmute	ミュート解除	Restaurar sonido	取消靜
 sound_page_unmute_all	ui	全部恢复	Unmute all	すべてミュート解除	Restaurar todas	全部取消靜音	모두 음소거 해제	Tout réactiver	Reativar som de todos	Включить звук везде	Aktifkan semua suara
 sound_page_unmuting	ui	正在恢复…	Unmuting…	ミュート解除中…	Restaurando sonido…	正在取消靜音…	음소거 해제 중…	Réactivation du son…	Reativando som…	Включение звука…	Mengaktifkan suara…
 sound_page_which_app_keeps_its_sound	ui	哪个应用在副屏里也出声	Which app keeps its sound	音を出すアプリ	Qué app conserva el sonido en la pantalla en segundo plano	哪個應用程式在副螢幕上也要保留聲音？	백그라운드 화면에서도 소리를 낼 앱 선택	Quelle appli garde le son sur l’écran secondaire ?	Qual app manter com som na tela em segundo plano?	В каком приложении оставить звук на фоновом экране?	Aplikasi mana yang tetap bersuara di layar latar belakang
+storage_cache	ui	缓存	Cache	キャッシュ	Caché	快取	캐시	Cache	Cache	Кэш	Cache
+storage_clear	ui	清理	Clear	削除	Borrar	清除	삭제	Effacer	Limpar	Очистить	Hapus
+storage_clear_cache	ui	清理缓存	Clear cache	キャッシュを削除	Borrar caché	清除快取	캐시 삭제	Vider le cache	Limpar cache	Очистить кэш	Hapus cache
+storage_clear_one	ui	清理「{0}」？	Clear "{0}"?	「{0}」を削除しますか？	¿Borrar «{0}»?	要清除「{0}」嗎？	‘{0}’ 항목을 삭제하시겠습니까?	Effacer « {0} » ?	Limpar “{0}”?	Очистить «{0}»?	Hapus "{0}"?
+storage_logs	ui	日志	Logs	ログ	Registros	記錄檔	로그	Journaux	Registros	Журналы	Log
+storage_model_after	ui	改用内置小模型，需要时可以重新下载。	The built-in model is used instead. You can download this one again.	内蔵の小型モデルに切り替わります。必要なときに再ダウンロードできます。	Se usará el modelo integrado. Puedes volver a descargar este cuando quieras.	將改用內建小模型，需要時可以重新下載。	내장 모델로 전환됩니다. 필요할 때 다시 다운로드할 수 있습니다.	Le modèle intégré prend le relais. Vous pourrez télécharger celui-ci à nouveau.	O modelo integrado será usado no lugar. Você pode baixar este novamente.	Будет использоваться встроенная модель. Эту можно скачать снова.	Model bawaan akan digunakan. Model ini dapat diunduh lagi.
+storage_models	ui	模型	Models	モデル	Modelos	模型	모델	Modèles	Modelos	Модели	Model
+storage_records	ui	记录	History	履歴	Historial	記錄	기록	Historique	Histórico	История	Riwayat
+storage_temporary	ui	截图与临时文件	Screenshots and temporary files	スクリーンショットと一時ファイル	Capturas y archivos temporales	截圖與暫存檔	스크린샷 및 임시 파일	Captures et fichiers temporaires	Capturas de tela e arquivos temporários	Снимки экрана и временные файлы	Tangkapan layar dan file sementara
+storage_title	ui	储存空间	Storage	ストレージ	Almacenamiento	儲存空間	저장공간	Stockage	Armazenamento	Хранилище	Penyimpanan
+storage_update	ui	更新安装包	Update package	アップデートファイル	Paquete de actualización	更新安裝檔	업데이트 설치 파일	Fichier de mise à jour	Arquivo de atualização	Файл обновления	File pembaruan
 strong_confirm_activity_action	ui	操作	Action	操作	Acción	操作	작업	Action	Ação	Действие	Tindakan
 strong_confirm_activity_agent	ui	agent	Agent	エージェント	Agente	agent	에이전트	Agent	Agente	Агент	Agent
 strong_confirm_activity_allow_for	ui	许可范围	Allow for	許可する期間	Permitir para	允許範圍	허용 기간	Autoriser pour	Escopo da permissão	Область разрешения	Izinkan untuk
@@ -2143,6 +2154,7 @@ vscreen_act_keeps_changing	agent	{0}一直在变	{0} keeps changing
 vscreen_act_kept_for_app_version_now	agent	记于应用 {0} 版，现在是 {1}，可能已过时	kept for app version {0}, now {1}: may be outdated
 vscreen_act_launch_app_name_or_package	agent	launch <应用名或包名>	launch <app name or package>
 vscreen_act_lesson_sheet_ref	agent	⏎示教分镜拼图对照（含起点、关键步与结束）：{0}	⏎Lesson storyboard reference (Start, key steps & End): {0}
+vscreen_act_lit_the_phone_for_pages	agent	手机熄屏时，vivo 的系统会拦下没有“后台弹出界面”权限的应用打开新页面，所以按设置先点亮了主屏。给「{0}」开了这个权限后，可以把 Agent-VScreen 的“熄屏时”设为“允许熄屏”，就不用点亮	With the phone off, vivo's system refuses new pages to apps without the permission to show pages from the background (后台弹出界面), so the main screen was lit first, as the setting allows. Once "{0}" has that permission, "When screen is off" in Agent-VScreen can be set to "Allow sleep" and nothing has to be lit
 vscreen_act_long_pressed	agent	长按 ({0},{1})	long-pressed ({0},{1})
 vscreen_act_look_at_the_screenshot_to	agent	。看截图决定下一步	. Look at the screenshot to decide what next
 vscreen_act_looked_screen_settled	agent	看了一眼（画面稳定，{0}）	looked (screen settled, {0})
@@ -2165,6 +2177,7 @@ vscreen_act_not_read_the_user_blocked_2	agent	（不读取：用户禁止后台�
 vscreen_act_nothing_on_the_screen_changed	agent	动作之后画面没有变化，应用没有反应；	nothing on the screen changed after the action, the app did not react; 
 vscreen_act_on_the_background_screen_is	agent	副屏上的 {0} 已静音：它的声音不会从手机放出来（离开副屏时恢复）	{1} on the background screen is muted: its sound does not come out of the phone (given back when it leaves the screen)
 vscreen_act_options_adjusted	agent	参数被调整：{0}	options adjusted: {0}
+vscreen_act_pages_refused_while_dark	agent	点击没有带来新页面。手机熄屏时，vivo 的系统会拦下没有“后台弹出界面”权限的应用打开新页面：点击能送到，重试也没有用。请用户在系统设置的应用权限里给「{0}」打开“后台弹出界面”，或把 Agent-VScreen 的“熄屏时”设为“需要时点亮”（这次没有点亮主屏：{1}）	No page came of the tap. With the phone off, vivo's system refuses new pages to apps without the permission to show pages from the background (后台弹出界面): taps arrive, and repeating them does not help. Ask the user to allow it for "{0}" in the system's app permissions, or to set "When screen is off" in Agent-VScreen to "Wake when needed" (the main screen was not lit this time: {1})
 vscreen_act_pressed	agent	按了 {0}	pressed {0}
 vscreen_act_pressed_this_page_ignored_it	agent	按了 {0}，这页没反应（这个应用不处理 Esc），接着按了 back	pressed {0}; this page ignored it (the app does not handle Esc), so pressed back
 vscreen_act_refetched_times_in_the_last	agent	最近 {0} 条短回复里补看了 {1} 次以上，本会话接下来 {2} 轮自动出完整回复	Refetched {1}+ times in the last {0} quiet replies; the next {2} turns automatically return full replies

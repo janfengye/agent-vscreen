@@ -11,6 +11,8 @@ import android.content.Intent
  */
 class PresetReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
+        // `--ez tone true|false`: play a tone (or stop it) from this process, for the muting checks of agent_e2e.py.
+        if (intent.hasExtra("tone")) { Tone.play(intent.getBooleanExtra("tone", false)); return }
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         val ed = prefs.edit()
         intent.getStringExtra(EXTRA_SCENE)?.let { ed.putString(EXTRA_SCENE, it) }

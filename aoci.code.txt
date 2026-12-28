@@ -175,6 +175,7 @@ HelperOwner.kt[RR7S]: F:特权副屏助手按Android用户单实例：/data/loca
 ModelIdle.kt[RP6T]: F:读屏模型(PP-OCR、无字检测器、ML Kit)按最后使用时间在任何服务模式下空闲5分钟后关闭，服务停止时关闭全部未在使用的模型 | R:code:app/src/main/java/com/kilon/agentvscreen/core/VScreenPaddleOcr.kt,code:app/src/main/java/com/kilon/agentvscreen/core/VScreenDetector.kt,code:app/src/main/java/com/kilon/agentvscreen/core/VScreenOcr.kt,code:app/src/main/java/com/kilon/agentvscreen/host/HostService.kt | A:used,releaseAll,sweep,Model,IDLE_MS | S:正在推理的模型绝不关闭；定时检查只在有模型加载时运行，异常须在任务内捕获以免取消调度；下次读屏自动重建
 PictureFeed.kt[KA5S]: F:根据持续纯色、树中文字与窗口保护证据判断画面通道停滞，规划无感重接并记录恢复情况 | R:code:app/src/main/java/com/kilon/agentvscreen/core/VScreenPerception.kt,code:app/src/main/java/com/kilon/agentvscreen/core/VScreenShell.kt | A:PictureFeed.stuck,next,secureWindowIn,secureWindowState,reattaches,recoveries | S:只认同一窗口段内目标显示、明确可见且带SECURE的证据，忽略隐藏窗口和尾部汇总；缺证返回未知，不能跨显示继承保护标志。重接表面不重建副屏
 Egress.kt[EG8S]: F:在特权进程里为实时厂商提供以shell身份出网的中转：限定域名的CONNECT代理与指向单个公网地址的TCP/UDP转发 | R:code:app/src/main/java/com/kilon/agentvscreen/core/VScreenDisplayService.kt,code:app/src/main/java/com/kilon/agentvscreen/live/LiveNet.kt | A:proxy,forward,closeAll,asked,isPublic | S:只监听回环，域名须在名单内且只到443；UDP按本地来源各用一个外部套接字；空闲60秒自动关闭
+SilentRoute.kt[SR6H]: F:系统不保留PLAY_AUDIO时的第二种静音：在特权服务里把某个uid的声音改道到无人收听的回环 | R:code:app/src/main/java/com/kilon/agentvscreen/core/VScreenDisplayService.kt,code:app/src/main/java/com/kilon/agentvscreen/core/VScreenMute.kt | A:SilentRoute,Why,take,give,holds,state | S:需shell具备音频路由权限（Android 13起）；路由随本进程结束而消失；回环只在录制时存在且会占唤醒锁，手动静音的应用只在有播放时录制
 
 ===/<repository>/app/src/main/java/com/kilon/agentvscreen/host/===
 A11yHeal.kt[RR5T]: F:只读无障碍断开后按曾经授权、主动拒绝、限频和系统阻挡结果决定是否尝试恢复 | R:code:app/src/main/java/com/kilon/agentvscreen/host/Heal.kt | A:want,wanted,onLost,userOff,blocked,maybeHeal | S:用户关闭或设备阻挡时不循环重开；尝试只添加本应用服务
@@ -227,6 +228,7 @@ Privileged.kt[II8S]: F:统一选用 Shizuku 协议前端或 Root 后端，输出
 RootBackend.kt[IH8M]: F:在 Root 路径单飞启动或认领特权显示服务，跟踪接线阶段、超时、意外死亡与按需停机 | R:code:app/src/main/java/com/kilon/agentvscreen/core/RootMain.kt,code:app/src/main/java/com/kilon/agentvscreen/host/RootLink.kt,code:app/src/main/java/com/kilon/agentvscreen/core/VScreenDisplayService.kt | A:start,onBinder,phaseFlow,awaitBinder,stop,suVisible | S:只接受当前协议的活 Binder；单独区分按需休眠与意外死亡，五分钟三次死亡后不再自动重启。启动同版优先认领、不同版换新，并优先在 shell UID 下运行；测试替代 su 路径只在调试构建可用。
 RootLink.kt[IS7T]: F:导出的provider，接收root进程交来的屏幕服务binder，无数据 | R:code:app/src/main/java/com/kilon/agentvscreen/core/RootMain.kt,code:app/src/main/java/com/kilon/agentvscreen/host/RootBackend.kt | A:RootLink.call,${applicationId}.root | S:只接受uid 0与2000，普通应用无法冒充塞入服务
 Reach.kt[DR6T]: F:按三种开启级别判定每个接入入口此刻是否在线，并在用户停留接入页面时请求唤醒与保留按需服务 | R:code:app/src/main/java/com/kilon/agentvscreen/host/ServiceControl.kt,code:app/src/main/java/com/kilon/agentvscreen/host/OnDemand.kt,code:app/src/main/java/com/kilon/agentvscreen/host/PublicAccess.kt,code:app/src/main/java/com/kilon/agentvscreen/host/Access.kt | A:Reach,state,now,onlineTime,label,UserHold | S:本机入口能唤醒服务；内置与系统Tailscale和公网住在服务里只随服务在线，按需时绝不单独撑住服务；入口开关表示允许接入而非运行
+Storage.kt[ST4M]: F:按类别统计并清理应用留在手机上的可清理内容：截图与临时文件、更新安装包、下载的模型、任务、实时会话、日志 | R:code:app/src/main/java/com/kilon/agentvscreen/core/DetectorModels.kt,code:app/src/main/java/com/kilon/agentvscreen/core/TaskLog.kt,code:app/src/main/java/com/kilon/agentvscreen/core/VScreenRecorder.kt,code:app/src/main/java/com/kilon/agentvscreen/live/LiveLog.kt,code:app/src/main/java/com/kilon/agentvscreen/host/UpdateFile.kt | A:Storage,Kind,CACHE,sizes,clear | S:每类只认自己的文件并交给写入者清理，进行中的任务、会话和录制不动；设置、令牌、应用笔记、示教与联网身份永不列入
 
 ===/<repository>/app/src/main/java/com/kilon/agentvscreen/live/===
 Live.kt[LV1S]: F:唯一的实时操控会话：以保留会话名@live占用副屏，管理连接、指令排队与撤回、断线续接、提问、空闲关闭、过热与接管，并为页面发布状态；对话比连接长，连接结束只是暂停，再说话即续上，也接收agent派来的任务 | R:code:app/src/main/java/com/kilon/agentvscreen/live/LiveHands.kt,code:app/src/main/java/com/kilon/agentvscreen/live/LiveProvider.kt,code:app/src/main/java/com/kilon/agentvscreen/core/ManualScreen.kt | A:SESSION,isLive,start,send,recall,mic,end,leave,resume,back,open,State | S:指令只在到达时的修订号下执行；画面先到再说第一句话；结束由任意线程触发且只生效一次；副屏短暂消失可能是重建，不当作用户关闭；agent的任务按其自身令牌权限执行，且不解除叫停与接管
@@ -309,6 +311,7 @@ LiveSession.kt[LQ7T]: F:实时对话页，连接结束后仍停在这里：大�
 LiveWave.kt[WV5T]: F:随用户与模型真实音量起伏的声波、语音气泡与等待点 | R:code:app/src/main/java/com/kilon/agentvscreen/live/LiveVoice.kt | A:LiveWave,Said,Pondering | S:只在绘制时读取音量，无声时不逐帧刷新
 LiveHistory.kt[LI4T]: F:实时会话记录页：按日列出、查看对话、继续聊、删除与清空 | R:code:app/src/main/java/com/kilon/agentvscreen/live/LiveLog.kt | A:LiveHistoryPage,EntryRow | S:-
 LiveHelp.kt[LH8T]: F:实时操控失败的说明与分步处理、登录三步清单的行样式 | R:code:app/src/main/java/com/kilon/agentvscreen/live/LiveModel.kt,code:app/src/main/java/com/kilon/agentvscreen/live/LiveNet.kt,code:app/src/main/java/com/kilon/agentvscreen/ui/LiveTab.kt | A:Trouble,stepsFor,StepRow,netWord | S:本应用被VPN排除时引导用户放行Shell，绝不让用户取消对本应用的排除
+Storage.kt[SU4M]: F:设置里的储存空间页：总量、分色占比条、一键清理缓存，逐类确认后清理 | R:code:app/src/main/java/com/kilon/agentvscreen/host/Storage.kt,code:app/src/main/java/com/kilon/agentvscreen/ui/App.kt | A:StoragePage,sizeText | S:-
 
 ===/<repository>/app/src/main/res/drawable/===
 ic_bg.xml[FU1T]: F:自适应图标背景：深紫到深蓝渐变 | R:- | A:- | S:-
@@ -461,6 +464,8 @@ EgressTest.kt[TE8S]: F:测试出网中转的域名放行、单地址转发、UDP
 HeldFrameTest.kt[TH5T]: F:测试停稳的最后一帧按观看者的节奏送达 | R:code:app/src/main/java/com/kilon/agentvscreen/core/VScreenDisplay.kt | A:- | S:-
 ShellFileTest.kt[TS4S]: F:测试状态文件替换已有文件与链接而不写穿其目标，失败时不留下临时文件 | R:code:app/src/main/java/com/kilon/agentvscreen/core/ShellFile.kt | A:- | S:-
 WithheldTest.kt[TS5S]: F:测试接管期间与被禁止应用在前台时不录像、回复不显示被禁止的应用、各应用的提示不进日志 | R:code:app/src/main/java/com/kilon/agentvscreen/core/VScreenRecorder.kt,code:app/src/main/java/com/kilon/agentvscreen/cmd/VScreenReport.kt,code:app/src/main/java/com/kilon/agentvscreen/host/VScreenAccessibilityService.kt | A:- | S:-
+DarkPagesTest.kt[TD5P]: F:测试vivo熄屏拦截应用开页面的读取、按设置点亮主屏、短按按点击处理且时长如实 | R:code:app/src/main/java/com/kilon/agentvscreen/core/Vendor.kt,code:app/src/main/java/com/kilon/agentvscreen/core/VScreenAwake.kt,code:app/src/main/java/com/kilon/agentvscreen/cmd/VScreenAct.kt | A:- | S:-
+SilentRouteTest.kt[TS6R]: F:在真实框架类上测试改道静音的规则、两种理由并存与系统拒绝 | R:code:app/src/main/java/com/kilon/agentvscreen/core/SilentRoute.kt | A:- | S:-
 
 ===/<repository>/app/src/test/java/com/kilon/agentvscreen/live/===
 LiveHandsTest.kt[TL1T]: F:测试画面与屏幕坐标换算、滚动轨迹、画面有效性和视频尺寸 | R:code:app/src/main/java/com/kilon/agentvscreen/live/LiveHands.kt,code:app/src/main/java/com/kilon/agentvscreen/live/LiveScreen.kt,code:app/src/main/java/com/kilon/agentvscreen/live/rtc/ScreenVideo.kt | A:- | S:-
@@ -491,6 +496,7 @@ WindowProtectionTest.kt[TU5T]: F:验证窗口保护状态机的前后两帧提�
 TabsTest.kt[TT5T]: F:测试实时页开关前后的底栏次序 | R:code:app/src/main/java/com/kilon/agentvscreen/ui/App.kt | A:- | S:设置始终在最后
 LiveHelpTest.kt[TH8T]: F:测试各类失败的处理步骤与Shell放行提示的出现条件 | R:code:app/src/main/java/com/kilon/agentvscreen/ui/LiveHelp.kt | A:- | S:-
 StrongConfirmPageTest.kt[TS5S]: F:测试确认页的按钮只作用于页面显示的那个请求，过期后不落到别的请求上 | R:code:app/src/main/java/com/kilon/agentvscreen/ui/StrongConfirmActivity.kt,code:app/src/main/java/com/kilon/agentvscreen/host/StrongConfirm.kt | A:- | S:-
+ActionRowTest.kt[TA3R]: F:逐语言、状态和字号测量首页圆形按钮等宽且文字不被截断或拆词 | R:code:app/src/main/java/com/kilon/agentvscreen/ui/Overview.kt | A:- | S:-
 
 ===/<repository>/app/src/test/resources/===
 robolectric.properties[TL2T]: F:Robolectric默认zh-rCN限定符，测试默认中文文字 | R:- | A:- | S:-
@@ -567,6 +573,7 @@ ReachTest.kt[TH3T]: F:验证各接入入口此刻在线的判定与用户停留�
 UpdateOrderTest.kt[TI3T]: F:测试更新通道筛选与版本排序：测试通道只给beta与rc，同版本按alpha、beta、rc、正式排序 | R:code:app/src/main/java/com/kilon/agentvscreen/host/Updates.kt | A:- | S:-
 UpdateFileTest.kt[TI4T]: F:测试发布信息解析与保存，以及跨版本更新记录截取 | R:code:app/src/main/java/com/kilon/agentvscreen/host/Updates.kt | A:- | S:-
 DownloadsTest.kt[TI5T]: F:测试下载引擎：续传、换源、赛跑、准备与放手、校验失败与取消 | R:code:app/src/main/java/com/kilon/agentvscreen/host/Downloads.kt | A:- | S:-
+StorageTest.kt[TS4M]: F:测试切换小模型不删下载、各类清理只动自己的文件、进行中的任务保留 | R:code:app/src/main/java/com/kilon/agentvscreen/host/Storage.kt,code:app/src/main/java/com/kilon/agentvscreen/core/DetectorModels.kt | A:- | S:-
 
 ===/<repository>/tools/android-smoke/===
 agent_e2e.py[TQ7L]: F:在 Android 模拟器用真实本地 HTTP 入口验收 Shizuku 与 Root 的副屏生命周期、读屏操作、占用隔离、停放和接管，并检查主屏不受影响及宿主存活 | R:code:.github/workflows/device.yml,code:tools/android-smoke/avsu.c,code:app/src/debug/java/com/kilon/agentvscreen/CiHook.kt | A:setup,seed,api,session_and_control,root_extras | S:使用调试包取得实际绑定端口而非假设默认端口；Root 两条分支分别模拟可切换 shell 和只能用 uid 0 的授权环境。工作流与脚本共享 SUMMARY all passed 成功标志。

@@ -3,7 +3,7 @@
 Agent-VScreen 是一个独立的 Android 应用。它在一块看不见的副屏（虚拟屏）上打开和操作别的应用，用户的主屏不受打扰，屏幕上只有一个悬浮小窗显示进度。它不依赖任何特定的 agent 软件：任何 agent 都可以通过命令行、HTTP 或 MCP 调用它。
 
 <!-- version:start -->
-- 包名 `com.kilon.agentvscreen`，`main` 分支版本 2.1.1-beta7（versionCode 121）。官方测试版与正式版同签名可覆盖安装；安装前可按 [README 的说明](README.zh-CN.md#验证下载的-apk)验证签名。
+- 包名 `com.kilon.agentvscreen`，`main` 分支版本 2.1.1-beta8（versionCode 122）。官方测试版与正式版同签名可覆盖安装；安装前可按 [README 的说明](README.zh-CN.md#验证下载的-apk)验证签名。
 <!-- version:end -->
 - 需要 Android 11 及以上、arm64。
 - **2.1.0**：全应用统一原生白紫 Miuix 设计语言；「设置 › 通用 › 运行与关闭行为」支持「从最近任务中隐藏」、自定义各入口关闭策略，以及按需模式下由特权 `Gate`（协议 26）托管系统 Tailscale、内置 Tailscale 与公网 MCP 远程唤醒；手动释放 Agent 占用；公网 OAuth 换票成功后再落盘接入记录与 MCP 线缆/图片块诊断（`McpDiag`）；按应用视觉图标库（`note icon` / `tap|until|if icon:<name>`）、智能示教分镜拼图与通用结果圈选（`ask --field` / `look --field`）；引导式反馈与本地自动初诊；全部 Agent 提示词与回复统一为英文单一真源并按 CLI / MCP / HTTP 三端差异做渐进式披露。
@@ -311,7 +311,7 @@ ssh -p 8022 -L 18765:127.0.0.1:18765 <手机地址>
 ### 3.8 1.4.0 新增
 
 - **`look`**：统一主动看图入口。不带参数返回当前画面；`look x1,y1,x2,y2` 放大一块区域（原 `zoom`）；`look --last 30s` / `--from … --to …` 回看录像（原 `frames`）；用户接管期间与“禁止操作”的应用在前台时不录像。支持 `--detail low|normal|high`、`--marks on|off`、`--layout auto|single|strip|3x4`、`--page`（单次最多 8 张图、合计约 3 MB）。回复默认开启图片去重（画面无变化时不重复附图，需要看图时显式调 `look`）。
-- **`sound`**：应用静音管理。`sound`（或 `sound list`）查看当前被静音的应用、手动静音列表、副屏允许出声列表及副屏自动静音开关；`sound mute|unmute <应用>` 全局静音或恢复；`sound plays <应用> on|off` 允许特定应用在副屏出声；`sound screen on|off` 开关副屏自动静音。`fix` 不带参数时也会自动检查并恢复异常遗留静音的应用。
+- **`sound`**：应用静音管理。`sound`（或 `sound list`）查看当前被静音的应用、手动静音列表、副屏允许出声列表及副屏自动静音开关；`sound mute|unmute <应用>` 全局静音或恢复；`sound plays <应用> on|off` 允许特定应用在副屏出声；`sound screen on|off` 开关副屏自动静音。`fix` 不带参数时也会自动检查并恢复异常遗留静音的应用。`sound list` 里每个被静音的应用带 `by`：`app_op` 是系统的 `PLAY_AUDIO` 开关；`route` 表示系统不保存该开关（如 vivo），改为把应用的声音改道到无人收听的通道，需要 Android 13 及以上，只在特权服务运行时有效。
 - **步骤增强**：
   - `check "<说明>" [unless <条件>]`：停在这一步把当前画面交回给 agent 核对（如核对收件人、金额）；若满足 `unless` 条件则自动放行继续。
   - `type "文字" slow [200ms]`：按指定间隔逐字输入，适配边打字边联想的搜索框或网页监听器。
@@ -353,6 +353,7 @@ ssh -p 8022 -L 18765:127.0.0.1:18765 <手机地址>
   - `screen_off.input` 为 `"ok"` / `"blocked"` / `"unknown"`（主屏亮着时为 `"ok"`），表示主屏熄灭时系统是否允许副屏接收触摸注入。
   - 当系统在熄屏时拦截副屏触摸（`"blocked"`）时：按文字或 `#编号` 定位且存在对应无障碍节点的点击、长按、滚动和文字输入会自动切换为无障碍节点动作，并在步骤回执及 `steps[].via` 中标注 `via=a11y`；纯坐标点按、偏移点击、滑动、拖拽、按键与闭环手势在设置为“需要时点亮”（`wake_when_needed`）时，先只唤醒副屏所在的独立显示组、主屏保持熄灭（标注 `via=wake_display`），系统不支持或 0.8 秒内未恢复时再短暂点亮主屏至锁屏页执行（标注 `via=wake`，受频控与过热限流约束），否则返回 `INPUT_BLOCKED_SCREEN_OFF`。
   - `screen_off.keep_screen_on` 为 `{"enabled": bool, "mode": "allow_sleep"|"keep_on"|"wake_when_needed", "held": bool, "woke": n}`，其中 `enabled` 为兼容字段（等价于 `mode != "allow_sleep"`），`woke` 是为副屏点亮过主屏的次数。
+  - `screen_off.app_opens_pages`（仅 vivo / iQOO）为 `"allowed"` / `"refused"` / `"unknown"`：副屏上的应用在手机熄屏时能不能打开新页面。这些系统会拦下没有“后台弹出界面”权限的应用，触摸能送到但不跳转。只要不是 `allowed`，设为“需要时点亮”时就会在点击、`press` 和回车前点亮主屏；其他模式下照常执行，点击没有带来新页面时在【注意】里说明。权限先以本应用身份读，读不到再以 shell 身份读（OriginOS 6 需要后者）；`unknown` 表示两种都读不到。
 - **过热保护状态（`status.thermal` 与 `THERMAL_STOP`）**：
   - `status` 与 `diag` 及 `THERMAL_STOP` 错误载荷均包含结构化对象 `thermal: {"battery_c": number|null, "status": 0..6|null, "phase": "normal"|"locked_hot"|"cooling"|"ready", "hard_stop_enabled": bool, "retry_after_s": number|null, "mode": "standard"|"relaxed"|"off", "headroom": number|null, "limited": bool, "ocr_paused": bool}`。`headroom` 是系统热余量预测（1.0 = 系统自己的“严重”点），不支持时为 null。
   - 判断以系统热状态与热余量为主，电池温度平滑后只作兜底，每档都要条件持续一段时间。宽松档（默认）在热状态 ≥ 4 或电池 ≥ 50°C 持续 60 秒降负载并暂停文字识别，热状态 ≥ 5 或电池 ≥ 55°C 持续 60 秒停止，热状态 6 或电池 ≥ 58°C 立即停止。标准档：热状态 ≥ 3、热余量 ≥ 1.0 或电池 ≥ 47°C 持续 30 秒降负载（`limited`）；热状态 ≥ 4 或电池 ≥ 50°C 持续 30 秒暂停文字识别（`ocr_paused`）；热状态 ≥ 4 或电池 ≥ 52°C 持续 60 秒停止后台任务，热状态 ≥ 5 或电池 ≥ 55°C 立即停止。停止后冷却达标持续 60 秒自动恢复（1 小时内再次触发需 180 秒），`retry_after_s` 为剩余秒数；用户也可在首页电源菜单提前恢复。**设置 › 过热保护** 可选宽松（默认）、标准或关闭（关闭需确认风险，只在达到标准档停止条件时提醒一次）。

@@ -76,8 +76,10 @@ object Audit {
         return lines.mapNotNull { runCatching { JSONObject(it) }.getOrNull() }
     }
 
+    internal fun files(): List<File> = dir?.listFiles()?.filter { it.isFile }.orEmpty()
+
     @Synchronized fun clear() {
-        dir?.listFiles()?.forEach { it.delete() }
+        files().forEach { it.delete() }
         changes.value++
     }
 }

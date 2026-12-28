@@ -1043,7 +1043,14 @@ internal fun VScreenOffloadHandler.runSegment(
     val ctxAct = ActCtx(sid)
     // 1.3.0-beta19: human pacing, asked for this stretch or kept for the app (note human on).
     if (o.human || prof["human"] == "true") { ctxAct.human = Human(); notes += tr(S.vscreen_act_human_pacing_is_on_a) }
-    fun put(so: StepOut): StepOut { outs += so; lines += so.text; Call.current()?.report(so.text); return so }
+    fun put(so: StepOut): StepOut {
+        outs += so; lines += so.text; Call.current()?.report(so.text)
+        ctxAct.litForPages?.let { notes += tr(S.vscreen_act_lit_the_phone_for_pages, it) }
+        // Said when it can explain what happened: a step that went nowhere. A tap that worked needs no such note.
+        ctxAct.dark?.let { k -> if (so.status == "missed" || so.changed == false || k.nothingCame) notes += tr(S.vscreen_act_pages_refused_while_dark, k.app, k.why) }
+        ctxAct.dark = null
+        return so
+    }
     fun stepNumOf(label: String): Int = label.substringBefore('.').toIntOrNull() ?: 0
     fun disableRulesForAppSwitch(curPkg: String) {
         for (r in ruleLives) {
@@ -1615,6 +1622,8 @@ internal fun VScreenOffloadHandler.runSegment(
                     notes.add("NO_CHANGE", tr(S.vscreen_act_after_step_nothing_on_the, label, step.raw))
                 }
             }
+            // A home page moves by itself: that the picture changed does not say that the tap did it.
+            ctxAct.dark?.let { k -> if (before != null && so.status == "done") k.nothingCame = nothingCameOf(d, before, so.point, k) }
             val snappedBackNow = so.gesture?.afterRelease == Gesture.AFTER_SNAPPED_BACK
             if (so.status == "done" && snappedBackNow) {
                 notes.add("SNAP_BACK", tr(S.vscreen_act_step_snapped_back_to_its, label, step.raw))
@@ -1801,6 +1810,13 @@ internal class ActCtx(val sid: String) {
     var point: Pair<Int, Int>? = null
     var focusBefore: String? = null
     var acted = false
+    /** 2.1.1-beta8 (#160): set when this step asked an app for a page on a phone that may refuse it because it is dark. */
+    var dark: Dark? = null
+    /** The app the phone was lit for in this stretch. */
+    var litForPages: String? = null
+
+    /** [why] the phone stayed dark, and what was in front before the step. */
+    class Dark(val app: String, val why: String, val top: String?, val pageAt: Long) { var nothingCame = false }
 }
 
 /** A resolved target: the point, the words there, (for #N) whether the element had moved, and same-page elements. */
@@ -2362,6 +2378,52 @@ internal val A11Y_FALLBACK_KINDS = setOf(StepKind.TAP, StepKind.PRESS, StepKind.
 
 internal enum class NoReactionRecovery { NONE, SCREEN_OFF_RETRY, A11Y_FALLBACK }
 
+/** Steps that ask the app for another page: a tap, a press, Enter. Scrolling, typing and moving the focus do not. */
+internal fun mayOpenPage(step: Step): Boolean = step.kind == StepKind.TAP || step.kind == StepKind.PRESS ||
+    (step.kind == StepKind.KEY && step.text.orEmpty().lowercase() == "enter")
+
+/**
+ * 2.1.1-beta8 (#160): some makers keep apps from opening pages while the phone's own screen is off ([Vendor.DarkPages]).
+ * Under "wake when needed" the phone is lit before a step that may ask for a page, unless the system says this app is
+ * allowed: a refused page leaves no trace to go by afterwards (the home page of a shop moves by itself). It then stays
+ * lit for the rest of the turn like after any other wake. Otherwise the step runs all the same, much of what a tap does
+ * opens no page, and the reply can say why nothing came of it.
+ */
+private fun VScreenOffloadHandler.lightForPages(d: VScreenDisplay, step: Step, ctx: ActCtx) {
+    ctx.dark = null
+    if (!VScreenAwake.screenOff || !mayOpenPage(step)) return
+    val pkg = runCatching { VScreenShell.topPackage(d.displayId) }.getOrNull() ?: return
+    val rule = com.kilon.agentvscreen.core.Vendor.darkPagesHere(context, pkg)
+    if (rule == null || rule == com.kilon.agentvscreen.core.Vendor.DarkPages.ALLOWED) return
+    val app = ScreenText.clean(VScreenKnowledge.label(pkg) ?: pkg, maxLen = 40)
+    val why = VScreenAwake.lightForPages(d.displayId)
+    if (why == null) ctx.litForPages = app
+    else ctx.dark = ActCtx.Dark(app, why, runCatching { VScreenShell.topActivity(d.displayId) }.getOrNull(),
+        com.kilon.agentvscreen.host.VScreenAccessibilityService.pageChangedAt(d.displayId))
+}
+
+/** After a settled step: no other page, and nothing at the tapped place that the tap could have done. */
+private fun nothingCameOf(d: VScreenDisplay, before: Bitmap, at: Pair<Int, Int>?, k: ActCtx.Dark): Boolean {
+    val mask = VScreenPerception.mask(d.displayId, MotionTrack.LOOK_SPAN_MS)
+    val moving = at != null && mask != null && (mask.mostly || mask.covers(at.first, at.second))
+    val skip = if (mask != null && !mask.mostly) mask.rectsIn(before.width, before.height) else emptyList()
+    val after = d.latestFrame()?.let { VScreenPerception.small(it) } ?: return false
+    return try {
+        !touchEvidencesReaction(
+            pageChanged = com.kilon.agentvscreen.host.VScreenAccessibilityService.pageChangedAt(d.displayId) > k.pageAt,
+            activityChanged = runCatching { VScreenShell.topActivity(d.displayId) }.getOrNull() != k.top,
+            wholeRatio = Change.ratio(before, after, null, skip),
+            localRatio = if (at == null || moving) null else
+                Change.ratio(before, after, touchLocalRegion(at.first, at.second, d.width, d.height, before.width, before.height), skip).takeIf { it >= 0.0 },
+            targetInMovingMask = moving,
+            hasTargetPoint = at != null,
+        )
+    } finally { after.recycle() }
+}
+
+/** Whether a press of [ms] is a long press to apps (the system's own limit), or only a slow tap. */
+internal fun isLongPress(ms: Long?): Boolean = (ms ?: 800L) >= android.view.ViewConfiguration.getLongPressTimeout()
+
 /**
  * Pure policy for recovering when a direct touch timed out with zero visual or accessibility reaction.
  * - Screen off + screen-observed OK (never overriding dumpsys InputDispatcher OK): downgrade InputReach to BLOCKED and
@@ -2413,17 +2475,18 @@ private fun VScreenOffloadHandler.tryA11yFallback(
             if (!t.isElement) return null
             val snap = com.kilon.agentvscreen.core.A11yTree.snapshot(d.displayId)
             val a11yNode = snap.findNodeFor(box, t.label, d::toFrame) ?: return null
-            val hasAction = if (step.kind == StepKind.TAP) a11yNode.clickableAncestor() != null else a11yNode.longClickableAncestor() != null
+            val long = step.kind == StepKind.PRESS && isLongPress(step.ms)
+            val hasAction = if (long) a11yNode.longClickableAncestor() != null else a11yNode.clickableAncestor() != null
             if (!hasAction) return null
             val pts = ArrayList<IntArray>()
             val fact = BackgroundOperation.agentAction(sid, null, isRead = false, describe = com.kilon.agentvscreen.host.Audit.redact(listOf(step.raw)).take(40)) { dd ->
                 payGuard(sid, dd, t.atPoint, t.x, t.y, fromRule = false, contextEls = t.contextEls, acted = ctx.acted)
                 if (step.kind == StepKind.TAP) ctx.focusBefore = com.kilon.agentvscreen.core.VScreenTyping.focusedFieldKey(dd.displayId)
-                val ok = if (step.kind == StepKind.TAP) snap.performClick(a11yNode) else snap.performLongClick(a11yNode)
+                val ok = if (long) snap.performLongClick(a11yNode) else snap.performClick(a11yNode)
                 if (!ok) return@agentAction ""
                 pts += intArrayOf(t.x, t.y)
                 ctx.point = t.x to t.y
-                (if (step.kind == StepKind.TAP) tr(S.vscreen_act_tapped, t.x, t.y) else tr(S.vscreen_act_long_pressed, t.x, t.y)) + there(t) + viaTag("a11y")
+                (if (long) tr(S.vscreen_act_long_pressed, t.x, t.y) else tr(S.vscreen_act_tapped, t.x, t.y)) + there(t) + viaTag("a11y")
             }
             if (fact.isEmpty()) return null
             ctx.acted = true
@@ -2648,6 +2711,7 @@ private fun VScreenOffloadHandler.doAction(
         fun okOr(o: VScreenShell.Outcome) { if (!o.ok) throw ActionError(o.code, o.message) }
         fun there(t: Target) = (t.label?.let { tr(S.gesture_which_is, it.take(30)) } ?: "") + (t.moved?.let { tr(S.public_guide_text, it) } ?: "")
         fun viaTag(v: String?) = v?.let { tr(S.gesture_via, it) }.orEmpty()
+        lightForPages(dd, step, ctx)
         val reach = InputReach.probe(dd.displayId)
         val wakeEnabled = VScreenStore.phoneScreenMode.value == VScreenStore.PhoneScreenMode.WAKE_WHEN_NEEDED
         when (step.kind) {
@@ -2679,11 +2743,15 @@ private fun VScreenOffloadHandler.doAction(
                 val kind = if (t.isElement) InputRoute.Kind.ELEMENT_PRESS else InputRoute.Kind.POINT_OR_GESTURE
                 val snap = if (reach == InputReach.Reach.BLOCKED && kind == InputRoute.Kind.ELEMENT_PRESS) com.kilon.agentvscreen.core.A11yTree.snapshot(dd.displayId) else null
                 val a11yNode = if (snap != null && t.box != null) snap.findNodeFor(t.box, t.label, dd::toFrame) else null
-                val route = InputRoute.choose(reach, kind, hasNode = a11yNode?.longClickableAncestor() != null, wakeEnabled = wakeEnabled)
-                if (route == InputRoute.Route.A11Y && snap != null && a11yNode != null && snap.performLongClick(a11yNode)) {
+                // 2.1.1-beta8 (#160): the accessibility way knows two actions and no times: a press shorter than the system's
+                // long press is a click there too, not a long click.
+                val long = isLongPress(step.ms)
+                val hasNode = (if (long) a11yNode?.longClickableAncestor() else a11yNode?.clickableAncestor()) != null
+                val route = InputRoute.choose(reach, kind, hasNode = hasNode, wakeEnabled = wakeEnabled)
+                if (route == InputRoute.Route.A11Y && snap != null && a11yNode != null && (if (long) snap.performLongClick(a11yNode) else snap.performClick(a11yNode))) {
                     actionVia = "a11y"
                     pts += intArrayOf(t.x, t.y); ctx.point = t.x to t.y
-                    tr(S.vscreen_act_long_pressed, t.x, t.y) + there(t) + viaTag(actionVia)
+                    (if (long) tr(S.vscreen_act_long_pressed, t.x, t.y) else tr(S.vscreen_act_tapped, t.x, t.y)) + there(t) + viaTag(actionVia)
                 } else {
                     val touchRoute = if (route == InputRoute.Route.A11Y) {
                         InputRoute.choose(reach, InputRoute.Kind.POINT_OR_GESTURE, hasNode = false, wakeEnabled = wakeEnabled)

@@ -34,6 +34,15 @@ class PlayAudioHeardTest {
         assertTrue(ps.first { it.piid == 16063 }.heard)
     }
 
+    @Test fun theFormatAfterTheMuteReasonsIsNotOne() {
+        // Android 14 to 16, one line as the emulators print it.
+        fun line(muted: String) = "  AudioPlaybackConfiguration piid:119 deviceId:2 type:android.media.AudioTrack u/pid:10211/6481 state:started attr:AudioAttributes: usage=USAGE_MEDIA " +
+            "content=CONTENT_TYPE_MUSIC flags=0x800 tags= bundle=null sessionId:145 mutedState:$muted  FormatInfo{isSpatialized=false, channelMask=0x1, sampleRate=44100}"
+        assertTrue(PlayAudio.players(line("none"))!!.single().heard)
+        assertEquals(setOf("streamVolume", "appOps"), PlayAudio.players(line("streamVolume appOps"))!!.single().mutes)
+        assertFalse(PlayAudio.players(line("opPlayAudio"))!!.single().heard)
+    }
+
     @Test fun audibleMeansStartedAndNotReachedByTheOp() {
         assertEquals(true, PlayAudio.audible(dump, 10270))
         assertEquals(false, PlayAudio.audible(dump, 10123))

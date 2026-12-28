@@ -34,6 +34,7 @@ internal fun VScreenOffloadHandler.soundCmd(args: OffloadArgs): NativeOffloadRes
             val arr = JSONArray()
             silent.forEach { h ->
                 arr.put(JSONObject().put("package", h.pkg).put("name", name(h.pkg)).put("user", h.user).put("package_mode", h.modes.pkg ?: JSONObject.NULL).put("uid_mode", h.modes.uid ?: JSONObject.NULL)
+                    .put("by", if (h.routed) "route" else "app_op")
                     .put("why", when {
                         h.user != 0 -> "clone"
                         h.pkg in VScreenMute.manual() -> "muted_by_hand"

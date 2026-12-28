@@ -46,6 +46,7 @@ import androidx.compose.material.icons.outlined.PlayCircle
 import androidx.compose.material.icons.outlined.PowerSettingsNew
 import androidx.compose.material.icons.outlined.Public
 import androidx.compose.material.icons.outlined.ScreenLockPortrait
+import androidx.compose.material.icons.outlined.Storage
 import androidx.compose.material.icons.outlined.SystemUpdate
 import androidx.compose.material.icons.outlined.Timer
 import androidx.compose.material.icons.outlined.Tune
@@ -287,6 +288,11 @@ fun SettingsTab(bottom: Dp) {
                     if (closeSnap.excludeFromRecents) Value(tr(S.close_behavior_preview_hidden))
                 },
                 onClick = { nav.go(Route.Lifecycle) },
+            )
+            ArrowPreference(
+                title = tr(S.storage_title),
+                startAction = { SettingsIconBadge(Icons.Outlined.Storage) },
+                onClick = { nav.go(Route.Storage) },
             )
         }
 

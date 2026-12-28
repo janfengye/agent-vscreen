@@ -15,8 +15,8 @@ import java.io.IOException
  * The small model (student 704x320, ~5 MB) is built in as a separate file, assets/vscreen-detector/ (model.onnx,
  * model.json, NOTICE.txt, LICENSE-AGPL-3.0.txt): those weights are AGPL-3.0, the app is MIT, and the app only reads
  * the file as data through ONNX Runtime. Nothing runs until the user has seen the license notice
- * ([VScreenDetector.licenseAccepted]). A larger model can be downloaded and then takes the built-in one's place;
- * removing it falls back to the built-in model. A release is a folder with `manifest.json` (written by
+ * ([VScreenDetector.licenseAccepted]). A larger model can be downloaded and then takes the built-in one's place. Going
+ * back to the built-in one ([use]) keeps the download for the next change of mind; only [remove] deletes it. A release is a folder with `manifest.json` (written by
  * tools/detector/train_colab.ipynb: each model's file, sha256, size, input size, threshold, license) and the model
  * files, on GitHub and on a CDN that mirrors it; the first that answers is used. [Large] is that download ([Downloads]): every file is checked against the manifest's
  * sha256 before it is used, a bad one is deleted, never loaded.
@@ -52,8 +52,22 @@ object DetectorModels {
 
     private fun dir(ctx: Context) = File(ctx.noBackupFilesDir ?: ctx.filesDir, DIR).apply { mkdirs() }
 
-    /** The model in use: a downloaded one, else the built-in one (null only if the APK has none). Cheap. */
-    fun installed(ctx: Context): Installed? = downloaded(ctx) ?: builtIn(ctx)
+    private const val K_BUILT_IN = "use_built_in"
+
+    /** The model in use: a downloaded one unless the user picked the built-in one (null only if there is none). Cheap. */
+    fun installed(ctx: Context): Installed? {
+        val large = downloaded(ctx)
+        return if (large != null && !VScreenDetector.prefs(ctx).getBoolean(K_BUILT_IN, false)) large else builtIn(ctx) ?: large
+    }
+
+    /** The user picks the downloaded model ([large]) or the built-in one. Nothing is deleted. */
+    fun use(ctx: Context, large: Boolean) {
+        VScreenDetector.prefs(ctx).edit().putBoolean(K_BUILT_IN, !large).apply()
+        VScreenDetector.reset(ctx)
+    }
+
+    /** What [remove] deletes: the download, whole or begun. */
+    internal fun downloadFiles(ctx: Context): List<File> = dir(ctx).listFiles()?.filter { it.isFile }.orEmpty()
 
     /**
      * The built-in model (assets/vscreen-detector/model.json). Its file is copied out of the APK on first use
@@ -128,8 +142,8 @@ object DetectorModels {
         override fun plan(ctx: Context): Downloads.Plan {
             val (from, text) = Downloads.text(sources(ctx, "manifest.json"), 256 * 1024)
             val name = SOURCES.first { from.name.startsWith(it.first) }
-            val now = installed(ctx)?.sha256
-            val pick = parseManifest(text, name.first, name.second).filter { it.sha256 != now }.maxByOrNull { it.bytes }
+            val here = setOf(builtIn(ctx)?.sha256, downloaded(ctx)?.sha256)
+            val pick = parseManifest(text, name.first, name.second).filter { it.sha256 !in here }.maxByOrNull { it.bytes }
                 ?: throw Downloads.Refused(tr(S.detector_no_larger_model_yet))
             offer = pick
             return Downloads.Plan(sources(ctx, pick.file), File(dir(ctx), pick.file), pick.bytes, pick.sha256)
@@ -144,15 +158,16 @@ object DetectorModels {
                 .put("license", LICENSE).put("at", System.currentTimeMillis())
             if (!File(d, "installed.json.tmp").apply { writeText(state.toString()) }.renameTo(File(d, "installed.json"))) throw IOException("installed.json")
             cache = null
-            VScreenDetector.reset(ctx)
+            use(ctx, large = true)
             AppLogger.info(TAG, "installed ${o.id}")
         }
     }
 
-    /** Remove the downloaded model; the built-in one is used again. */
+    /** Delete the downloaded model from the phone; the built-in one is used again. */
     fun remove(ctx: Context) {
+        Downloads.cancel(Large.id)
         VScreenDetector.close()
-        dir(ctx).listFiles()?.forEach { if (it.isFile) it.delete() }
+        downloadFiles(ctx).forEach { it.delete() }
         cache = null
         VScreenDetector.reset(ctx)
     }

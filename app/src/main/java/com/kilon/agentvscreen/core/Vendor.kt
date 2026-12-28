@@ -1,5 +1,6 @@
 package com.kilon.agentvscreen.core
 
+import android.content.Context
 import com.kilon.agentvscreen.S
 import com.kilon.agentvscreen.tr
 
@@ -25,6 +26,19 @@ internal interface Vendor {
      * on a Samsung phone; "Wake when needed" fixed it). Settings then recommends "Wake when needed" instead.
      */
     val keepOnMayBlank: Boolean get() = false
+    /**
+     * 2.1.1-beta8 (#160): whether [pkg] may open another page while the phone's own screen is off; null on systems
+     * without such a rule. See [DarkPages].
+     */
+    fun darkPages(ctx: Context, pkg: String): DarkPages? = null
+
+    /**
+     * vivo's own activity firewall (FuntouchOS / OriginOS; seen on a V2352A with OriginOS 6) refuses every page an app
+     * opens while the phone is not interactive, unless the user allowed that app "后台弹出界面" (show pages from the background). It does not ask
+     * whether the app is in use on another display, and the app is not told: the touch arrives, lists scroll, and only
+     * what should open a page does nothing. Apps started by the shell are not covered by it, so `launch` works.
+     */
+    enum class DarkPages(val key: String) { ALLOWED("allowed"), REFUSED("refused"), UNKNOWN("unknown") }
 
     /** Phone maker and system. */
     data class Device(val vendor: String, val brand: String, val model: String, val os: String, val sdk: Int)
@@ -40,6 +54,31 @@ internal interface Vendor {
             tr(S.vendor_after_a_long_lock_originos),
             tr(S.vendor_iqoo_e_sports_mode_game),
         )
+
+        /**
+         * One row per app the system decided about, `currentstate` 0 = allowed. No row, or no answer: not known. On
+         * OriginOS 6 this app gets no answer about others and the shell does (V2352A), so it is asked again as the shell.
+         */
+        override fun darkPages(ctx: Context, pkg: String): DarkPages {
+            state(runCatching {
+                ctx.contentResolver.query(VIVO_BACKGROUND_PAGES, arrayOf("currentstate"), "pkgname = ?", arrayOf(pkg), null)?.use { c ->
+                    val col = c.getColumnIndex("currentstate")
+                    if (col < 0 || !c.moveToFirst()) null else c.getInt(col)
+                }
+            }.getOrNull())?.let { return it }
+            // A command takes a good part of a second, and a stretch of steps asks at each of them.
+            val now = android.os.SystemClock.elapsedRealtime()
+            synchronized(shellSaid) { shellSaid[pkg]?.takeIf { now - it.first < SHELL_SAID_MS }?.let { return it.second } }
+            val said = if (!PackageNames.isValid(pkg)) "" else runCatching { VScreenShell.run(vivoBackgroundPagesArgv(pkg), 4_000L).combined }.getOrDefault("")
+            val v = state(Regex("currentstate=(\\d+)").find(said)?.groupValues?.get(1)?.toIntOrNull()) ?: DarkPages.UNKNOWN
+            if (v == DarkPages.UNKNOWN) com.kilon.agentvscreen.host.AppLogger.info("Vendor", "background pages of $pkg: ${said.trim().take(160)}")
+            synchronized(shellSaid) { shellSaid[pkg] = now to v }
+            return v
+        }
+
+        private fun state(v: Int?): DarkPages? = when (v) { null -> null; 0 -> DarkPages.ALLOWED; else -> DarkPages.REFUSED }
+        private val shellSaid = HashMap<String, Pair<Long, DarkPages>>()
+        private const val SHELL_SAID_MS = 15_000L
     }
 
     private object Honor : Vendor {
@@ -76,6 +115,13 @@ internal interface Vendor {
     }
 
     companion object {
+        private const val VIVO_TABLE = "content://com.vivo.permissionmanager.provider.permission/start_bg_activity"
+        internal val VIVO_BACKGROUND_PAGES: android.net.Uri by lazy { android.net.Uri.parse(VIVO_TABLE) }
+        internal fun vivoBackgroundPagesArgv(pkg: String): Array<String> {
+            PackageNames.requireValid(pkg)
+            return arrayOf("content", "query", "--uri", VIVO_TABLE, "--projection", "currentstate", "--where", "pkgname='$pkg'")
+        }
+
         /**
          * `ro.build.version.oneui` as a name (pure, unit-tested): "60101" -> "One UI 6.1.1", "70000" -> "One UI 7.0".
          * Anything that is not that five-digit code is shown as it is; empty stays empty.
@@ -114,6 +160,10 @@ internal interface Vendor {
         }
 
         val current: Vendor get() = of(device.vendor)
+
+        /** [darkPages] on this phone, from the build fields only. */
+        fun darkPagesHere(ctx: Context, pkg: String): DarkPages? =
+            of(keyOf(android.os.Build.MANUFACTURER, android.os.Build.BRAND)).darkPages(ctx, pkg)
 
         /** [keepOnMayBlank] for this phone from the build fields only (no shell call, safe on the main thread). */
         fun keepOnMayBlankHere(): Boolean = of(keyOf(android.os.Build.MANUFACTURER, android.os.Build.BRAND)).keepOnMayBlank

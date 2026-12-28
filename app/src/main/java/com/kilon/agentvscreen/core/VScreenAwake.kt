@@ -223,10 +223,14 @@ object VScreenAwake {
         if (released || parked) return null
         val st = stateOfDisplay(displayId) ?: return null
         val active = needsAwake()
-        // ON is sufficient for frames. Input reachability is checked separately by the touch router.
-        if (st == Display.STATE_ON) {
+        val alone = canWakeAloneFlags(flags)
+        // 2.1.1-beta8 (#158): up to the first releases of Android 15 a display without a group of its own goes on saying ON
+        // while it sleeps with the phone, and shows black. What tells is that the system takes it for not interactive.
+        val black = st == Display.STATE_ON && !alone && screenOff && InputReach.interactiveProbe(displayId) == false
+        // With a group of its own ON is sufficient for frames. Input reachability is checked separately by the touch router.
+        if (st == Display.STATE_ON && !black) {
             // While locked, Keyguard overrides PowerManager's timeout to 10 s globally; refresh our own power group.
-            if (active && canWakeAloneFlags(flags) && displayId != Display.DEFAULT_DISPLAY && phoneLocked()) {
+            if (active && alone && displayId != Display.DEFAULT_DISPLAY && phoneLocked()) {
                 // Up to the first releases of Android 15 a display draws on when its group has fallen asleep, but takes
                 // no touches. Waking the group lights nothing.
                 if (screenOff && InputReach.interactiveProbe(displayId) == false && targetedWakeBudget.allow(monoClockMs()) && wakeDisplayFn(displayId)) {
@@ -239,13 +243,13 @@ object VScreenAwake {
         }
         // 2.0.1-beta1: with the phone screen off and no work pending (a read between turns), the display is not woken:
         // waking it can light the phone. The reply says the picture is from before it slept.
-        if (screenOff && !active) return tr(S.vscreen_awake_the_phone_screen_is_off, stateName(st))
+        val was = if (black) "ASLEEP" else stateName(st)
+        if (screenOff && !active) return tr(S.vscreen_awake_the_phone_screen_is_off, was)
         require(displayId != Display.DEFAULT_DISPLAY) { "VScreenAwake must never run input on display 0" }
-        val alone = canWakeAloneFlags(flags)
         val wasOff = screenOff
         // Lighting the phone wakes every display. With its screen on already that shows nobody anything new.
         val phone = if (wasOff) light && VScreenStore.phoneScreenMode.value == VScreenStore.PhoneScreenMode.WAKE_WHEN_NEEDED else alone
-        if (!alone && !phone) return tr(S.vscreen_awake_the_screen_is_asleep_state, stateName(st)) + keepScreenHint()
+        if (!alone && !phone) return tr(S.vscreen_awake_the_screen_is_asleep_state, was) + keepScreenHint()
         val now = monoClockMs()
         val targeted = alone && (lastTargetedWakeFailMs == Long.MIN_VALUE || now - lastTargetedWakeFailMs >= TARGET_WAKE_FAIL_COOLDOWN_MS) &&
             targetedWakeBudget.allow(now)
@@ -257,16 +261,18 @@ object VScreenAwake {
             if (!on) lastTargetedWakeFailMs = monoClockMs()
         }
         if (!on && phone) {
-            val why = lightPhone(displayId) { stateOfDisplay(displayId) == Display.STATE_ON }
+            val why = lightPhone(displayId) { mainOn ->
+                stateOfDisplay(displayId) == Display.STATE_ON && (!black || (mainOn && InputReach.interactiveProbe(displayId) != false))
+            }
             on = why == null
             if (!on && !targeted) return why
         }
-        woken(displayId, on, stateName(st), wasOff)
+        woken(displayId, on, was, wasOff)
         if (on) {
             lastKeepAwakeOk = alone && phoneLocked() && keepDisplayAwakeFn(displayId)
             onWoken()
         }
-        return if (on) tr(S.vscreen_awake_the_screen_had_gone_to, stateName(st), if (wasOff) "，手机熄屏中" else "", if (wasOff) ", phone screen off" else "") else tr(S.vscreen_awake_the_screen_is_asleep_and, stateName(st)) + keepScreenHint()
+        return if (on) tr(S.vscreen_awake_the_screen_had_gone_to, was, if (wasOff) "，手机熄屏中" else "", if (wasOff) ", phone screen off" else "") else tr(S.vscreen_awake_the_screen_is_asleep_and, was) + keepScreenHint()
     }
 
     private fun woken(displayId: Int, on: Boolean, was: String, phoneOff: Boolean) {
@@ -461,13 +467,7 @@ object VScreenAwake {
 
     /** Recover blocked touch under `WAKE_WHEN_NEEDED`, preferring the virtual display's own power group. */
     internal fun wakeForInput(displayId: Int): InputWake {
-        if (VScreenStore.phoneScreenMode.value != VScreenStore.PhoneScreenMode.WAKE_WHEN_NEEDED) {
-            return InputWake(error = tr(S.vscreen_awake_wake_when_needed_mode_is))
-        }
-        if (com.kilon.agentvscreen.host.ThermalGuard.limited) {
-            return InputWake(error = tr(S.vscreen_awake_phone_is_thermally_throttled_automatic))
-        }
-        if (appContext == null) return InputWake(error = tr(S.vscreen_awake_service_not_initialized_cannot_wake))
+        whyNotWake()?.let { return InputWake(error = it) }
         val start = monoClockMs()
         if (targetedWakeBudget.allow(start) && wakeDisplayFn(displayId)) {
             val deadline = monoClockMs() + TARGET_WAKE_TIMEOUT_MS
@@ -490,6 +490,21 @@ object VScreenAwake {
         }
         return if (why == null) InputWake(via = "wake") else InputWake(error = why)
     }
+
+    /** What forbids lighting the phone for a step: the user's setting, heat, or no service. Null when it may be lit. */
+    private fun whyNotWake(): String? = when {
+        VScreenStore.phoneScreenMode.value != VScreenStore.PhoneScreenMode.WAKE_WHEN_NEEDED -> tr(S.vscreen_awake_wake_when_needed_mode_is)
+        com.kilon.agentvscreen.host.ThermalGuard.limited -> tr(S.vscreen_awake_phone_is_thermally_throttled_automatic)
+        appContext == null -> tr(S.vscreen_awake_service_not_initialized_cannot_wake)
+        else -> null
+    }
+
+    /**
+     * 2.1.1-beta8 (#160): under `WAKE_WHEN_NEEDED`, light the phone itself for an app that may not open pages while it is
+     * dark ([Vendor.DarkPages]). Waking the background display's own power group is not enough: the rule asks about the
+     * phone. Null when it is lit, else why not.
+     */
+    internal fun lightForPages(displayId: Int): String? = whyNotWake() ?: lightPhone(displayId) { mainOn -> mainOn }
 
     /**
      * Light the phone (it stays on its lock screen; every power group wakes with it) and wait until [ready], which is told

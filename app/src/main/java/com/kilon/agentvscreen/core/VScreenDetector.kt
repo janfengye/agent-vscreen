@@ -93,7 +93,7 @@ object VScreenDetector {
         return r
     }
 
-    private fun prefs(ctx: Context) = ctx.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+    internal fun prefs(ctx: Context) = ctx.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
     internal fun verifyTag(sha256: String, versionCode: Int = com.kilon.agentvscreen.BuildConfig.VERSION_CODE): String =
         "$sha256@$versionCode"

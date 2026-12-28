@@ -139,6 +139,7 @@ sealed interface Route : NavKey {
     @Serializable data object Security : Route
     @Serializable data object FloatingWindow : Route
     @Serializable data object Lifecycle : Route
+    @Serializable data object Storage : Route
     @Serializable data object Language : Route
     @Serializable data object Thermal : Route
     @Serializable data object Tokens : Route
@@ -294,6 +295,7 @@ fun AppRoot(host: AppHost, firstPage: Route?, snack: SnackbarHostState, firstTab
                 entry<Route.Security>(swipeDismiss = swipe) { SecurityPage() }
                 entry<Route.FloatingWindow>(swipeDismiss = swipe) { FloatingWindowPage() }
                 entry<Route.Lifecycle>(swipeDismiss = swipe) { LifecyclePage() }
+                entry<Route.Storage>(swipeDismiss = swipe) { StoragePage() }
                 entry<Route.Language>(swipeDismiss = swipe) { LanguagePage() }
                 entry<Route.Thermal>(swipeDismiss = swipe) { ThermalPage() }
                 entry<Route.NewAgent>(swipeDismiss = swipe) { NewAgentPage() }

@@ -43,6 +43,8 @@ class UpdateFile(private val r: Updates.Release) : Downloads.Item {
         private fun dir(ctx: Context) = File(ctx.cacheDir, "update")
         private fun file(ctx: Context, version: String) = File(dir(ctx), "agent-vscreen-$version.apk")
 
+        internal fun files(ctx: Context): List<File> = dir(ctx).listFiles()?.filter { it.isFile }.orEmpty()
+
         internal fun loading(r: Updates.Release) = Downloads.states.value[idOf(r)]?.running == true
 
         /** [r] is the version to get (null: none is): what was loaded of others goes, and with it the offer to install it. */

@@ -32,6 +32,10 @@ object LiveLog {
     /** What the vendor's model remembers of the conversation [at]: goes when it goes. */
     fun memory(ctx: Context, at: Long) = File(memories(ctx), "$at.json")
 
+    /** What [clear] deletes: every conversation but the one going on. */
+    internal fun files(ctx: Context): List<File> =
+        (listOf(file(ctx)) + memories(ctx).listFiles().orEmpty().filter { it.name.substringBefore('.') != "${Live.state.value.id}" }).filter { it.isFile }
+
     fun load(ctx: Context) { if (_entries.value == null) disk.execute { read(ctx) } }
 
     fun put(ctx: Context, e: Entry) = change(ctx) { all -> (listOf(e) + all.filterNot { it.at == e.at }.map { if (e.open && it.open) it.copy(open = false) else it }).sortedByDescending { it.last }.take(KEEP) }

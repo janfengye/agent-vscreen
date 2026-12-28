@@ -201,6 +201,24 @@ object TaskLog {
         return RecapStep(sub, stepList, pageId, pageTitle, code, exit)
     }
 
+    /** Everything kept of tasks that are over. What belongs to one still running is left out. */
+    internal fun finishedFiles(): List<File> {
+        val live = synchronized(this) { open.values.map { "t${it.id}" } }
+        return dir?.listFiles()?.filter { f -> f.isFile && f.name.substringBefore('.').substringBefore('_') !in live }.orEmpty()
+    }
+
+    /** Forget every task that is over, with its steps and pictures. */
+    fun clear() {
+        worker.submit {
+            synchronized(this) {
+                load()
+                finishedFiles().forEach { it.delete() }
+                done.clear(); diskLines = 0
+                updates.changed()
+            }
+        }.get()
+    }
+
     private fun dropFiles(t: Task) {
         t.frames.forEach { n -> dir?.let { File(it, n).delete() } }
         dir?.listFiles { f -> f.name.startsWith("t${t.id}_s") || f.name == "t${t.id}.steps.jsonl" }?.forEach { it.delete() }

@@ -38,6 +38,30 @@ object Changes {
     /** Releases ordered newest first. Add a new [Release] entry whenever versionCode bumps. */
     val releases: List<Release> = listOf(
         Release(
+            versionCode = 122,
+            versionName = "2.1.1-beta8",
+            items = listOf(
+                Item(Kind.IMPROVED, Audience.BOTH, "vivo / iQOO 熄屏时点了不跳转",
+                    "vivo 在熄屏时会拦下部分应用打开新页面。设为“需要时点亮”会先点亮主屏；给应用打开“后台弹出界面”权限就不用点亮。",
+                    "vivo and iQOO: taps that opened nothing with the phone off",
+                    "With the phone off, vivo keeps some apps from opening pages. \"Wake when needed\" now lights the phone first; allowing the app to show pages from the background makes that unnecessary."),
+                Item(Kind.IMPROVED, Audience.BOTH, "更多手机能静音副屏应用",
+                    "有的系统（如 vivo）接受静音设置却不生效。现在会改用另一种方式，需要 Android 13 及以上。打开应用时开头漏的那一下也没有了。",
+                    "Muting works on more phones",
+                    "Some systems, vivo's among them, accept the mute setting and drop it. Another way is used there now. It needs Android 13 or later. The first sound of an app being opened no longer gets out either.",
+                    Route.Sound),
+                Item(Kind.IMPROVED, Audience.USER, "切换图标模型不用重新下载",
+                    "换回内置小模型时，下载过的大模型会留着。",
+                    "Switch icon models without downloading again",
+                    "The large model you downloaded stays when you go back to the built-in one."),
+                Item(Kind.NEW, Audience.USER, "储存空间",
+                    "查看并清理缓存、下载的模型和各类记录。",
+                    "Storage",
+                    "See and clear the cache, downloaded models and history.",
+                    Route.Storage),
+            ),
+        ),
+        Release(
             versionCode = 121,
             versionName = "2.1.1-beta7",
             items = listOf(

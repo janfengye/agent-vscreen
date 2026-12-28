@@ -4,6 +4,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.CropFree
 import androidx.compose.material.icons.outlined.Memory
 import androidx.compose.material.icons.outlined.Download
+import androidx.compose.material.icons.outlined.DownloadDone
 import com.kilon.agentvscreen.S
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -45,6 +46,7 @@ fun DetectorPreference() {
     val accepted = remember(tick) { VScreenDetector.licenseAccepted(ctx) }
     val on = remember(tick) { VScreenDetector.active(ctx) }
     val large = DetectorModels.Large
+    val here = remember(tick) { DetectorModels.downloaded(ctx) != null }
     val load = downloadState(large.id)
     ArrowPreference(
         title = tr(S.detector_icon_without_text_detection),
@@ -89,14 +91,16 @@ fun DetectorPreference() {
                         selected = inst.builtIn && load?.running != true,
                         onClick = {
                             if (load != null) Downloads.cancel(large.id)
-                            if (!inst.builtIn) { DetectorModels.remove(ctx); tick++ }
+                            if (!inst.builtIn) { DetectorModels.use(ctx, large = false); tick++ }
                         },
                     )
                     SelectRow(
                         title = tr(S.detector_large_model_40_mb_slower),
-                        icon = Icons.Outlined.Download,
+                        icon = if (here) Icons.Outlined.DownloadDone else Icons.Outlined.Download,
                         selected = !inst.builtIn || load?.running == true,
-                        onClick = { if (inst.builtIn) Downloads.start(ctx, large) },
+                        onClick = {
+                            if (inst.builtIn) { if (here) { DetectorModels.use(ctx, large = true); tick++ } else Downloads.start(ctx, large) }
+                        },
                     )
                 }
                 if (load != null) DownloadBar(load)

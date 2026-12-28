@@ -50,6 +50,7 @@ class MainActivity : ComponentActivity(), AppHost {
             "FLOATING", "FLOATING_WINDOW" -> Route.FloatingWindow
             "LIFECYCLE", "CLOSE_BEHAVIOR" -> Route.Lifecycle
             "LANGUAGE" -> Route.Language
+            "STORAGE" -> Route.Storage
             "TOKENS" -> Route.Tokens
             "CONNECTION_STATUS" -> Route.ConnectionStatus
             "RULES", "PERMS" -> Route.Rules

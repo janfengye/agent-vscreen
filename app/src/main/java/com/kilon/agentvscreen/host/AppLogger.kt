@@ -28,6 +28,10 @@ object AppLogger {
     fun warning(tag: String, msg: String) { Log.w(tag, msg); write("W", tag, msg) }
     fun error(tag: String, msg: String, t: Throwable? = null) { Log.e(tag, msg, t); write("E", tag, msg + (t?.let { " / ${it.javaClass.simpleName}: ${it.message}" } ?: "")) }
 
+    internal fun files(): List<File> = file?.let { listOf(it, File(it.parentFile, "agent-vscreen.1.log")) }?.filter { it.isFile }.orEmpty()
+
+    @Synchronized fun clear() { files().forEach { it.delete() }; changes.value++ }
+
     /** The last [lines] lines in chronological order, crossing the roll-over when needed. */
     fun tail(lines: Int = 200): String = synchronized(this) {
         val f = file ?: return ""

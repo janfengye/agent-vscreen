@@ -511,11 +511,14 @@ class LanguageShotTest {
             FileOutputStream(File(out, "$name.png")).use { b.compress(Bitmap.CompressFormat.PNG, 100, it) }
             a.finish()
         }
+        fun fill(path: File, mb: Double) { path.parentFile!!.mkdirs(); java.io.RandomAccessFile(path, "rw").use { it.setLength((mb * 1_048_576).toLong()) } }
+        fill(File(app.filesDir, "shots/vscreen_a.jpg"), 21.4); fill(File(app.cacheDir, "update/agent-vscreen-9.apk"), 62.1)
+        fill(File(app.noBackupFilesDir, "detector/large.onnx"), 38.5); fill(File(app.filesDir, "tasks/t1_1.jpg"), 7.3); fill(File(app.filesDir, "logs/agent-vscreen.1.log"), 1.2)
         val was = com.kilon.agentvscreen.I18n.choice
         try {
             for (l in langs) {
                 com.kilon.agentvscreen.I18n.choice = com.kilon.agentvscreen.I18n.Lang.entries.first { it.key == l }
-                for (page in listOf("SETTINGS", "CONNECT", "LIVE", "SETUP", "LIFECYCLE", "LANGUAGE")) shoot("$l-${page.lowercase()}", page)
+                for (page in listOf("SETTINGS", "CONNECT", "LIVE", "SETUP", "LIFECYCLE", "LANGUAGE", "STORAGE")) shoot("$l-${page.lowercase()}", page)
                 com.kilon.agentvscreen.host.Updates.newer.value = com.kilon.agentvscreen.host.Updates.Release("2.1.1-beta6", "", com.kilon.agentvscreen.host.Updates.since(
                     File("../docs/CHANGELOG${if (com.kilon.agentvscreen.I18n.en) "" else ".zh-CN"}.md").readText(), "2.1.1-beta3", "2.1.1-beta5"), "", "https://x/a.apk", true, 65_095_191L)
                 shoot("$l-home", null)

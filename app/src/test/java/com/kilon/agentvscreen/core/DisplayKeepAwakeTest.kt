@@ -76,7 +76,7 @@ class DisplayKeepAwakeTest {
         VScreenAwake.stateOfFn = { Display.STATE_ON }
         VScreenAwake.wakeDisplayFn = { wakeCalls++; groupAwake = true; true }
         InputReach.interactiveProbe = { groupAwake }
-        fun ensure(flags: Int = ownGroupFlags) = VScreenAwake.ensureDisplay(displayId, flags, released = false, parked = false)
+        fun ensure() = VScreenAwake.ensureDisplay(displayId, ownGroupFlags, released = false, parked = false)
         try {
             val before = VScreenAwake.wakes
             assertNull("the picture was never old: nothing to tell", ensure())
@@ -84,10 +84,9 @@ class DisplayKeepAwakeTest {
             now += 10_000L; ensure()
             assertEquals("awake now", 1, wakeCalls)
             groupAwake = false; now += 10_000L
-            ensure(plainFlags)
             VScreenAwake.needsAwakeFn = { false }; ensure()
             VScreenAwake.needsAwakeFn = { true }; VScreenAwake.setScreenOffForTest(false); ensure()
-            assertEquals("no group of its own, only a read, or the phone is on", 1, wakeCalls)
+            assertEquals("only a read, or the phone is on", 1, wakeCalls)
             assertTrue(lit.isEmpty())
         } finally { InputReach.resetForTest() }
     }
@@ -200,6 +199,36 @@ class DisplayKeepAwakeTest {
         assertTrue(ensure().orEmpty().contains("woken"))
         assertEquals(1, lit.size)
         assertEquals("there is no group of its own to wake", 0, targeted)
+    }
+
+    /** #158 on Android 13, 14 and the first releases of 15: such a display says ON while it sleeps with the phone, and shows black. */
+    @Test
+    fun aDisplayThatOnlySaysItIsOnIsLitTooAndTheReplySaysSo() {
+        var awake: Boolean? = false
+        VScreenAwake.stateOfFn = { Display.STATE_ON }
+        InputReach.interactiveProbe = { awake }
+        // The group follows a moment after the phone.
+        VScreenAwake.sleepFn = { now += it; if (lit.isNotEmpty()) awake = true }
+        fun ensure() = I18n.with("en") { VScreenAwake.ensureDisplay(displayId, plainFlags, released = false, parked = false) }
+        try {
+            VScreenStore.setPhoneScreenMode(VScreenStore.PhoneScreenMode.ALLOW_SLEEP)
+            assertTrue(ensure().orEmpty().contains("it was not woken"))
+            VScreenStore.setPhoneScreenMode(VScreenStore.PhoneScreenMode.WAKE_WHEN_NEEDED)
+            VScreenAwake.needsAwakeFn = { false }
+            assertTrue("a read between turns", ensure().orEmpty().contains("a read-only command does not wake it"))
+            VScreenAwake.needsAwakeFn = { true }
+            awake = null
+            assertNull("the system does not say: nothing is known to be wrong", ensure())
+            assertTrue(lit.isEmpty())
+
+            awake = false
+            var fresh = 0
+            val note = I18n.with("en") { VScreenAwake.ensureDisplay(displayId, plainFlags, released = false, parked = false) { fresh++ } }.orEmpty()
+            assertTrue(note, note.contains("ASLEEP") && note.contains("woken"))
+            assertEquals(1, lit.size); assertEquals(true, awake); assertEquals(1, fresh)
+            assertNull("the phone is on now", ensure())
+            assertEquals(1, lit.size)
+        } finally { InputReach.resetForTest() }
     }
 
     /** The user turns the phone off during a task: it stays off until a command needs the screen. */

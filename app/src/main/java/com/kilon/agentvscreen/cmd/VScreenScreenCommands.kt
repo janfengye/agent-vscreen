@@ -136,7 +136,11 @@ internal fun VScreenOffloadHandler.status(sid: String?, args: OffloadArgs): Nati
             .put("build", com.kilon.agentvscreen.BuildConfig.VERSION_NAME).put("protocol", VScreenDisplayService.PROTOCOL)
             .put("service_connected", VScreenRemoteDisplay.isConnected())
             .put("service_tasks_api", runCatching { VScreenRemoteDisplay.listTasksIfConnected(0) != null }.getOrDefault(false)))
-    data.put("screen_off", com.kilon.agentvscreen.core.VScreenAwake.json(d))
+    data.put("screen_off", com.kilon.agentvscreen.core.VScreenAwake.json(d).also { o ->
+        // #160: on makers with such a rule, whether the app on the screen may open pages while the phone is dark.
+        val pages = d?.let { runCatching { VScreenShell.topPackage(it.displayId) }.getOrNull() }?.let { com.kilon.agentvscreen.core.Vendor.darkPagesHere(context, it) }
+        if (pages != null) o.put("app_opens_pages", pages.key)
+    })
     data.put("thermal", com.kilon.agentvscreen.host.ThermalGuard.thermalJson())
     if (d != null) {
         data.put("recording", com.kilon.agentvscreen.core.VScreenRecorder.status(d.displayId))
