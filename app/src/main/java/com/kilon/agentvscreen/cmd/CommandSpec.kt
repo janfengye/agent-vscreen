@@ -129,7 +129,7 @@ internal object CommandSpec {
                 "  scroll up|down|left|right [#N | x y] | type <text> | type+ <text> (append) | type \"<text>\" slow [200ms] (one character at a time) | key <name> | key ctrl+a (shortcut: ctrl/shift/alt + key) | back | enter",
                 "  Typing: type any text (Chinese, emoji too); the phone picks the way: accessibility write -> keys for ASCII -> clipboard paste (the phone writes the clipboard as the system shell and restores the user's clip, whatever is in front and whether the screen is on). Do not use your own clipboard or adb input, and do not ask the user to bring an app to the front or keep the screen on. type replaces what the box holds, type+ appends. If the box shows the text but the app did not accept it (submit says empty): type \"<text>\" paste (the app's own paste); for ASCII also type \"<text>\" keys; type \"<text>\" a11y uses accessibility only",
                 "  wait <condition> [or <condition>] [max duration] | wait 2s | use <segment> [values…] [from N] | check \"<what to look at>\" [unless <condition>] (pauses with CHECKPOINT and storyboard so you can inspect and continue via use … from N)",
-                "  target = x y | #N (number in the last [Now] list) | icon:<name> (visual icon saved with note icon; supports +dx,+dy) | text on the screen (exact match first, then contains; a single number = tap that number on the screen)",
+                "  target = x y | #N (number in the last [Now] list) | icon:<name> (a thing without words saved with note icon; supports +dx,+dy; refused, not guessed, when it cannot be told which one it is) | text on the screen (exact match first, then contains; a single number = tap that number on the screen)",
                 "  words may hold * (any characters; the whole text must match: *Wi-Fi* holds Wi-Fi), in text:/gone: conditions too; words@N = the N-th place from the top (@-1 the last); words +dx,+dy = the point that far beside them (an icon, a switch); coordinates may be shares of the screen, 50% 80% (same place on any screen size)",
                 "  flow: try <step> | try { steps } (not found or not as expected: skip and go on) | if <condition> [max] { … } [else { … } | else <step>] (the screen as it is, waits up to 1.5 s by default) | repeat 3 { … } | repeat [at most, max 50] { … } until <condition> (checked after each round, default 10, max 50). Braces may span lines and nest",
                 "  keys: back enter tab del space esc search menu up down left right paste copy cut page_up page_down, or the numeric keycode of a key apps get (none the phone itself takes: home, volume, media, calls)",
@@ -154,7 +154,7 @@ internal object CommandSpec {
                 Opt("stop", Kind.VALUE, "condition", "watched for the whole stretch; when met it stops and skips the rest"),
                 Opt("on", Kind.VALUE, "cond => step", "short-range rule for this act only (1–3 rules, never persisted): when cond holds, run one step (tap / key back / scroll / wait duration only; optional x1–x3, default x1; cond cannot be stable / still; text: / gone: requires 2 consecutive independent readings with 500ms cooldown; rules never auto-confirm payments or ask-every-time apps)", repeatable = true),
                 Opt("hold", Kind.SWITCH, null, "pause and verify the virtual screen's foreground app before sending the reply, resuming before the next command (max 120s, Android 14+ only; set default with note hold on). Note: starting on Android 15, pausing an actively refreshing app may cause the system to kill it; pausing only stops frame-timed apps (wall-clock apps skip ahead on resume) and active network connections may time out"),
-                Opt("watch", Kind.DURATION, "duration", "keep looking this long after the steps (moving pictures)"),
+                Opt("watch", Kind.DURATION, "duration", "keep looking this long after the steps (moving pictures); words are read as they change, not once the picture rests"),
                 Opt("fast", Kind.SWITCH, null, "skip settle waits only between actions (games, rapid taps); the last step and each repeat iteration's until / settle wait still run"),
                 Opt("bare", Kind.SWITCH, null, "this stretch skips the before/after steps kept for this app"),
                 Opt("human", Kind.SWITCH, null, "human pacing: a random 0.2–2.6 s pause before each action, taps slightly off-centre inside the element, varied hold and swipe lengths, typing 1–3 characters at a time (for apps sensitive to machine timing; conditions are unchanged). To keep it on: note human on"),
@@ -178,10 +178,10 @@ internal object CommandSpec {
         ),
         Cmd(
             name = "note",
-            positional = "[text] | icon <name> x1,y1,x2,y2 [desc] | before \"<steps>\" | after \"<steps>\" | save <segment> \"<steps>\" | show <segment> | human on|off | reply quiet|full | hold on|off | delete <number|before|after|segment|icon:name>",
+            positional = "[text] | icon <name> #N|x1,y1,x2,y2 [desc] | icon <new name> icon:<old> | before \"<steps>\" | after \"<steps>\" | save <segment> \"<steps>\" | show <segment> | human on|off | reply quiet|full | hold on|off | delete <number|before|after|segment|icon:name>",
             body = listOf(
                 "keep notes for the current app (no arguments = list notes, segments, icons and before/after steps). The next launch lists them, with who wrote each and for which app version.",
-                "icon <name> x1,y1,x2,y2 [desc]: crop and save a textless visual icon for the current app (pair with ask --area when locating game or icon-only buttons). Matched icons appear in future [Now] element lists and work in tap/until/if icon:<name>; remove with note delete icon:<name>.",
+                "icon <name> #N [desc]: give a thing without words a name, by its number in [Now] or the number ask --area returns (a box x1,y1,x2,y2 works too). The words of its row are kept with it, so it is found again after scrolling; [Now] shows the name behind it, and tap/until/if icon:<name> use it. icon <new name> icon:<old> renames it, in the steps that use it too; note delete icon:<name> removes it.",
                 "before / after: every act first does the before steps, and after acting and looking does the after steps (--bare skips them).",
                 "e.g. for a picture that moves by itself (a game, a player) keep before = the steps that resume and after = the steps that pause, so it stands still while you think; for a popup shown on every visit keep before = the steps that close it.",
                 "save: store or rewrite a segment without running it (taught lessons too); the steps are written as for act, with try / if / repeat, check, icon:<name>, * and @N; note lists each segment's full steps.",
@@ -192,7 +192,7 @@ internal object CommandSpec {
             ),
             sum = "keep notes, saved segments, visual icons, before/after steps, or reply/hold defaults",
             mcp = "View or save shared notes, reusable segments, and textless visual icons for the current app (no args lists all). " +
-                "Use `save <name> \"<steps>\"` for segments, `icon <name> x1,y1,x2,y2 [desc]` to save a button icon for `tap`/`until`/`if` `icon:<name>` (`delete icon:<name>` removes it), `show <name>` for steps + storyboard, or `before`/`after`/`human`/`reply`/`hold`. " +
+                "Use `save <name> \"<steps>\"` for segments, `icon <name> #N [desc]` to name a button without words for `tap`/`until`/`if` `icon:<name>` (`delete icon:<name>` removes it), `show <name>` for steps + storyboard, or `before`/`after`/`human`/`reply`/`hold`. " +
                 "Full reference: call `vscreen` with `command=\"help note\"`.",
         ),
         Cmd(
@@ -409,7 +409,7 @@ internal object CommandSpec {
         Cmd(
             name = "spots",
             positional = "[x1,y1,x2,y2]",
-            body = listOf("find color spots locally (no model), listing centers and a marked picture."),
+            body = listOf("find places without words: color spots (no model) and, with the icon detector on, buttons without words; lists them and a marked picture."),
             opts = listOf(Opt("color", Kind.VALUE, "#RRGGBB", "only this color")),
             scope = Scope.LOOK,
         ),

@@ -63,7 +63,9 @@ internal data class El(val n: Int, val text: String, val box: Rect, val fromA11y
                        val pkg: String? = null,
                        val fieldExcluded: Boolean = false,
                        /** Tight OCR visual text bounds proven for this cell (used only for drag-box hit fallback, never layout/resolve). */
-                       val visualBox: Rect? = null) {
+                       val visualBox: Rect? = null,
+                       /** The saved icon this is ([SavedIcon]): said behind it, so `tap icon:<name>` is known to work here. */
+                       val icon: String? = null) {
     val placeholder: Boolean get() = kind != ElKind.TEXT
     /** Nothing can be done with it: plain words. */
     val plain: Boolean get() = !clickable && !editable && !scrollable && checked == null && !password
@@ -82,6 +84,7 @@ internal data class El(val n: Int, val text: String, val box: Rect, val fromA11y
         checked?.let { add(if (it) tr(S.vscreen_report_checked) else tr(S.vscreen_report_unchecked)) }
         if (focused && editable) add(tr(S.vscreen_report_focused))
         if (password) add(tr(S.vscreen_report_password))
+        icon?.let { add("icon:$it") }
     }.joinToString(" ")
     fun json(): org.json.JSONObject = org.json.JSONObject().put("n", n).put("text", if (placeholder) "" else text)
         .put("x", box.centerX()).put("y", box.centerY())
@@ -90,6 +93,7 @@ internal data class El(val n: Int, val text: String, val box: Rect, val fromA11y
         .also { o ->
             if (placeholder) o.put("kind", kind.name.lowercase()).put("hint", hint ?: org.json.JSONObject.NULL)
             if (clickable) o.put("tappable", true); if (editable) o.put("input", true); if (scrollable) o.put("scrollable", true)
+            icon?.let { o.put("icon", it.substringBefore('(')) }
             checked?.let { o.put("checked", it) }; if (focused && editable) o.put("focused", true); if (password) o.put("password", true)
         }
 }
@@ -142,6 +146,7 @@ internal class ActLoudCtx(
     val excludeWindows: List<LongRange> = emptyList(),
     val rulesFired: List<RuleFired> = emptyList(),
     val hasRules: Boolean = false,
+    val fast: Boolean = false,
     val usedHold: Boolean = false,
     val hasBefore: Boolean = false,
     val beforeFailed: Boolean = false,
@@ -520,7 +525,8 @@ private val snapPool = java.util.concurrent.Executors.newCachedThreadPool { r ->
  *    used as is: no second OCR of an unchanged screen. Otherwise OCR runs once, on this frame, and the result is handed
  *    to the perception thread (it will not read the same picture again).
  *  - The accessibility walk and the foreground lookup run in parallel with the OCR.
- *  - If the picture changed while it was being read (a page still fading in), it is read once more.
+ *  - If the picture changed while it was being read (a page still fading in), it is read once more, unless it has been
+ *    changing by itself for seconds: the words and the picture of the reply are of one frame either way.
  */
 internal fun VScreenOffloadHandler.snapshot(d: VScreenDisplay, freshMs: Long = 100L, fields: Boolean = false): Snap {
     if (!fields) VScreenPerception.ensure(d)
@@ -541,9 +547,10 @@ internal fun VScreenOffloadHandler.snapshot(d: VScreenDisplay, freshMs: Long = 1
             emptyList()
         }
         val tasksF = snapPool.submit(java.util.concurrent.Callable { VScreenShell.taskSource(d.displayId) })
-        // 2.0.0-beta8 (D): the optional detector runs concurrently with OCR on the shared non-spinning ORT thread pool.
+        // The optional detector is for pages that are one picture (a game, a canvas): elsewhere the tree has nearly every
+        // button (68 of 70 on the front pages of five apps) and a run costs 0.1-0.7 s. `spots` and lessons ask for it.
         val iconsF = if (!fields && fv != null && com.kilon.agentvscreen.core.VScreenDetector.active())
-            snapPool.submit<List<Rect>?> { runCatching { com.kilon.agentvscreen.core.VScreenDetector.detectFrame(d.displayId, fv.first, fv.second)?.map { it.box } }.getOrNull() } else null
+            snapPool.submit<List<Rect>?> { runCatching { if (SavedIcon.drawn(a11yF.get(3, java.util.concurrent.TimeUnit.SECONDS))) com.kilon.agentvscreen.core.VScreenDetector.detectFrame(d.displayId, fv.first, fv.second)?.map { it.box } else null }.getOrNull() } else null
         var reused = false
         var problem: String? = null
         var fellBack: String? = null
@@ -571,7 +578,7 @@ internal fun VScreenOffloadHandler.snapshot(d: VScreenDisplay, freshMs: Long = 1
         if (attempt == 0 && fv != null && after != null && after.second != fv.second) {
             val same = if (fields) com.kilon.agentvscreen.core.Change.identical(fv.first, after.first)
                 else samePicture(fv.first, after.first, mask)
-            if (!same) { attempt++; continue }
+            if (!same && (fields || !movesByItself(d, fv.first, after.first, mask))) { attempt++; continue }
         }
         if (!fields && fv != null && items != null && (after == null || after.second == fv.second || samePicture(fv.first, after.first, mask))) {
             VScreenPerception.confirmLatest(d.displayId)
@@ -581,26 +588,27 @@ internal fun VScreenOffloadHandler.snapshot(d: VScreenDisplay, freshMs: Long = 1
         val icons = iconsF?.let { f -> runCatching { f.get(3, java.util.concurrent.TimeUnit.SECONDS) }.getOrNull() }
         val visible = items?.let { VScreenPerception.still(it, mask) }
         val baseElements = if (fields) fieldElements(d.height, raw, visible, act?.substringBefore('/')) else mergeElements(d, raw, visible, icons)
-        val elements = if (!fields && fv != null) {
-            val pkg = act?.substringBefore('/')
-            val saved = pkg?.let { com.kilon.agentvscreen.core.VScreenMap.icons(it) }.orEmpty()
-            if (saved.isEmpty()) baseElements else {
-                val matched = saved.mapNotNull { ic ->
-                    val tpl = com.kilon.agentvscreen.core.VScreenMap.iconBitmap(pkg!!, ic.name) ?: return@mapNotNull null
-                    val hit = try { com.kilon.agentvscreen.core.VScreenGame.matchIcon(tpl, ic.permille(), fv.first) } finally { tpl.recycle() }
-                    hit?.let { (box, _) ->
-                        El(0, "icon:${ic.name}", box, fromA11y = false, clickable = true, kind = ElKind.TEXT, hint = ic.note.ifBlank { null })
-                    }
-                }
-                if (matched.isEmpty()) baseElements else {
-                    val startN = (baseElements.maxOfOrNull { it.n } ?: 0) + 1
-                    baseElements + matched.mapIndexed { idx, el -> el.copy(n = startN + idx) }
-                }
-            }
-        } else baseElements
+        val elements = if (fields || fv == null) baseElements
+            else runCatching { SavedIcon.named(fv.first, act?.substringBefore('/'), act, baseElements) }.getOrDefault(baseElements)
         return Snap(fv?.first, fv?.second ?: -1L, items, elements, act, reused, mask,
             problem ?: VScreenOcr.downLine(null), fellBack, stale, tasks?.size)
     }
+}
+
+/** Something was drawn after [s] was taken, outside the areas that move by themselves. */
+private fun drawnSince(d: VScreenDisplay, s: Snap): Boolean {
+    val was = s.frame ?: return false
+    val (now, version) = d.latestWithVersion() ?: return false
+    return version != s.version && !com.kilon.agentvscreen.core.Change.identicalBut(now, was, s.mask?.rectsIn(now.width, now.height).orEmpty())
+}
+
+/** What differs between [a] and [b] is the page moving as it always does, not another page: a second reading finds it no calmer. */
+private fun movesByItself(d: VScreenDisplay, a: Bitmap, b: Bitmap, mask: com.kilon.agentvscreen.core.Mask?): Boolean {
+    if (com.kilon.agentvscreen.core.VScreenStore.readingPace.value == com.kilon.agentvscreen.core.ReadingPace.Mode.OFTEN) return false
+    if (mask?.mostly != true && !VScreenPerception.restless(d.displayId)) return false
+    val x = VScreenPerception.small(a); val y = VScreenPerception.small(b)
+    return try { com.kilon.agentvscreen.core.Change.ratio(x, y, null, emptyList()) in 0.0..com.kilon.agentvscreen.core.Change.PAGE_OVER_MOTION }
+    finally { x.recycle(); y.recycle() }
 }
 
 private fun samePicture(a: Bitmap, b: Bitmap, mask: com.kilon.agentvscreen.core.Mask? = null): Boolean {
@@ -1555,6 +1563,8 @@ internal fun VScreenOffloadHandler.fourBlocks(
         return formatSystemToasts(evs, vdPkg, mainPkgNow, received, endMs)
     }
     var toastLines: List<String> = collectSystemToasts(System.currentTimeMillis())
+    /** What came up after the last step was done and its condition met. */
+    var lateLine: String? = null
 
     val reasons: List<String> = if (actLoud == null) {
         emptyList()
@@ -1578,8 +1588,11 @@ internal fun VScreenOffloadHandler.fourBlocks(
             forced = actLoud.forced,
         )
         val pre = loudReasons(baseInput)
-        if (pre.isEmpty()) {
-            // 3.2 & 3.13: observe until AFTER_MS = 800ms after last expectation met, only when all other reasons are false.
+        // 3.2 & 3.13: what a step brings about may come late (an error over the page that said it worked). Whoever is told
+        // "done" is told it after AFTER_MS without a change, in a long reply as in a short one: the caller may be about to
+        // finish on it. Not where the page moves all over anyway, nor for --fast, which asks for no looking in between.
+        val lookAfter = outcome == "done" && actLoud.stepsWritten.isNotEmpty() && !actLoud.fast && snap.mask?.mostly != true
+        if (pre.isEmpty() || lookAfter) {
             val tAfter = SystemClock.elapsedRealtime()
             val wait = Clock.Wait((actLoud.afterStartMonoAt + Loud.AFTER_MS - Clock.monoMs()).coerceAtLeast(0L))
             while (true) {
@@ -1593,12 +1606,20 @@ internal fun VScreenOffloadHandler.fourBlocks(
             d.latestWithVersion()?.let { (bmp, ver) ->
                 VScreenRecorder.offerFresh(d, bmp, ver, snap.activity?.substringBefore('/') ?: actLoud.startPkg)
             }
-            val afterChanged = hasPictureEvent(d, actLoud.afterStartMs, System.currentTimeMillis(), actLoud.firstActionMask, actLoud.excludeWindows)
-            if (afterChanged) {
+            var afterChanged = hasPictureEvent(d, actLoud.afterStartMs, System.currentTimeMillis(), actLoud.firstActionMask, actLoud.excludeWindows)
+            // Too little for a change of the picture may still be other words (a line under a field, a number).
+            val little = !afterChanged && drawnSince(d, snap)
+            if (afterChanged || little) {
                 val tRe = SystemClock.elapsedRealtime()
+                val before = snap.els
                 snap = snapshot(d)
                 extraLookMs = SystemClock.elapsedRealtime() - tRe
                 attachSnapNotes(snap)
+                val diff = PageBook.diffElements(Loud.textElements(before), Loud.textElements(snap.els))
+                if (little) afterChanged = diff.totalChanges > 0
+                // Said in words: the page as a whole may be one the caller knows, and then only its number is given.
+                val words = (diff.added + diff.modified.map { it.second }).filter { it.kind == ElKind.TEXT && !it.password && !it.placeholder }.map { it.text.trim() }.filter { it.isNotEmpty() }.distinct()
+                if (afterChanged && words.isNotEmpty()) lateLine = tr(S.vscreen_report_after_the_last_step, list(words, 6))
             }
             toastLines = collectSystemToasts(System.currentTimeMillis())
             loudReasons(
@@ -1753,7 +1774,7 @@ internal fun VScreenOffloadHandler.fourBlocks(
     timing.trackMs = SystemClock.elapsedRealtime() - tTrack
 
     val wordEv = wordEvents(d, from, System.currentTimeMillis())
-    val wordStaticWithToasts = wordEv.staticLines + toastLines
+    val wordStaticWithToasts = listOfNotNull(lateLine) + wordEv.staticLines + toastLines
     val sinceHead = sinceHeader(from, now, totalActionMs, received)
     val sheetNote = when {
         isDragStrip -> tr(S.vscreen_report_drag_strip_frames_before_down, shownCells.size)
