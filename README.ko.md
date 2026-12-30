@@ -22,7 +22,7 @@
 Agent-VScreen은 보이지 않는 가상 화면에서 다른 앱을 열고 조작하므로 메인 화면을 그대로 사용할 수 있습니다. 작은 플로팅 창에서 AI가 하는 일을 확인하고 언제든지 제어권을 가져오거나 작업을 중지할 수 있습니다. AI 모델에 관계없이 `vscreen` CLI, MCP 또는 일반 HTTP로 사용할 수 있습니다.
 
 <!-- version:start -->
-- `main` 브랜치 버전: 2.1.1-beta9 (versionCode 123) · [최신 정식 버전 APK](https://github.com/kilolonion/agent-vscreen/releases/latest) · [모든 릴리스 / 베타](https://github.com/kilolonion/agent-vscreen/releases)
+- `main` 브랜치 버전: 2.1.1-beta11 (versionCode 125) · [최신 정식 버전 APK](https://github.com/kilolonion/agent-vscreen/releases/latest) · [모든 릴리스 / 베타](https://github.com/kilolonion/agent-vscreen/releases)
 <!-- version:end -->
 - 요구 사항: Android 11 이상(arm64, Android 14 이상 권장) · 패키지 이름: `com.kilon.agentvscreen` · 필요 권한: [Shizuku](https://shizuku.rikka.app/) / 호환 포크 또는 Root
 
@@ -108,7 +108,7 @@ echo "sdk.dir=/path/to/android-sdk" > local.properties
 
 ## 라이선스 및 감사의 글
 
-MIT 라이선스를 따릅니다. 내장 OCR 모델(`app/src/main/assets/vscreen-ocr/`)은 PaddleOCR(Apache-2.0)에서 가져왔습니다. 선택적으로 사용할 수 있는 텍스트 없는 아이콘 감지 모델(`app/src/main/assets/vscreen-detector/model.onnx` 및 [agent-vscreen-models](https://github.com/kilolonion/agent-vscreen-models))은 AGPL-3.0 라이선스가 적용되는 별도의 데이터 파일이며 사용자가 동의한 후에만 켜집니다.
+MIT 라이선스를 따릅니다. 내장 OCR 모델(`app/src/main/assets/vscreen-ocr/`)은 PaddleOCR(Apache-2.0)에서 가져왔습니다. 선택적으로 사용할 수 있는 텍스트 없는 아이콘 감지 모델(`app/src/main/assets/vscreen-detector/model.onnx` 및 [agent-vscreen-models](https://github.com/kilolonion/agent-vscreen-models))은 AGPL-3.0 라이선스가 적용되는 별도의 데이터 파일이며 사용자가 동의한 후에만 켜집니다. 실시간 음성의 발화 감지에는 [Silero VAD](https://github.com/snakers4/silero-vad)(`app/src/main/assets/vscreen-voice/`, MIT)를 사용합니다.
 
 실시간 제어에는 [webrtc-sdk](https://github.com/webrtc-sdk/android)(MIT)에서 패키징한 [WebRTC](https://webrtc.org)(BSD-3-Clause)를 사용합니다. Skydive 프로토콜은 오픈 소스 클라이언트 [joyride-2.0](https://github.com/xy-byt/joyride-2.0), [Skydive-Android](https://github.com/Whom001x/Skydive-Android), [skyphone](https://github.com/qybaihe/skyphone), [skydive-linux-niri-dms](https://github.com/lihaoze123/skydive-linux-niri-dms), [freefall](https://github.com/colonelpanic8/freefall), [ripcord](https://github.com/INotSleep/ripcord)(모두 MIT)를 참고해 파악했습니다.
 

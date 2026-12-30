@@ -22,7 +22,7 @@
 Agent-VScreen 在看不見的虛擬螢幕上開啟並操作其他應用程式，不影響你使用主螢幕。透過小型浮動視窗，你可以看到 AI 正在做什麼，隨時接管或讓它停止。不限模型，支援 `vscreen` CLI、MCP，也能直接透過 HTTP 操作。
 
 <!-- version:start -->
-- `main` 分支版本：2.1.1-beta9（versionCode 123） · [最新正式版 APK](https://github.com/kilolonion/agent-vscreen/releases/latest) · [所有版本 / 測試版](https://github.com/kilolonion/agent-vscreen/releases)
+- `main` 分支版本：2.1.1-beta11（versionCode 125） · [最新正式版 APK](https://github.com/kilolonion/agent-vscreen/releases/latest) · [所有版本 / 測試版](https://github.com/kilolonion/agent-vscreen/releases)
 <!-- version:end -->
 - 系統需求：Android 11 以上（arm64，建議使用 Android 14 以上版本） · 套件名稱 `com.kilon.agentvscreen` · 權限來源：[Shizuku](https://shizuku.rikka.app/) / 相容分支或 Root
 
@@ -108,7 +108,7 @@ echo "sdk.dir=/path/to/android-sdk" > local.properties
 
 ## 授權條款與致謝
 
-採用 MIT 授權條款。內建 OCR 模型（`app/src/main/assets/vscreen-ocr/`）來自 PaddleOCR（Apache-2.0）。可選用的無文字圖示偵測模型（`app/src/main/assets/vscreen-detector/model.onnx` 和 [agent-vscreen-models](https://github.com/kilolonion/agent-vscreen-models)）是獨立的資料檔，採用 AGPL-3.0 授權條款，僅在使用者同意後才會啟用。
+採用 MIT 授權條款。內建 OCR 模型（`app/src/main/assets/vscreen-ocr/`）來自 PaddleOCR（Apache-2.0）。可選用的無文字圖示偵測模型（`app/src/main/assets/vscreen-detector/model.onnx` 和 [agent-vscreen-models](https://github.com/kilolonion/agent-vscreen-models)）是獨立的資料檔，採用 AGPL-3.0 授權條款，僅在使用者同意後才會啟用。即時語音的人聲偵測使用 [Silero VAD](https://github.com/snakers4/silero-vad)（`app/src/main/assets/vscreen-voice/`，MIT）。
 
 即時操控使用由 [webrtc-sdk](https://github.com/webrtc-sdk/android)（MIT）封裝的 [WebRTC](https://webrtc.org)（BSD-3-Clause）。Skydive 通訊協定的實作參考了以下開放原始碼用戶端：[joyride-2.0](https://github.com/xy-byt/joyride-2.0)、[Skydive-Android](https://github.com/Whom001x/Skydive-Android)、[skyphone](https://github.com/qybaihe/skyphone)、[skydive-linux-niri-dms](https://github.com/lihaoze123/skydive-linux-niri-dms)、[freefall](https://github.com/colonelpanic8/freefall) 和 [ripcord](https://github.com/INotSleep/ripcord)（皆採用 MIT 授權條款）。
 

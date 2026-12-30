@@ -21,6 +21,8 @@ import java.io.FileOutputStream
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.width
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -214,7 +216,15 @@ class LiveShotTest {
             Live.sound.user = 0.75f
             shoot("live-voice-starting", page())
             shoot("live-voice-corrects", session(working.copy(talk = Live.Talk.USER, lines = listOf(spoken, hear("正在打开 Telegram"), spoken.copy(id = "voice-2", clip = Live.Clip(1_100, spoken.clip!!.bars.take(11)))))))
+            // Spoken to while it works: the status says what is done, and the deeds go on under what is said.
+            fun did(vararg d: Pair<Live.Deed, Int>) = Live.Line(Live.Who.DEED, "", deeds = mapOf(*d))
+            shoot("live-voice-while-acting", session(working.copy(talk = Live.Talk.USER, acting = true, lines = listOf(spoken, Live.Line(Live.Who.TASK, "打开 Telegram，找到上周收到的合同并告诉我签字日期", "task-1"), did(Live.Deed.OPEN to 1, Live.Deed.TAP to 5, Live.Deed.SWIPE to 2),
+                spoken.copy(id = "voice-2", open = true), did(Live.Deed.TAP to 2, Live.Deed.TYPE to 1)))))
             Live.sound.user = 0f
+            val straight = phone.value
+            phone.value = straight.copy(screenWidth = 2800, screenHeight = 1264)
+            shoot("live-session-turned", session(working.copy(talk = Live.Talk.USER, lines = listOf(hear("位置尚未确认。"), spoken, Live.Line(Live.Who.TASK, "重新打开游戏", "task-1"), did(Live.Deed.TAP to 2, Live.Deed.TYPE to 1)))))
+            phone.value = straight
             shoot("live-voice-thinking", session(working.copy(phase = Live.Phase.READY, talk = Live.Talk.PENDING, lines = listOf(spoken))))
             Live.sound.model = 0.8f
             shoot("live-voice-answers", session(working.copy(phase = Live.Phase.READY, talk = Live.Talk.MODEL, lines = listOf(spoken, hear("还剩 154.23 GB")))))
@@ -366,6 +376,146 @@ class OverlayShotTest {
         v.draw(Canvas(b))
         FileOutputStream(File(out, "overlay.png")).use { b.compress(Bitmap.CompressFormat.PNG, 100, it) }
         Live.board.clear(); Live.sound.model = 0f; live.value = Live.State()
+    }
+}
+
+/** The app is with the user on the main screen: the same is said by the window (large, small, folded), the full screen page and the home page. */
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(application = android.app.Application::class, qualifiers = "zh-rCN-w900dp-h460dp-xhdpi")
+class WithUserShotTest {
+    private val app = org.robolectric.RuntimeEnvironment.getApplication()
+    private val own = com.kilon.agentvscreen.core.VScreenOwnership
+    private val me = com.kilon.agentvscreen.core.ManualScreen.SESSION
+    private val base = com.kilon.agentvscreen.core.BackgroundOperation.State(ownerSessionId = "default", displayId = 5, screenWidth = 1080, screenHeight = 2340, connection = com.kilon.agentvscreen.core.BackgroundOperation.Connection.READY)
+
+    private fun install(pkg: String, name: String, color: Int) {
+        val pm = org.robolectric.Shadows.shadowOf(app.packageManager)
+        val ai = android.content.pm.ApplicationInfo().apply { packageName = pkg; this.name = name; nonLocalizedLabel = name }
+        pm.installPackage(android.content.pm.PackageInfo().apply { packageName = pkg; applicationInfo = ai })
+        pm.setApplicationIcon(pkg, object : android.graphics.drawable.Drawable() {
+            override fun draw(c: Canvas) {
+                val p = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG); val r = android.graphics.RectF(bounds)
+                p.color = color; c.drawRoundRect(r, r.width() * 0.26f, r.width() * 0.26f, p)
+                p.color = -1; c.drawCircle(r.centerX(), r.centerY(), r.width() * 0.28f, p); p.color = color; c.drawCircle(r.centerX(), r.centerY(), r.width() * 0.15f, p)
+            }
+            override fun setAlpha(a: Int) {}
+            override fun setColorFilter(f: android.graphics.ColorFilter?) {}
+            @Deprecated("Deprecated in Java") override fun getOpacity() = android.graphics.PixelFormat.TRANSLUCENT
+        })
+    }
+    private fun shoot(a: android.app.Activity, name: String) {
+        repeat(24) { ShadowLooper.idleMainLooper(40, java.util.concurrent.TimeUnit.MILLISECONDS); Thread.sleep(10) }
+        val out = System.getenv("AVS_SHOTS") ?: return
+        val v = a.window.decorView; val b = Bitmap.createBitmap(v.width, v.height, Bitmap.Config.ARGB_8888); v.draw(Canvas(b))
+        FileOutputStream(File(out, "with-user-$name.png")).use { b.compress(Bitmap.CompressFormat.PNG, 100, it) }
+    }
+    @org.junit.Before fun setUp() {
+        animateLook = false; Glass.blurOk = false
+        com.kilon.agentvscreen.host.AppLogger.init(app); com.kilon.agentvscreen.api.ApiConfig.init(app); com.kilon.agentvscreen.Changes.markSeen(app)
+        install("com.hihonor.baidu.browser", "浏览器", 0xFF2F7BF6.toInt()); install("com.netease.cloudmusic", "网易云音乐", 0xFFE5484D.toInt())
+        own.movedByUser(app, "default", "com.hihonor.baidu.browser", 7, null); own.movedByUser(app, me, "com.netease.cloudmusic", 8, null)
+    }
+    @org.junit.After fun tearDown() { Overlay.mini.value = false; own.clear(app, "test") }
+
+    @Test fun windows() {
+        val states = listOf(base.copy(operating = true), base.copy(userStopped = true), base.copy(ownerSessionId = me, takeoverSessionId = me))
+        for (night in listOf(false, true)) for ((name, small, width) in listOf(Triple("large", false, 190), Triple("small", true, 94))) {
+            if (night) org.robolectric.RuntimeEnvironment.setQualifiers("+night")
+            val a = Robolectric.buildActivity(androidx.activity.ComponentActivity::class.java).setup().get()
+            Overlay.mini.value = small; Overlay.widthPx.floatValue = width * a.resources.displayMetrics.density
+            a.setContent { AvsTheme {
+                androidx.compose.foundation.layout.Row(androidx.compose.ui.Modifier.background(androidx.compose.ui.graphics.Color(if (night) 0xFF0B0D14 else 0xFFE9EBF2)).padding(12.dp)) {
+                    states.forEach { st -> OverlayContent(st) { } }
+                    if (small) {
+                        OverlayContent(states[0].copy(miniShowControls = false)) { }
+                        DockTab(modeOf(states[0], withUser(states[0])), true)
+                    }
+                    androidx.compose.foundation.layout.Spacer(androidx.compose.ui.Modifier.width(12.dp))
+                    EmptyScreenCover(androidx.compose.ui.Modifier.width(width.dp).height((width * 2.16f).dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(20.dp)))
+                }
+            } }
+            shoot(a, name + if (night) "-dark" else "")
+        }
+    }
+
+    @Test fun pages() {
+        org.robolectric.RuntimeEnvironment.setQualifiers("zh-rCN-w361dp-h800dp-notnight-xhdpi")
+        val old = com.kilon.agentvscreen.core.BackgroundOperation.state.value
+        com.kilon.agentvscreen.core.BackgroundOperation.updateStateForTest { base }
+        try {
+            for (night in listOf(false, true)) {
+                if (night) org.robolectric.RuntimeEnvironment.setQualifiers("+night")
+                val f = Robolectric.buildActivity(FullscreenActivity::class.java).setup().visible().get()
+                bars(f); shoot(f, "full" + if (night) "-dark" else "")
+                val a = Robolectric.buildActivity(androidx.activity.ComponentActivity::class.java).setup().get()
+                a.setContent { AvsTheme { CompositionLocalProvider(LocalHost provides java.lang.reflect.Proxy.newProxyInstance(javaClass.classLoader, arrayOf(AppHost::class.java)) { _, _, _ -> null } as AppHost) {
+                    androidx.compose.foundation.layout.Column(androidx.compose.ui.Modifier.fillMaxSize().background(top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme.surface).padding(12.dp)) {
+                        Stage(base, modeOf(base, withUser(base)), null, with = withUser(base))
+                    }
+                } } }
+                shoot(a, "home" + if (night) "-dark" else "")
+            }
+        } finally { com.kilon.agentvscreen.core.BackgroundOperation.updateStateForTest { old } }
+    }
+
+    /** A phone with a status bar of 40 dp, a camera in it, and a gesture bar; also while they are hidden. */
+    private fun bars(a: android.app.Activity, turned: Boolean = false) {
+        val d = a.resources.displayMetrics.density
+        fun of(l: Int, t: Int, b: Int) = androidx.core.graphics.Insets.of((l * d).toInt(), (t * d).toInt(), 0, (b * d).toInt())
+        val t = androidx.core.view.WindowInsetsCompat.Type.statusBars(); val n = androidx.core.view.WindowInsetsCompat.Type.navigationBars(); val c = androidx.core.view.WindowInsetsCompat.Type.displayCutout()
+        val i = androidx.core.view.WindowInsetsCompat.Builder().setInsets(t, androidx.core.graphics.Insets.NONE).setInsetsIgnoringVisibility(t, of(0, if (turned) 24 else 40, 0))
+            .setInsets(n, androidx.core.graphics.Insets.NONE).setInsetsIgnoringVisibility(n, of(0, 0, 20)).setInsets(c, if (turned) of(40, 0, 0) else of(0, 40, 0)).build()
+        androidx.core.view.ViewCompat.dispatchApplyWindowInsets(a.window.decorView, i)
+    }
+
+    /** Every moment of the page full screen: running, stopped, held by the user, and turned. */
+    @Test fun controls() {
+        val bg = com.kilon.agentvscreen.core.BackgroundOperation
+        val old = bg.state.value
+        own.clear(app, "test")
+        val free = base.copy(ownerSessionId = "default")
+        try {
+            for ((name, st) in listOf("acting" to free.copy(operating = true), "idle" to free, "stopped" to free.copy(userStopped = true), "held" to free.copy(takeoverSessionId = "default"),
+                "held-wide" to free.copy(takeoverSessionId = "default", screenWidth = 2340, screenHeight = 1080))) {
+                val turned = name.endsWith("wide")
+                org.robolectric.RuntimeEnvironment.setQualifiers(if (turned) "zh-rCN-w800dp-h361dp-land-notnight-xhdpi" else "zh-rCN-w361dp-h800dp-port-notnight-xhdpi")
+                bg.updateStateForTest { st }
+                val f = Robolectric.buildActivity(FullscreenActivity::class.java).setup().visible().get()
+                bars(f, turned); shoot(f, "keys-$name")
+                if (name.startsWith("held")) { more(f); shoot(f, "keys-$name-more") }
+            }
+            // The languages with the longest names, on a narrow phone.
+            val i18n = com.kilon.agentvscreen.I18n; val was = i18n.choice
+            org.robolectric.RuntimeEnvironment.setQualifiers("w361dp-h800dp-port-notnight-xhdpi")
+            for (lang in listOf("ES", "FR", "RU", "EN")) for ((name, st) in listOf("idle" to free, "stopped" to free.copy(userStopped = true), "held" to free.copy(takeoverSessionId = "default"))) {
+                i18n.choice = com.kilon.agentvscreen.I18n.Lang.valueOf(lang)
+                bg.updateStateForTest { st }
+                val f = Robolectric.buildActivity(FullscreenActivity::class.java).setup().visible().get()
+                bars(f); shoot(f, "keys-${lang.lowercase()}-$name")
+            }
+            i18n.choice = was
+        } finally { bg.updateStateForTest { old } }
+    }
+    private fun more(a: android.app.Activity) {
+        val v = a.window.decorView; val d = a.resources.displayMetrics.density
+        // The one button at the top right: 20 dp from the side, in the middle of a bar of 60 dp under the camera.
+        val x = v.width - 42 * d; val y = (if (v.width > v.height) 24 else 40) * d + 30 * d
+        for (act in listOf(android.view.MotionEvent.ACTION_DOWN, android.view.MotionEvent.ACTION_UP)) {
+            val e = android.view.MotionEvent.obtain(android.os.SystemClock.uptimeMillis(), android.os.SystemClock.uptimeMillis(), act, x, y, 0); v.dispatchTouchEvent(e); e.recycle()
+            ShadowLooper.idleMainLooper(40, java.util.concurrent.TimeUnit.MILLISECONDS)
+        }
+    }
+
+    /** The picture under it may be the page the app has left: it is covered, not shown beside the words. */
+    @Test fun theSmallWindowIsCovered() {
+        val a = Robolectric.buildActivity(androidx.activity.ComponentActivity::class.java).setup().get()
+        Overlay.mini.value = true; Overlay.widthPx.floatValue = 94 * a.resources.displayMetrics.density
+        a.setContent { AvsTheme { OverlayContent(base) { androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Color.Magenta)) } } }
+        repeat(20) { ShadowLooper.idleMainLooper(); Thread.sleep(10) }
+        val v = a.window.decorView; val b = Bitmap.createBitmap(v.width, v.height, Bitmap.Config.ARGB_8888); v.draw(Canvas(b))
+        val d = a.resources.displayMetrics.density
+        org.junit.Assert.assertNotEquals(0xFFFF00FF.toInt(), b.getPixel((54 * d).toInt(), (60 * d).toInt()))
     }
 }
 

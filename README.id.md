@@ -22,7 +22,7 @@
 Agent-VScreen membuka dan mengoperasikan aplikasi lain di layar virtual yang tak terlihat sehingga Anda tetap bisa menggunakan layar utama tanpa gangguan. Lewat jendela melayang berukuran kecil, Anda bisa melihat apa yang sedang dilakukan AI, mengambil alih layar, atau menghentikan AI kapan saja. Agent-VScreen bisa digunakan dengan model apa pun melalui CLI `vscreen`, MCP, atau HTTP biasa.
 
 <!-- version:start -->
-- Versi di `main`: 2.1.1-beta9 (versionCode 123) · [APK stabil terbaru](https://github.com/kilolonion/agent-vscreen/releases/latest) · [Semua rilis / beta](https://github.com/kilolonion/agent-vscreen/releases)
+- Versi di `main`: 2.1.1-beta11 (versionCode 125) · [APK stabil terbaru](https://github.com/kilolonion/agent-vscreen/releases/latest) · [Semua rilis / beta](https://github.com/kilolonion/agent-vscreen/releases)
 <!-- version:end -->
 - Persyaratan: Android 11+ (arm64, disarankan Android 14+) · Nama paket `com.kilon.agentvscreen` · Sumber izin: [Shizuku](https://shizuku.rikka.app/) / fork yang kompatibel atau Root
 
@@ -108,7 +108,7 @@ Untuk menyertakan saluran Tailscale/ngrok (`tsbridge/`) dan Cloudflare Tunnel (`
 
 ## Lisensi dan ucapan terima kasih
 
-Agent-VScreen menggunakan lisensi MIT. Model OCR yang disertakan (`app/src/main/assets/vscreen-ocr/`) berasal dari PaddleOCR (Apache-2.0). Model opsional untuk mendeteksi ikon tanpa teks (`app/src/main/assets/vscreen-detector/model.onnx` dan [agent-vscreen-models](https://github.com/kilolonion/agent-vscreen-models)) merupakan file data terpisah berlisensi AGPL-3.0. Aplikasi hanya mengaktifkan model ini setelah pengguna memberikan persetujuan.
+Agent-VScreen menggunakan lisensi MIT. Model OCR yang disertakan (`app/src/main/assets/vscreen-ocr/`) berasal dari PaddleOCR (Apache-2.0). Model opsional untuk mendeteksi ikon tanpa teks (`app/src/main/assets/vscreen-detector/model.onnx` dan [agent-vscreen-models](https://github.com/kilolonion/agent-vscreen-models)) merupakan file data terpisah berlisensi AGPL-3.0. Aplikasi hanya mengaktifkan model ini setelah pengguna memberikan persetujuan. Deteksi suara manusia untuk percakapan langsung menggunakan [Silero VAD](https://github.com/snakers4/silero-vad) (`app/src/main/assets/vscreen-voice/`, MIT).
 
 Fitur kendali langsung menggunakan [WebRTC](https://webrtc.org) (BSD-3-Clause) yang dikemas oleh [webrtc-sdk](https://github.com/webrtc-sdk/android) (MIT). Kami mempelajari protokol Skydive dari kode sumber klien terbuka [joyride-2.0](https://github.com/xy-byt/joyride-2.0), [Skydive-Android](https://github.com/Whom001x/Skydive-Android), [skyphone](https://github.com/qybaihe/skyphone), [skydive-linux-niri-dms](https://github.com/lihaoze123/skydive-linux-niri-dms), [freefall](https://github.com/colonelpanic8/freefall), dan [ripcord](https://github.com/INotSleep/ripcord) (semuanya berlisensi MIT).
 

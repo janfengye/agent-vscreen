@@ -22,7 +22,7 @@
 Agent-VScreen abre y controla otras apps en una pantalla en segundo plano invisible, sin ocupar tu pantalla principal. Una pequeña ventana flotante muestra lo que hace la IA y te permite tomar el control o detenerla en cualquier momento. Independiente del modelo: funciona con la CLI `vscreen`, MCP o HTTP simple.
 
 <!-- version:start -->
-- Versión en `main`: 2.1.1-beta9 (versionCode 123) · [Último APK estable](https://github.com/kilolonion/agent-vscreen/releases/latest) · [Todas las versiones / betas](https://github.com/kilolonion/agent-vscreen/releases)
+- Versión en `main`: 2.1.1-beta11 (versionCode 125) · [Último APK estable](https://github.com/kilolonion/agent-vscreen/releases/latest) · [Todas las versiones / betas](https://github.com/kilolonion/agent-vscreen/releases)
 <!-- version:end -->
 - Requisitos: Android 11+ (arm64, se recomienda Android 14+) · Paquete `com.kilon.agentvscreen` · Privilegios: [Shizuku](https://shizuku.rikka.app/) / bifurcaciones compatibles o Root
 
@@ -108,7 +108,7 @@ Para incluir los canales integrados de Tailscale/ngrok (`tsbridge/`) y Cloudflar
 
 ## Licencia y agradecimientos
 
-MIT. Los modelos OCR incluidos (`app/src/main/assets/vscreen-ocr/`) son de PaddleOCR (Apache-2.0). El detector opcional de iconos sin texto (`app/src/main/assets/vscreen-detector/model.onnx` y [agent-vscreen-models](https://github.com/kilolonion/agent-vscreen-models)) es un archivo de datos independiente con licencia AGPL-3.0, que solo se habilita con el consentimiento del usuario.
+MIT. Los modelos OCR incluidos (`app/src/main/assets/vscreen-ocr/`) son de PaddleOCR (Apache-2.0). El detector opcional de iconos sin texto (`app/src/main/assets/vscreen-detector/model.onnx` y [agent-vscreen-models](https://github.com/kilolonion/agent-vscreen-models)) es un archivo de datos independiente con licencia AGPL-3.0, que solo se habilita con el consentimiento del usuario. La detección de voz en tiempo real usa [Silero VAD](https://github.com/snakers4/silero-vad) (`app/src/main/assets/vscreen-voice/`, MIT).
 
 El control en tiempo real usa [WebRTC](https://webrtc.org) (BSD-3-Clause), empaquetado por [webrtc-sdk](https://github.com/webrtc-sdk/android) (MIT). El protocolo de Skydive se estudió a partir de los clientes abiertos [joyride-2.0](https://github.com/xy-byt/joyride-2.0), [Skydive-Android](https://github.com/Whom001x/Skydive-Android), [skyphone](https://github.com/qybaihe/skyphone), [skydive-linux-niri-dms](https://github.com/lihaoze123/skydive-linux-niri-dms), [freefall](https://github.com/colonelpanic8/freefall) y [ripcord](https://github.com/INotSleep/ripcord) (todos MIT).
 

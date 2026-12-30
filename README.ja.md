@@ -22,7 +22,7 @@
 Agent-VScreen は見えない仮想ディスプレイ上でほかのアプリを開いて操作するため、メイン画面はそのまま使い続けられます。画面に表示されるのは小さなフローティングウィンドウだけで、AI が何をしているかを確認でき、いつでも操作を引き継いだり止めたりできます。特定のモデルやクライアントに依存せず、コマンドライン `vscreen`、MCP、HTTP に対応しています。
 
 <!-- version:start -->
-- `main` ブランチのバージョン：2.1.1-beta9（versionCode 123） · [最新の正式版 APK](https://github.com/kilolonion/agent-vscreen/releases/latest) · [すべてのリリース / ベータ版](https://github.com/kilolonion/agent-vscreen/releases)
+- `main` ブランチのバージョン：2.1.1-beta11（versionCode 125） · [最新の正式版 APK](https://github.com/kilolonion/agent-vscreen/releases/latest) · [すべてのリリース / ベータ版](https://github.com/kilolonion/agent-vscreen/releases)
 <!-- version:end -->
 - 動作環境：Android 11+（arm64、Android 14+ 推奨） · パッケージ名 `com.kilon.agentvscreen` · 権限：[Shizuku](https://shizuku.rikka.app/) / 互換フォーク、または Root
 
@@ -108,7 +108,7 @@ echo "sdk.dir=/path/to/android-sdk" > local.properties
 
 ## ライセンスと謝辞
 
-MIT。同梱の OCR モデル（`app/src/main/assets/vscreen-ocr/`）は PaddleOCR（Apache-2.0）のものです。オプションのテキストのないアイコン検出モデル（`app/src/main/assets/vscreen-detector/model.onnx` と [agent-vscreen-models](https://github.com/kilolonion/agent-vscreen-models)）は独立した AGPL-3.0 のデータファイルで、ユーザーが同意した場合にのみ有効になります。
+MIT。同梱の OCR モデル（`app/src/main/assets/vscreen-ocr/`）は PaddleOCR（Apache-2.0）のものです。オプションのテキストのないアイコン検出モデル（`app/src/main/assets/vscreen-detector/model.onnx` と [agent-vscreen-models](https://github.com/kilolonion/agent-vscreen-models)）は独立した AGPL-3.0 のデータファイルで、ユーザーが同意した場合にのみ有効になります。リアルタイム音声の発話検出には [Silero VAD](https://github.com/snakers4/silero-vad)（`app/src/main/assets/vscreen-voice/`、MIT）を使用しています。
 
 リアルタイム操作は [webrtc-sdk](https://github.com/webrtc-sdk/android)（MIT）がパッケージした [WebRTC](https://webrtc.org)（BSD-3-Clause）を使用しています。Skydive のプロトコルはオープンソースのクライアント [joyride-2.0](https://github.com/xy-byt/joyride-2.0)、[Skydive-Android](https://github.com/Whom001x/Skydive-Android)、[skyphone](https://github.com/qybaihe/skyphone)、[skydive-linux-niri-dms](https://github.com/lihaoze123/skydive-linux-niri-dms)、[freefall](https://github.com/colonelpanic8/freefall)、[ripcord](https://github.com/INotSleep/ripcord)（いずれも MIT）を参考にしました。
 

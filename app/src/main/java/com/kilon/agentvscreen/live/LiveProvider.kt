@@ -90,6 +90,8 @@ interface LiveLink : AutoCloseable {
     fun report(id: String, outcome: LiveOutcome, atNs: Long, modifiers: List<String>)
     /** The way to the vendor and back in ms, once known. */
     val rttMs: Int?
+    /** For the log: how the pictures got to the other side. */
+    val facts: String get() = ""
     override fun close()
 }
 
@@ -107,8 +109,8 @@ interface LiveEvents {
     fun hold(on: Boolean)
     /** The model's words, when they come on their own and not as a [LiveCommand.Draw]. */
     fun said(text: String)
-    /** What the user said aloud, in words; the same [id] again: understood better. */
-    fun heard(id: String, text: String) {}
+    /** What the model took the user's speech to ask for, in its own words; the same [id] again: understood better. */
+    fun understood(id: String, text: String) {}
     /** What a task came to, for when the model says nothing else about it. */
     fun done(text: String) {}
     /** The command [id] will draw [mark]; this much of it is there. [stamp]: of the picture it is drawn on. Null: it will not come. */

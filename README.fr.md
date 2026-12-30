@@ -22,7 +22,7 @@
 Agent-VScreen ouvre et utilise d’autres applications sur un écran virtuel invisible. Vous pouvez ainsi continuer à utiliser votre écran principal sans interruption. Une petite fenêtre flottante vous montre ce que fait l’IA et vous permet de reprendre la main ou de l’arrêter à tout moment. Agent-VScreen fonctionne avec tous les modèles, via l’interface en ligne de commande `vscreen`, MCP ou directement en HTTP.
 
 <!-- version:start -->
-- Version sur `main` : 2.1.1-beta9 (versionCode 123) · [Dernier APK stable](https://github.com/kilolonion/agent-vscreen/releases/latest) · [Toutes les versions / bêtas](https://github.com/kilolonion/agent-vscreen/releases)
+- Version sur `main` : 2.1.1-beta11 (versionCode 125) · [Dernier APK stable](https://github.com/kilolonion/agent-vscreen/releases/latest) · [Toutes les versions / bêtas](https://github.com/kilolonion/agent-vscreen/releases)
 <!-- version:end -->
 - Prérequis : Android 11 ou version ultérieure (arm64, version Android 14 ou ultérieure recommandée) · Nom du package : `com.kilon.agentvscreen` · Privilèges : [Shizuku](https://shizuku.rikka.app/) ou un fork compatible, ou Root
 
@@ -108,7 +108,7 @@ Pour inclure les modes de connexion intégrés Tailscale/ngrok (`tsbridge/`) et 
 
 ## Licence et remerciements
 
-Licence MIT. Les modèles OCR intégrés (`app/src/main/assets/vscreen-ocr/`) proviennent de PaddleOCR (Apache-2.0). Le modèle facultatif de détection des icônes sans texte (`app/src/main/assets/vscreen-detector/model.onnx` et [agent-vscreen-models](https://github.com/kilolonion/agent-vscreen-models)) est un fichier de données distinct sous licence AGPL-3.0. Il n’est activé qu’avec le consentement de l’utilisateur.
+Licence MIT. Les modèles OCR intégrés (`app/src/main/assets/vscreen-ocr/`) proviennent de PaddleOCR (Apache-2.0). Le modèle facultatif de détection des icônes sans texte (`app/src/main/assets/vscreen-detector/model.onnx` et [agent-vscreen-models](https://github.com/kilolonion/agent-vscreen-models)) est un fichier de données distinct sous licence AGPL-3.0. Il n’est activé qu’avec le consentement de l’utilisateur. La détection de la parole en temps réel utilise [Silero VAD](https://github.com/snakers4/silero-vad) (`app/src/main/assets/vscreen-voice/`, MIT).
 
 La commande en direct utilise [WebRTC](https://webrtc.org) (BSD-3-Clause) dans la version distribuée par [webrtc-sdk](https://github.com/webrtc-sdk/android) (MIT). Le fonctionnement du protocole Skydive a été étudié à partir des clients open source [joyride-2.0](https://github.com/xy-byt/joyride-2.0), [Skydive-Android](https://github.com/Whom001x/Skydive-Android), [skyphone](https://github.com/qybaihe/skyphone), [skydive-linux-niri-dms](https://github.com/lihaoze123/skydive-linux-niri-dms), [freefall](https://github.com/colonelpanic8/freefall) et [ripcord](https://github.com/INotSleep/ripcord) (tous sous licence MIT).
 

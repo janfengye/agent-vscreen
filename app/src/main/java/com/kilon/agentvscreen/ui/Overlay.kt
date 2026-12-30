@@ -72,6 +72,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
@@ -1035,7 +1036,8 @@ internal fun OverlayContent(fixed: BackgroundOperation.State? = null, picture: (
     val live by BackgroundOperation.state.collectAsState()
     val s = fixed ?: live
     val owner = s.ownerSessionId ?: return
-    val mode = modeOf(s)
+    val with = withUser(s)
+    val mode = modeOf(s, with)
     val waiting = pendingAsks()
     // 1.4.0-beta10: a lesson waiting to be saved is a card too (it replaces the question it answers).
     val lesson by com.kilon.agentvscreen.cmd.Teach.lesson.collectAsState()
@@ -1064,10 +1066,7 @@ internal fun OverlayContent(fixed: BackgroundOperation.State? = null, picture: (
     val octx = LocalContext.current
     // 1.4.0-beta11: no effect here ends a lesson any more (a hand-back is handled once, in Teach.onTakeoverEnded).
     // 1.4.0-beta2: the app is with the user on the main screen: no stale picture, one way to hand it back.
-    val givenAll by com.kilon.agentvscreen.core.VScreenOwnership.given.collectAsState()
-    val mine = givenAll.values.firstOrNull { it.session == owner && !it.agentMovedOn }
-    val mineLabel = remember(mine?.pkg) { mine?.let { com.kilon.agentvscreen.core.VScreenOwnership.label(octx, it.pkg) } }
-    val title = mineLabel?.let { tr(S.overlay_handed_to_you, it) } ?: teachN?.let { tr(S.fullscreen_activity_recording_a_routine, it, steps(it)) } ?: (if (lesson is com.kilon.agentvscreen.cmd.Lesson.Ready) tr(S.overlay_getting_ready_to_show) else null) ?: s.agentTitle ?: when (mode) {
+    val title = with?.let { Palette.word(mode) } ?: teachN?.let { tr(S.fullscreen_activity_recording_a_routine, it, steps(it)) } ?: (if (lesson is com.kilon.agentvscreen.cmd.Lesson.Ready) tr(S.overlay_getting_ready_to_show) else null) ?: s.agentTitle ?: when (mode) {
         Mode.ACTING -> s.action?.take(18) ?: Palette.word(mode)
         Mode.STANDBY -> if (left >= 0) tr(S.look_agent_standby) + " · ${left / 60000}:${"%02d".format((left / 1000) % 60)}" else Palette.word(mode)
         Mode.IDLE -> if (s.powerSaving) tr(S.overlay_standby_paused_power_saving) else tr(S.look_idle)
@@ -1078,7 +1077,7 @@ internal fun OverlayContent(fixed: BackgroundOperation.State? = null, picture: (
     val chipFg = cs.onSurface
     val chipBorder = cs.dividerLine
     val action: Triple<String, Color, () -> Unit>? = when {
-        mine != null -> Triple(tr(S.fullscreen_activity_hand_back_to_agent), Palette.takeover) { val c = octx.applicationContext; val p = mine.pkg; Thread { com.kilon.agentvscreen.core.VScreenOwnership.handBack(c, p, "overlay") }.start() }
+        with != null -> Triple(with.handBack, Palette.takeover) { giveBack(octx, "overlay") }
         showing -> null // the lesson strip under the window has 完成 / 不教
         mode == Mode.TAKEOVER || mode == Mode.STOPPED -> Triple(tr(S.fullscreen_activity_hand_back_to_agent), Palette.takeover) { BackgroundOperation.userResume() }
         // 1.3.0-beta19 (rainbow): stop only while the AI acts or waits; idle shows nothing.
@@ -1096,6 +1095,7 @@ internal fun OverlayContent(fixed: BackgroundOperation.State? = null, picture: (
             ) {
                 var foot by remember { mutableStateOf(0) }
                 CompositionLocalProvider(LocalFoot provides foot) { if (picture != null) picture(owner) else VScreenLiveFrame(owner, Modifier.fillMaxSize(), subtitles = false) }
+                Covered(with) { WithUserCover(it, mk, Modifier.fillMaxSize(), brief = true) }
                 Spoken(owner, mk, Modifier.align(Alignment.BottomCenter), if (s.miniShowControls && action != null) (32 * mk).dp else (6 * mk).dp) { foot = it }
                 val asks = waiting.size + if (review != null || showing) 1 else 0
                 if (asks > 0) Box(Modifier.fillMaxSize().background(cs.surface.copy(alpha = 0.55f)), contentAlignment = Alignment.Center) { AskMark(22f, asks) }
@@ -1140,11 +1140,11 @@ internal fun OverlayContent(fixed: BackgroundOperation.State? = null, picture: (
                     val dark = action.second == Palette.takeover
                     Row(
                         Modifier.align(Alignment.BottomCenter).padding(bottom = (6 * mk).dp)
-                            .clip(RoundedCornerShape(50)).background(action.second).clickable(onClick = action.third)
+                            .alpha(if (with?.busy == true) 0.5f else 1f).clip(RoundedCornerShape(50)).background(action.second).clickable(enabled = with?.busy != true, onClick = action.third)
                             .padding(horizontal = (9 * mk).dp, vertical = (4 * mk).dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Icon(if (dark) Icons.Filled.SmartToy else Icons.Filled.Stop, null, tint = if (dark) Color(0xFF052E1C) else Color.White, modifier = Modifier.size((11 * mk).dp))
+                        Icon(with?.mark ?: if (dark) Icons.Filled.SmartToy else Icons.Filled.Stop, null, tint = if (dark) Color(0xFF052E1C) else Color.White, modifier = Modifier.size((11 * mk).dp))
                         Spacer(Modifier.width((2 * mk).dp))
                         Text(action.first, color = if (dark) Color(0xFF052E1C) else Color.White, fontSize = (10 * mk).sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
                     }
@@ -1172,15 +1172,7 @@ internal fun OverlayContent(fixed: BackgroundOperation.State? = null, picture: (
                 var foot by remember { mutableStateOf(0) }
                 CompositionLocalProvider(LocalFoot provides foot) { PictureLayer(owner, k, picture) }
                 Spoken(owner, k, Modifier.align(Alignment.BottomCenter), if (action != null || Overlay.barShown.value) (42 * k).dp else (9 * k).dp) { foot = it }
-                if (mine != null) Column(
-                    Modifier.fillMaxSize().eatTouches().background(cs.surfaceContainer).padding((12 * k).dp),
-                    verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally,
-                ) {
-                    Icon(Icons.Filled.PanTool, null, tint = cs.primary, modifier = Modifier.size((26 * k).dp))
-                    Spacer(Modifier.height((6 * k).dp))
-                    Text(tr(S.overlay_is_on_your_main_screen, mineLabel), color = cs.onSurface, fontSize = (12 * k).sp, fontWeight = FontWeight.Medium, textAlign = TextAlign.Center)
-                    Text(tr(S.overlay_when_done_tap_hand_back), color = cs.onSurfaceVariantSummary, fontSize = (10 * k).sp, textAlign = TextAlign.Center)
-                }
+                Covered(with) { WithUserCover(it, k, Modifier.fillMaxSize().eatTouches()) }
                 // 2.0.0-beta8 (G.4): dragged into top-right corner: overlay only a compact text pill, keeping the preview un-dimmed.
                 if (Overlay.cornerHot.value) Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     Text(
@@ -1253,11 +1245,11 @@ internal fun OverlayContent(fixed: BackgroundOperation.State? = null, picture: (
                 val dark = action.second == Palette.takeover
                 Row(
                     Modifier.align(Alignment.BottomCenter).padding(bottom = (8 * k).dp + if (Overlay.barShown.value) Overlay.BAR_ZONE.dp else 0.dp)
-                        .clip(RoundedCornerShape(50)).background(action.second).clickable(onClick = action.third)
+                        .alpha(if (with?.busy == true) 0.5f else 1f).clip(RoundedCornerShape(50)).background(action.second).clickable(enabled = with?.busy != true, onClick = action.third)
                         .padding(horizontal = (11 * k).dp, vertical = (5 * k).dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Icon(if (dark) Icons.Filled.SmartToy else Icons.Filled.Stop, null, tint = if (dark) Color(0xFF052E1C) else Color.White, modifier = Modifier.size((13 * k).dp))
+                    Icon(with?.mark ?: if (dark) Icons.Filled.SmartToy else Icons.Filled.Stop, null, tint = if (dark) Color(0xFF052E1C) else Color.White, modifier = Modifier.size((13 * k).dp))
                     Spacer(Modifier.width((3 * k).dp))
                     Text(action.first, color = if (dark) Color(0xFF052E1C) else Color.White, fontSize = (11 * k).sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
                 }
@@ -1377,6 +1369,14 @@ private fun PictureLayer(owner: String, k: Float, picture: (@Composable (String)
             Icon(Icons.Filled.PanTool, null, tint = Color.White, modifier = Modifier.offset { IntOffset(holdAt.x.roundToInt() - 24, holdAt.y.roundToInt() - 24) }.size(16.dp))
         }
     }
+}
+
+/** [cover] over the picture while [with] is there. The picture under it is the last one the app left, so it fades in over that and out to the live one. */
+@Composable
+internal fun Covered(with: WithUser?, cover: @Composable (WithUser) -> Unit) {
+    var last by remember { mutableStateOf(with) }
+    if (with != null) last = with
+    AnimatedVisibility(with != null, enter = fadeIn(androidx.compose.animation.core.tween(if (animateLook) 240 else 0)), exit = fadeOut(androidx.compose.animation.core.tween(if (animateLook) 240 else 0))) { last?.let { cover(it) } }
 }
 
 /** What a realtime model is saying, in letters made for this window and not for the screen in it, and who is heard. [covers]: the pixels it takes at the bottom. */

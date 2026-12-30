@@ -99,6 +99,9 @@ internal class LiveHands(
     /** Waits for the last record: the task it belongs to ends right after. */
     fun close() { scout.shutdownNow(); clerk.shutdown(); clerk.awaitTermination(2, TimeUnit.SECONDS) }
 
+    /** For the log: presses on a place that no longer looked as in the picture they were decided on, though nothing had been done since. */
+    var blind = 0; private set
+
     /** Why the last step was not carried out; a word or a code, for the log. */
     var why = ""; private set
 
@@ -118,7 +121,7 @@ internal class LiveHands(
         }
         val (pic, basis) = screen.decision(step.stamp)
         val state = BackgroundOperation.state.value
-        val blocked = state.takeoverSessionId != null || state.userStopped
+        val blocked = state.takeoverSessionId != null || state.userStopped || com.kilon.agentvscreen.core.VScreenOwnership.blocking(Live.SESSION) != null
         if (step.commands.any { needsPicture(it) } && (blocked || pic == null || !screen.current(pic))) {
             why = when { blocked -> "user has control"; pic == null -> "no picture, ${screen.lag(step.stamp)} ms"; else -> "screen changed" }
             lift()
@@ -299,6 +302,7 @@ internal class LiveHands(
     private fun checkTarget(basis: LivePicture?, again: Boolean = false) {
         if (!alive()) throw ActionError("STALE_SCREEN", "taken back")
         if (basis?.covered == true || page.moved(basis, screen.latest, x, y, again)) throw ActionError("STALE_SCREEN", MOVED)
+        if (!again && screen.latest?.let { basis?.same(it, x, y) } == false) blind++
     }
 
     private fun tap(basis: LivePicture?): String = act("tap") { d ->
@@ -377,6 +381,7 @@ internal class LiveHands(
         board.clearPlaced()
         Guard.require(Guard.Act.OPEN, pkg, Live.SESSION)
         with(handler) { if (!openNow(Live.SESSION, pkg) { if (!call.cancelled) note(tr(S.live_strayed, VScreenKnowledge.label(pkg) ?: pkg)) }) doLaunch(Live.SESSION, pkg, null, false) }
+        com.kilon.agentvscreen.core.VScreenOwnership.agentLaunched(Live.SESSION, pkg)
     }
 
     private fun packageOf(app: String): String? = bestApp(AppCatalog.launchable(), app)?.pkg

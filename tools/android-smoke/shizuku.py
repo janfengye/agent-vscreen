@@ -110,6 +110,58 @@ def grant():
     raise RuntimeError("Expected READY after 3 taps on Shizuku's dialog, saw " + str(state_now()))
 
 
+# #162: on some phones Shizuku's UserService crashes while it starts and tells nobody, and a virtual machine takes seconds.
+# Both are made here from outside: the UserService process is stopped as it appears and then killed, and the launcher of
+# the shell process is held for 6 s, longer than it was once given.
+BROKEN = r"""
+last=
+while :; do
+  p=$(pidof com.kilon.agentvscreen:vscreen)
+  if [ -n "$p" ]; then kill -STOP $p; echo "UserService held $p"; sleep 1.5; kill -9 $p; echo "UserService killed"; fi
+  l=$(pgrep -f '[c]ore.ShellLauncher')
+  if [ -n "$l" ] && [ "$l" != "$last" ]; then kill -STOP $l; echo "launcher held $l"; sleep 6; kill -CONT $l; last="$l"; echo "launcher let go"; fi
+  sleep 0.05
+done
+"""
+
+
+def service_log():
+    return shell("logcat", "-d", "-s", "VScreenRemoteDisplay:*", "RootMain:*")
+
+
+def screen_service(way):
+    """Turn the service on as an agent's call does, and wait for the screen service to come up in this way."""
+    shell("logcat", "-c")
+    launch()
+    check_state("READY")
+    shell("am", "broadcast", "-a", APP + ".CI_SEED", "-p", APP)
+    for _ in range(60):
+        up = re.search(r"launch=%s queue=\d+ms bind=\d+ms await=(\d+)ms ping=\d+ms elapsed=\d+ms$" % way, service_log(), re.M)
+        if up:
+            print("PASS the screen service is up:", up.group(0), flush=True)
+            return int(up.group(1))
+        time.sleep(1)
+    raise RuntimeError("no screen service by " + way + ":\n" + service_log()[-4000:])
+
+
+def broken_user_service():
+    # Up once in the usual way: Shizuku starts no second process while it still waits for one that was cut off.
+    screen_service("USER_SERVICE")
+    shell("am", "force-stop", APP)
+    subprocess.run(["adb", "shell", "kill -9 $(pidof %s:vscreen)" % APP], timeout=30)
+    time.sleep(2)
+    watcher = subprocess.Popen(["adb", "shell", BROKEN], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+    try:
+        waited = screen_service("SHELL_PROCESS")
+        log = service_log()
+        assert "UserService process ended without connecting" in log, log[-3000:]
+        assert waited > 4000, waited
+        print("PASS a crashed UserService was noticed and a launcher that took", waited, "ms was waited for", flush=True)
+    finally:
+        watcher.kill()
+        print(watcher.communicate(timeout=20)[0][-600:], flush=True)
+
+
 print("SDK", shell("getprop", "ro.build.version.sdk"), "ABIs", shell("getprop", "ro.product.cpu.abilist"), flush=True)
 install("shizuku.apk")
 shell("monkey", "-p", MANAGER, "1")
@@ -135,3 +187,5 @@ shell("logcat", "-c")
 launch()
 check_state("READY")
 print("PASS", MODE, "grant survived relaunch")
+if MODE == "broken":
+    broken_user_service()
