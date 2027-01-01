@@ -55,6 +55,7 @@ object BackgroundOperation {
     private const val K_SCREEN_SIZE = "screen_size"
     private const val K_MINI_CONTROLS = "overlay_mini_controls"
     private const val K_MINI_TAP_EXPAND = "overlay_mini_tap_expand"
+    private const val K_WINDOW_OPENS_AS = "overlay_opens_as"
 
     /** How long a screen survives with no task using it. */
     const val IDLE_TTL_MS = 10 * 60_000L
@@ -63,6 +64,9 @@ object BackgroundOperation {
 
     enum class Privilege { NOT_INSTALLED, NOT_RUNNING, NOT_AUTHORIZED, READY }
 
+    /** What the floating window is when a new background screen opens it (#166): the small window, the tab at the edge, or as it was left. */
+    enum class WindowForm { MINI, TAB, LAST }
+
     data class State(
         val enabled: Boolean = false,
         val showPreview: Boolean = true,
@@ -70,6 +74,7 @@ object BackgroundOperation {
         val miniShowControls: Boolean = true,
         /** 2.0.0-beta8 (K.5): when true (default), tapping the mini window expands it to center preview. */
         val miniTapToExpand: Boolean = true,
+        val windowOpensAs: WindowForm = WindowForm.MINI,
         /** 精确 OCR: read / tap --text use PP-OCRv6 (on-device); ML Kit stays for fast paths. */
         val accurateOcr: Boolean = true,
         /** 后台录屏 (v42): keep a recording track of the background screen for `rewind` (deleted on release). */
@@ -458,6 +463,7 @@ object BackgroundOperation {
                 showPreview = prefs.getBoolean(K_PREVIEW, true),
                 miniShowControls = prefs.getBoolean(K_MINI_CONTROLS, true),
                 miniTapToExpand = prefs.getBoolean(K_MINI_TAP_EXPAND, true),
+                windowOpensAs = prefs.getString(K_WINDOW_OPENS_AS, null).let { k -> WindowForm.entries.firstOrNull { it.name == k } } ?: WindowForm.MINI,
                 accurateOcr = prefs.getBoolean(K_ACCURATE_OCR, true),
                 recording = prefs.getBoolean(K_RECORDING, true),
             )
@@ -509,6 +515,11 @@ object BackgroundOperation {
     fun setMiniTapToExpand(on: Boolean) {
         prefs.edit().putBoolean(K_MINI_TAP_EXPAND, on).apply()
         _state.update { it.copy(miniTapToExpand = on) }
+    }
+
+    fun setWindowOpensAs(form: WindowForm) {
+        prefs.edit().putString(K_WINDOW_OPENS_AS, form.name).apply()
+        _state.update { it.copy(windowOpensAs = form) }
     }
 
     /** Re-read Shizuku, accessibility and main-screen metrics. Cheap; call from UI. */
@@ -909,11 +920,11 @@ object BackgroundOperation {
      * agent planned before the change gets through.
      */
     private fun controlChange(agentAllowedAfter: Boolean, update: (State) -> State) {
-        val e = synchronized(controlLock) {
-            if (agentAllowedAfter) { val e = Control.bump(); _state.update(update); e }
+        synchronized(controlLock) {
+            if (agentAllowedAfter) { Control.bump(); _state.update(update) }
             else { _state.update(update); Control.bump() }
         }
-        Control.fence(display?.takeIf { !it.released }?.displayId, e, agentAllowedAfter && agentMayAct(_state.value))
+        Control.fence(display?.takeIf { !it.released }?.displayId)
         // 2.0.2-beta1: whenever control changes hands (takeover, hand-back, Stop) the screen's windows are put back
         // to full screen before the next look: what the user did with them is not left for the agent to find.
         VScreenHandoff.settleAsync(currentDisplayId(), "control")
@@ -923,9 +934,12 @@ object BackgroundOperation {
 
     private fun agentMayAct(s: State) = !s.userStopped && s.takeoverSessionId == null
 
+    /** The epoch and whether the agent may act, as they belong together. */
+    internal fun control(): Pair<Long, Boolean> = synchronized(controlLock) { Control.epoch to agentMayAct(_state.value) }
+
     /** Tell the service the current control on a screen this process just made or adopted. */
     internal fun fenceNow(displayId: Int): Result<Int> = runCatching {
-        VScreenRemoteDisplay.fence(displayId, Control.epoch, agentMayAct(_state.value)).getOrThrow()
+        Control.say(displayId).getOrThrow()
     }.onFailure { AppLogger.warning(TAG, "fence on $displayId: ${it.techMessage()}") }
 
     fun beginTakeover(sessionId: String): Boolean {

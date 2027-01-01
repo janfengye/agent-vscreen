@@ -22,7 +22,7 @@
 Agent-VScreen 在一块看不见的虚拟屏上打开和操作别的应用，你的主屏照常用，不会被打断；屏幕上只有一个悬浮小窗，让你看到 AI 在做什么，随时可以接管或叫停。不绑定任何模型或客户端，支持命令行 `vscreen`、MCP 与 HTTP。
 
 <!-- version:start -->
-- `main` 分支版本：2.1.1（versionCode 126） · [最新正式版 APK](https://github.com/kilolonion/agent-vscreen/releases/latest) · [全部版本 / 测试版](https://github.com/kilolonion/agent-vscreen/releases)
+- `main` 分支版本：2.1.2-beta1（versionCode 127） · [最新正式版 APK](https://github.com/kilolonion/agent-vscreen/releases/latest) · [全部版本 / 测试版](https://github.com/kilolonion/agent-vscreen/releases)
 <!-- version:end -->
 - 环境：Android 11+（arm64，推荐 Android 14+） · 包名 `com.kilon.agentvscreen` · 特权：[Shizuku](https://shizuku.rikka.app/) / 兼容分支或 Root
 
@@ -31,7 +31,7 @@ Agent-VScreen 在一块看不见的虚拟屏上打开和操作别的应用，你
 - **真正后台操作**：在隔离副屏上打开、点、滑、输入、按键和等待变化，每一步核对结果；不占 adb、不改无线调试。
 - **看得清、跟得上**：融合只读无障碍树与离线 OCR（PP-OCRv6 / ML Kit），按时间线回报画面变化与闪烁弹窗，支持区域放大、录像回看、翻页采集与条件盯守。
 - **随时接管与协作**：悬浮窗边框色标明当前控制权，长按 0.5 秒接管或一键叫停；支持请用户指点（`ask`）、亲手演示存为可复现步骤（`teach`）及密码步骤交回主屏（`handoff`）。
-- **细粒度权限与强确认**：每个 agent 独立令牌与六行权限表（只看 / 稳妥 / 省心 / 全权），应用可设禁止或只读，付款与高风险操作须经手机端独立强确认页生物识别/PIN 放行。
+- **细粒度权限与强确认**：每个 agent 独立令牌与六行权限表（仅查看 / 稳妥 / 省心 / 全权），应用可设禁止或只读，付款与高风险操作须经手机端独立强确认页生物识别/PIN 放行。
 - **不绑模型与框架**：任何支持 CLI、MCP 或 HTTP 的 agent 都能直接使用，App 不替它们调用任何大模型。
 - **实时操控**（实验性）：用 ChatGPT 登录，让 OpenAI Skydive 把副屏当视频看着并实时操作，可以打字，也可以边说边改口。需要 ChatGPT Pro 或 Business Premium（欧洲经济区、英国和瑞士的 Pro 除外）。它走的是未公开接口，随时可能失效；只有会话进行时，副屏画面（和你的语音）才会发给 OpenAI。以前的对话可以接着聊，你的 agent 也能把整件事交给它做（`vscreen live`）。
 

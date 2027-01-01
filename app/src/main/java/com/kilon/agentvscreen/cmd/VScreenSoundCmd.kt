@@ -14,7 +14,7 @@ internal fun VScreenOffloadHandler.soundCmd(args: OffloadArgs): NativeOffloadRes
     fun name(pkg: String) = VScreenKnowledge.label(pkg) ?: pkg
     fun app(i: Int): String {
         val q = p.getOrNull(i) ?: throw ActionError("INVALID_ARGS", tr(S.vscreen_sound_cmd_name_the_app_or_package))
-        return VScreenKnowledge.resolveApp(q) ?: throw ActionError("APP_NOT_FOUND", tr(S.vscreen_sound_cmd_not_found_apps_lists_installed, q))
+        return VScreenKnowledge.resolveApp(q)?.let(com.kilon.agentvscreen.core.AppId::pkg) ?: throw ActionError("APP_NOT_FOUND", tr(S.vscreen_sound_cmd_not_found_apps_lists_installed, q))
     }
     fun onOff(i: Int): Boolean = when (p.getOrNull(i)?.lowercase()) {
         "on", "true", "1", "开" -> true; "off", "false", "0", "关" -> false
@@ -36,9 +36,9 @@ internal fun VScreenOffloadHandler.soundCmd(args: OffloadArgs): NativeOffloadRes
                 arr.put(JSONObject().put("package", h.pkg).put("name", name(h.pkg)).put("user", h.user).put("package_mode", h.modes.pkg ?: JSONObject.NULL).put("uid_mode", h.modes.uid ?: JSONObject.NULL)
                     .put("by", if (h.routed) "route" else "app_op")
                     .put("why", when {
+                        h.user == 0 && h.pkg in VScreenMute.manual() -> "muted_by_hand"
+                        com.kilon.agentvscreen.core.AppId.of(h.pkg, h.user) in VScreenMute.mutedNow() -> "on_screen"
                         h.user != 0 -> "clone"
-                        h.pkg in VScreenMute.manual() -> "muted_by_hand"
-                        h.pkg in VScreenMute.mutedNow() -> "on_screen"
                         else -> "left_silent"
                     }))
             }

@@ -7,6 +7,7 @@ import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Rect
 import android.os.SystemClock
+import com.kilon.agentvscreen.core.InputRoute
 import com.kilon.agentvscreen.core.BackgroundOperation
 import com.kilon.agentvscreen.core.BackgroundOperation.ActionError
 import com.kilon.agentvscreen.core.Change
@@ -34,6 +35,22 @@ import kotlin.math.sqrt
  * All threshold constants live here with exact spec names so tuning or auditing has a single source.
  */
 internal object Gesture {
+    /**
+     * The finger's way along one axis for a scroll by [by] (positive: shows what is further along) from around [from]. What
+     * scrolls is decided by where the finger goes down, so that is inside [area], the list as the app gives it; unknown, it
+     * is near the target when there is one ([aimed]): beside it may be something else, like a tab bar that follows the
+     * finger. Where it lifts does not matter, so a shorter way is taken rather than another start.
+     */
+    fun scrollWay(from: Int, by: Int, size: Int, area: IntRange?, aimed: Boolean): Pair<Int, Int> {
+        val (a, b) = com.kilon.agentvscreen.live.sweep(from, by, size, 0)
+        val near = size * 15 / 100
+        val keep = area?.takeIf { it.last - it.first > size / 20 }?.let { r -> ((r.last - r.first) / 20).let { r.first + it..r.last - it } }
+            ?: if (aimed) from - near..from + near else return a to b
+        val start = a.coerceIn(keep).coerceIn(1, size - 2)
+        val least = kotlin.math.abs(by) / 4 // a list at the very edge: still a scroll, not a tap
+        return start to (if (by > 0) minOf(b, start - least) else maxOf(b, start + least)).coerceIn(1, size - 2)
+    }
+
     // 4.3 closed-loop execution constants
     const val HOLD_POLL_MS = 50L
     const val HOLD_KEEPALIVE_MS = 500L
@@ -1167,16 +1184,7 @@ internal fun VScreenOffloadHandler.closedLoop(sid: String, d: VScreenDisplay, st
     var gestureVia: String? = null
 
     fun ensureTouchReady() {
-        val reach = com.kilon.agentvscreen.core.InputReach.probe(d.displayId)
-        val wakeOn = com.kilon.agentvscreen.core.VScreenStore.phoneScreenMode.value ==
-            com.kilon.agentvscreen.core.VScreenStore.PhoneScreenMode.WAKE_WHEN_NEEDED
-        val route = com.kilon.agentvscreen.core.InputRoute.choose(
-            reach = reach,
-            kind = com.kilon.agentvscreen.core.InputRoute.Kind.POINT_OR_GESTURE,
-            hasNode = false,
-            wakeEnabled = wakeOn,
-        )
-        gestureVia = executeWakeOrRefuse(d, route)
+        gestureVia = InputRoute.open(d.displayId, InputRoute.of(d.displayId, InputRoute.Kind.POINT_OR_GESTURE))
     }
 
     try {

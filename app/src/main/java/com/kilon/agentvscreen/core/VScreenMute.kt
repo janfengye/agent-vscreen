@@ -89,7 +89,7 @@ object VScreenMute {
      */
     fun opening(pkg: String, mainTop: String?) {
         val c = ctx ?: return
-        if (!enabled || pkg == c.packageName || pkg == mainTop || VScreenShell.isProtected(pkg) || pkg in plays()) return
+        if (!enabled || pkg == c.packageName || pkg == mainTop || VScreenShell.isProtected(pkg) || AppId.pkg(pkg) in plays()) return
         Thread { runCatching { if (VScreenRemoteDisplay.soundAhead(pkg).getOrDefault(false)) synchronized(ahead) { ahead += pkg } } }
             .apply { isDaemon = true; name = "vscreen-mute-ahead" }.start()
     }
@@ -102,7 +102,8 @@ object VScreenMute {
         val c = ctx ?: return emptyList()
         if (!enabled) return emptyList()
         val here = runCatching { VScreenHandoff.tasksOn(displayId).map { it.pkg } }.getOrNull() ?: return emptyList()
-        val want = here.filter { it != c.packageName && it != mainTop && !VScreenShell.isProtected(it) && it !in plays() }.toSet()
+        // By copy: a dual app on our screen is silenced, and the user's own goes on ringing, playing and talking.
+        val want = here.filter { it != c.packageName && it != mainTop && !VScreenShell.isProtected(it) && AppId.pkg(it) !in plays() }.toSet()
         val held = VScreenRemoteDisplay.soundList().getOrNull()?.toSet() ?: return emptyList()
         val early = synchronized(ahead) { ahead.toSet().also { ahead.clear() } }
         val codes = want.filter { it !in held || it in early }.associateWith { VScreenRemoteDisplay.soundMute(it).getOrNull() ?: 0 }
@@ -172,9 +173,10 @@ object VScreenMute {
      */
     fun repair(keepIntended: Boolean = false): Repair? {
         // [keepIntended] (fix): leave the apps muted by hand and the ones on the screen now; only leftovers go back.
-        val keep = if (keepIntended) manual() + known else emptySet()
+        val byHand = if (keepIntended) manual() else emptySet()
+        val onScreen = if (keepIntended) known else emptySet()
         if (!keepIntended) { runCatching { VScreenRemoteDisplay.soundGiveAll() }; known = emptySet() }
-        val bad = silenced()?.filterNot { it.user == 0 && it.pkg in keep } ?: return null
+        val bad = silenced()?.filterNot { it.pkg in byHand || AppId.of(it.pkg, it.user) in onScreen } ?: return null
         if (bad.isEmpty()) return Repair(emptyList(), emptyList(), false)
         val ok = ArrayList<PlayAudio.Hit>()
         val no = ArrayList<PlayAudio.Hit>()
@@ -265,7 +267,8 @@ object VScreenMute {
     }
 
     /** Mute [pkg] everywhere (package and its own UID record), kept until [unmute]. */
-    fun mute(pkg: String): Change {
+    fun mute(id: String): Change {
+        val pkg = AppId.pkg(id) // every copy of it
         if (!PackageNames.isValid(pkg)) return Change(false, null, "invalid-package")
         val copies = copies(pkg).map { (user, uid) -> user to uid?.takeIf { it % 100_000 >= 10_000 } }
         val op = everywhere(copies) { user, uid -> applyArgvs(PlayAudio.silenceArgvs(user, pkg, uid), PlayAudio.readArgv(user, pkg)) { PlayAudio.took(it) } }
@@ -285,9 +288,10 @@ object VScreenMute {
     }
 
     /** Give [pkg] its sound back on both records (whoever muted it). */
-    fun unmute(pkg: String): Change {
+    fun unmute(id: String): Change {
+        val pkg = AppId.pkg(id) // every copy of it
         if (!PackageNames.isValid(pkg)) return Change(false, null, "invalid-package")
-        runCatching { if (VScreenRemoteDisplay.isConnected()) VScreenRemoteDisplay.soundGive(pkg) }
+        runCatching { if (VScreenRemoteDisplay.isConnected()) VScreenRemoteDisplay.soundList().getOrNull().orEmpty().filter { AppId.pkg(it) == pkg }.forEach(VScreenRemoteDisplay::soundGive) }
         val copies = copies(pkg)
         if (pkg in held()) {
             if (copies.any { (_, uid) -> uid != null && !VScreenRemoteDisplay.soundHand(uid, false).getOrDefault(false) }) return Change(false, null, "no-shizuku")
@@ -298,7 +302,8 @@ object VScreenMute {
     }
 
     /** [pkg] keeps (true) or loses (false) its sound while on the background screen. */
-    fun setPlays(pkg: String, on: Boolean) {
+    fun setPlays(id: String, on: Boolean) {
+        val pkg = AppId.pkg(id)
         if (!PackageNames.isValid(pkg)) return
         put(K_PLAYS, if (on) plays() + pkg else plays() - pkg)
         resync()

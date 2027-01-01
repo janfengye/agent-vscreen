@@ -4,7 +4,7 @@
 
 ## Commands
 
-### `launch <app name|package> [--landscape] [--portrait] [--restart] [--asked] [--keep] [--async]`
+### `launch <app name|package> [--landscape] [--portrait] [--restart] [--user <id>] [--asked] [--keep] [--async]`
 
 open an app (if not found, apps <keyword>). By default the screen fits the app; --keep switches to the existing page without rebuilding.
 Returns four blocks; [Done] also lists the notes, saved segments, saved icons and before/after steps kept for this app.
@@ -12,6 +12,7 @@ Returns four blocks; [Done] also lists the notes, saved segments, saved icons an
 - `--landscape` build the screen in landscape
 - `--portrait` build the screen in portrait
 - `--restart` cold start (stops the app first)
+- `--user <id>` the copy of a dual app, as apps lists it (com.example@999: --user 999, or that whole name)
 - `--asked` the user is using this app on the main screen and has agreed when asked
 - `--keep` keep the screen's orientation and size as they are: no rebuild and no fitting it to the app (also when the app is not on it yet); an existing page of it is brought back. Not with --landscape/--portrait/--restart
 - `--async` do not wait for it: returns a task id at once, fetch the result later with task <id> (for long operations or short connection timeouts)
@@ -223,7 +224,7 @@ scope: `look`
 
 ### `apps [keyword]`
 
-installed apps and packages.
+installed apps and packages. A dual app (the phone's clone of an app) is listed as package@user; use that name everywhere an app is named.
 
 scope: `look`
 
@@ -344,7 +345,7 @@ scope: `look`
 | `APP_READ_ONLY` | `ask_user` | The user set this app to read-only: you may look, scroll and go back, not tap / type / swipe. |
 | `USER_TAKEOVER` | `ask_user` | The user is operating the screen. Stop, tell the user, and wait for the hand-back (events --wait for handback); the screen and its page stay, don't release or launch again. |
 | `THERMAL_STOP` | `ask_user` | Overheating stopped background work. Do not retry; it resumes by itself after cooling, see thermal.retry_after_s or check status later. |
-| `USER_STOPPED` | `ask_user` | The user pressed "Stop AI". Everything is refused and only the user can lift it; pass on the line that says how. |
+| `USER_STOPPED` | `ask_user` | The user pressed "Stop agent". Everything is refused and only the user can lift it; pass on the line that says how. |
 | `CONTROL_CHANGED` | `look` | The user took over, stopped or handed back the screen after this command arrived: the screen it was planned for may be gone, and the rest of its actions were not done. Look with act (no steps), then send what is needed for what you see. |
 | `REREAD_REQUIRED` | `look` | The user just had the screen and the page may have changed; this was not done. Refused only this once: look with act (no steps), then send it again. |
 | `HOST_RESTARTED` | `look` | The Agent-VScreen process restarted and the last task was cut off. This reply is the screen now; don't assume earlier steps completed. |
@@ -364,7 +365,8 @@ scope: `look`
 | `CREATE_FAILED` | `ask_user` | The screen could not be created. status says why. |
 | `STALE_SCREEN` | `look` | This action was meant for an older screen that has been rebuilt. |
 | `NOT_SUPPORTED` | `ask_user` | This phone cannot do this (the screen service is unavailable). See degraded in status. |
-| `INPUT_FAILED` | `look` | The system did not accept the injected input. |
+| `INPUT_FAILED` | `look` | The system did not accept the injected input; nothing was done. |
+| `INPUT_UNKNOWN` | `look` | The input was sent, but only part of it is known to have arrived, or no answer came back. It may have worked. Look at the screen before you decide; sending it again could do it twice. |
 | `INPUT_BLOCKED_SCREEN_OFF` | `ask_user` | While the phone screen is off, the system blocks touch input on the background display. Use text-based tap, scroll, or typing instead, or ask the user to set 'When screen is off' to 'Wake when needed' in Settings, or turn the screen on. |
 | `APP_NOT_FOUND` | `fix_command` | No launch entry for this package. |
 | `APP_NOT_SUPPORTED` | `fix_command` | This app cannot open on the background screen (e.g. Agent-VScreen itself). |

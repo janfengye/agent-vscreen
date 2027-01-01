@@ -22,7 +22,7 @@
 Agent-VScreen opens and drives other apps on an invisible virtual display so your main screen stays untouched. A small floating window shows what the AI is doing and lets you take over or stop it at any moment. Model-agnostic and works over the `vscreen` CLI, MCP, or plain HTTP.
 
 <!-- version:start -->
-- Version on `main`: 2.1.1 (versionCode 126) · [Latest stable APK](https://github.com/kilolonion/agent-vscreen/releases/latest) · [All releases / betas](https://github.com/kilolonion/agent-vscreen/releases)
+- Version on `main`: 2.1.2-beta1 (versionCode 127) · [Latest stable APK](https://github.com/kilolonion/agent-vscreen/releases/latest) · [All releases / betas](https://github.com/kilolonion/agent-vscreen/releases)
 <!-- version:end -->
 - Requirements: Android 11+ (arm64, Android 14+ recommended) · Package `com.kilon.agentvscreen` · Privileges: [Shizuku](https://shizuku.rikka.app/) / compatible forks or Root
 
@@ -31,7 +31,7 @@ Agent-VScreen opens and drives other apps on an invisible virtual display so you
 - **True background execution**: opens apps, taps, swipes, types, presses keys, and verifies every step on an isolated virtual display without taking over adb or wireless debugging.
 - **Clear perception & timeline**: merges read-only accessibility with on-device OCR (PP-OCRv6 / ML Kit), reports screen changes and transient popups between turns, and supports zoom, replay, paged collection, and background watches.
 - **Human-in-the-loop control**: color-coded floating window shows who owns the screen; hold 0.5s to take over or stop in one tap; supports pointing questions (`ask`), recorded lessons (`teach`), and main-screen handoffs for passwords/codes (`handoff`).
-- **Per-agent permissions & strong confirmation**: each agent gets its own token and 6-row permission table (Look only / Steady / Easy / Full), apps can be blocked or read-only, and payments or high-risk actions require biometric/PIN confirmation on the phone.
+- **Per-agent permissions & strong confirmation**: each agent gets its own token and 6-row permission table (View only / Steady / Easy / Full), apps can be blocked or read-only, and payments or high-risk actions require biometric/PIN confirmation on the phone.
 - **Any agent, any model**: anything speaking CLI, MCP, or HTTP can connect; the app itself calls no model for them.
 - **Realtime control** (experimental): sign in with ChatGPT and let OpenAI Skydive watch the background screen as video and drive it live, by text or by voice, and correct it while it works. It needs ChatGPT Pro (outside the EEA, the UK and Switzerland) or Business Premium. It uses an unpublished interface that may stop working; the screen (and your voice) goes to OpenAI only while a session runs. You can go on with an earlier conversation, and your agents can hand it whole tasks (`vscreen live`).
 
