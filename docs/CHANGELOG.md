@@ -2,6 +2,26 @@
 
 Full release history follows newest first. See also [GitHub Releases](https://github.com/kilolonion/agent-vscreen/releases) and [中文版本记录](CHANGELOG.zh-CN.md).
 
+## 2.1.2-beta2 (versionCode 128)
+
+A test version. It adds a command for watching videos and connections over the local network, and fixes the floating window standing still while a task runs. Installs over 2.1.2-beta1; the first start replaces a running screen service.
+
+### New
+
+- **Watching a video**: with the new `video` command the phone plays it, takes the pictures and answers once. Without an argument it samples the whole video and returns its length with the picture and words of each part; `video 1:20-1:40` watches a stretch and returns its scenes in one sheet and the subtitles with their times; `video seek 1:20` goes to one moment. Stretches of 30 s or more play at 2x by default, and `--every 0.2s` takes pictures at a fixed interval for fast movement. The video is paused afterwards.
+- Seeking and pausing go through the system's media session, or the progress bar where an app keeps none. `video 20s` films any moving page without a player. Speech is not recognised yet.
+- **Connecting over the local network**: devices on the same Wi-Fi, wired network or phone hotspot can connect. It is off by default and never listens on the mobile network. The connection is encrypted with the phone's own key. The setup message contains its fingerprint, so the computer accepts this phone and no other device, from the download of the command on. Requests must be signed. MCP clients support neither; use Tailscale for them.
+- **No new setup after a change of network**: the command line keeps the addresses the phone has given and switches by itself when the current one does not answer. In a network never used before it looks for the phone there. Where that fails, for example because the router keeps devices apart, tap "Update the agent's address" on the local network page and send the agent the one line it copies; it holds no token.
+- Before a command goes to a phone elsewhere, the command line verifies who answers, so a device that has taken over the old address does not receive it.
+- The local network page has a step-by-step setup guide. Local addresses say whether they belong to Wi-Fi, a wired network or the phone hotspot.
+- A new agent can be given any of the open networks. `status` lists their addresses under `networks`.
+
+### Performance
+
+- The floating window and the edge tab no longer stand still for one to several seconds while a task runs: the glow of the border was redrawn at the display's refresh rate, about 100 frames a second. It now has 12, and the edge tab is not redrawn at all, which also reduces heat and battery use.
+- Reading a page with a video or an animation on it takes less time.
+- Diagnostics list how long each stage of reading the screen took.
+
 ## 2.1.2-beta1 (versionCode 127)
 
 A test version. It rebuilds how input, connections and accessibility are managed, and adds support for dual apps. Installs over 2.1.1; the first start replaces a running screen service.

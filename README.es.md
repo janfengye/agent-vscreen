@@ -22,7 +22,7 @@
 Agent-VScreen abre y controla otras apps en una pantalla en segundo plano invisible, sin ocupar tu pantalla principal. Una pequeña ventana flotante muestra lo que hace la IA y te permite tomar el control o detenerla en cualquier momento. Independiente del modelo: funciona con la CLI `vscreen`, MCP o HTTP simple.
 
 <!-- version:start -->
-- Versión en `main`: 2.1.2-beta1 (versionCode 127) · [Último APK estable](https://github.com/kilolonion/agent-vscreen/releases/latest) · [Todas las versiones / betas](https://github.com/kilolonion/agent-vscreen/releases)
+- Versión en `main`: 2.1.2-beta2 (versionCode 128) · [Último APK estable](https://github.com/kilolonion/agent-vscreen/releases/latest) · [Todas las versiones / betas](https://github.com/kilolonion/agent-vscreen/releases)
 <!-- version:end -->
 - Requisitos: Android 11+ (arm64, se recomienda Android 14+) · Paquete `com.kilon.agentvscreen` · Privilegios: [Shizuku](https://shizuku.rikka.app/) / bifurcaciones compatibles o Root
 
@@ -83,7 +83,7 @@ Abre **Conectar › Conectar un agente nuevo**, elige dónde se ejecuta el agent
 | Modo | Métodos de conexión | Notas |
 |---|---|---|
 | **Este teléfono** (predeterminado) | CLI `vscreen` / MCP / HTTP / [Operit ToolPkg](integrations/operit/) | Escucha solo en `127.0.0.1:18765`; no es accesible desde fuera del teléfono |
-| **Remoto privado** | Tailscale integrado (recomendado, compatible con Headscale) / aplicación Tailscale / SSH | Solo en tu red de Tailscale; las solicitudes remotas no integradas deben estar firmadas de forma predeterminada |
+| **Remoto privado** | Tailscale integrado (recomendado, compatible con Headscale) / aplicación Tailscale / red local / SSH | Solo en tu red de Tailscale; las solicitudes remotas no integradas deben estar firmadas de forma predeterminada |
 | **En la nube (MCP público)** (desactivado de forma predeterminada) | Tailscale Funnel / Cloudflare Tunnel / ngrok + OAuth 2.1 | Tarjeta de vinculación en el teléfono (muestra el código de vinculación y la dirección de origen; biometría o PIN); `system` nunca se expone; se desactiva automáticamente tras 24 h sin solicitudes autenticadas |
 
 Para todos los detalles del protocolo, los límites de seguridad, la lista de capacidades y las limitaciones conocidas, consulta [API.md](API.md).

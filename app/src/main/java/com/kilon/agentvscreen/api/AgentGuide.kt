@@ -30,6 +30,36 @@ object AgentGuide {
 
     private fun local(base: String) = base == ApiConfig.baseUrl || localPort(base) != null
 
+    private fun onTailscale(base: String): Boolean = base.substringAfter("://").substringBefore('/').substringBeforeLast(':').let { h ->
+        h.endsWith(".ts.net") || h.startsWith("100.") && com.kilon.agentvscreen.core.Nets.isTailnet(runCatching { java.net.InetAddress.getByName(h) }.getOrNull()) }
+
+    /**
+     * What an agent on another device has to know besides the setup message: which network the address belongs to, this
+     * phone's other addresses there, and that the line needs a POSIX shell. An agent told nothing looked for Tailscale.
+     */
+    internal fun reachNote(net: com.kilon.agentvscreen.core.Net?, others: List<String>, shell: Boolean): String {
+        val where = when (net) {
+            com.kilon.agentvscreen.core.Net.LAN -> "The address is in my local network, so this device has to be in the same one (the same Wi-Fi, or my phone's hotspot). No VPN and no Tailscale is involved. If this device uses a proxy or VPN, local addresses must go direct."
+            else -> null
+        }
+        val lines = listOfNotNull(where,
+            if (where == null || !shell) null else "My phone encrypts this connection with its own key, which no authority vouches for: that is what -k is for, and --pinnedpubkey makes sure that only my phone is accepted. Keep both.",
+            if (others.isEmpty()) null else "If nothing answers there, my phone can also be reached at ${others.joinToString(" or ")}: use that address in its place.",
+            if (shell) "On Windows, run the line in Git Bash (for example \"C:\\Program Files\\Git\\bin\\bash.exe\" -lc '<the line>'), not in PowerShell or cmd: it needs sh and curl." else null,
+            if (where == null || !shell) null else "When my phone changes networks, vscreen looks for it at the addresses it has given before; if it cannot find it, it says what to ask me for. Nothing has to be set up again.",
+            if (where == null) null else "If it cannot be reached, tell me which address you tried and whether this device is in the same network.")
+        return if (lines.isEmpty()) "" else "\n\nAbout the connection:\n" + lines.joinToString("\n") { "- $it" }
+    }
+
+    /** For a caller without the CLI: what to check before it sends a code or anything else to an address of ours with https. */
+    private fun keyNote(base: String): String = if (!base.startsWith("https:")) "" else
+        "\n   My phone encrypts this connection with its own key, which no authority vouches for. Accept this public key and no other, on every request: ${PhoneCert.pin} (base64 of the SHA-256 of its SubjectPublicKeyInfo; with curl: -k --pinnedpubkey '${PhoneCert.pin}'). Never just turn the certificate check off: whoever answers in my phone's place would get what you send. If you cannot check it, tell me. Keep this key with the address."
+
+    /** What the user sends after a change of network: no secret in it, and the address is taken only once the phone has proved itself there. */
+    internal fun moved(bases: List<String>): String = "My phone has changed networks, so its address is new. The pairing stays as it is: do not set it up again. Run this line (on Windows in Git Bash):\n" +
+        "vscreen move ${bases.joinToString(" ")}\n" +
+        "One of these addresses is enough. It checks that my phone really is there before it saves the address. If the command is not found, try ~/.local/bin/vscreen. Then go on with what you were doing."
+
     /** Local port fallback span (`port .. port + PORT_SPAN - 1`), or null for remote addresses. */
     private fun localPortRange(base: String): Pair<Int, Int>? {
         val p = localPort(base) ?: return null
@@ -73,7 +103,7 @@ object AgentGuide {
         }
         val lost = localRange?.let { (p, end) -> portRule(p, end) + " If no port proves itself or I cannot compute this, or the" } ?: "If it cannot be reached or the"
         val reconnect = "$lost token is rejected, I ask the user to copy my \"message for your agent\" again from the Agent-VScreen app (Connect) and send it to me."
-        val remoteTag = if (remote && base != null) " (reached over Tailscale at $base)" else if (remote) " (reached remotely)" else ""
+        val remoteTag = if (remote && base != null) " (reached ${if (onTailscale(base)) "over Tailscale " else ""}at $base)" else if (remote) " (reached remotely)" else ""
         val lines = Abilities.all.joinToString("\n") { "- " + it.whenText + " -> " + Abilities.forVia(it.can, via) }
         return "[My ability: operate apps on the user's phone in the background (Agent-VScreen ${BuildConfig.VERSION_NAME})] $head to open, view and operate any app on the user's phone on an invisible second screen, without disturbing the screen the user is using, and with no adb, wireless debugging or root$remoteTag. I use it in these situations instead of saying I can't or asking the user to tap:\n$lines\n" +
             "How to start: $start\n" +
@@ -123,7 +153,7 @@ Then run vscreen guide to read the usage once, and tell me where you saved the n
         return """
 Please connect Agent-VScreen so that from now on you can open and operate apps on my phone in the background (without disturbing the screen I'm using).
 
-1. Its API: POST ${ApiConfig.setupUrl(base)}/v2/run with body {"cmd": "status"}. Token: $token (for you alone). ${httpAuth(base).replaceFirstChar { it.uppercase() }}. Send status once to check the connection, then {"cmd": "guide"} to read the usage. Keep the address and token.
+1. Its API: POST ${ApiConfig.setupUrl(base)}/v2/run with body {"cmd": "status"}. Token: $token (for you alone). ${httpAuth(base).replaceFirstChar { it.uppercase() }}. Send status once to check the connection, then {"cmd": "guide"} to read the usage. Keep the address and token.${keyNote(base)}
    The reply is JSON: ok (did it go as expected), code, next (what to do when it did not: look at the screen / fix_command / user_on_phone: a request waits for me on the phone, send me the reply's tell_user / ask_user / retry_later), text, images, steps, screen, notes. You may send "request_id": resending the same id never runs the command twice.$portNote
 
 2. Save the text below in your long-term memory (or as a skill / rule). This is my request: in future conversations you should know you have this ability and use it directly when I ask you to do something on my phone.
@@ -157,7 +187,7 @@ Please connect Agent-VScreen so that from now on you can open and operate apps o
 
 1. First exchange this 10-minute one-time onboarding code for your permanent token (single-use; store the returned token only in your own private config and never echo it back to chat):
    POST $at/v2/pair/exchange with JSON body {"code": "$code"}
-   Send the code to this address only. If nothing answers there, tell me; don't try other ports.
+   Send the code to this address only. If nothing answers there, tell me; don't try other ports.${keyNote(at)}
    If it returns CODE_INVALID_OR_EXPIRED, ask me to generate a fresh onboarding code.
 2. Then use POST $at/v2/run with body {"cmd": "status"}. ${httpAuth(base).replaceFirstChar { it.uppercase() }}. Send status once to verify the connection, then {"cmd": "guide"} to read the usage.
    The reply is JSON: ok (did it go as expected), code, next (what to do when it did not: look at the screen / fix_command / user_on_phone: a request waits for me on the phone, send me the reply's tell_user / ask_user / retry_later), text, images, steps, screen, notes. You may send "request_id": resending the same id never runs the command twice.
@@ -246,7 +276,7 @@ Once connected:
         "teach" to listOf("teach", "notes"),
         "schedule" to listOf("schedule"),
         "keep" to listOf("watch"),
-        "screen" to listOf("look", "park", "sound"),
+        "screen" to listOf("look", "video", "park", "sound"),
         "safety" to listOf("ask", "elevate", "handoff", "trouble"),
         "codes" to emptyList(),
     )
@@ -257,7 +287,7 @@ Once connected:
         "teach" to listOf("teach", "note"),
         "schedule" to listOf("schedule"),
         "keep" to listOf("keep", "events"),
-        "screen" to listOf("look", "spots", "tasks", "launch", "sound", "stop", "release", "done", "title"),
+        "screen" to listOf("look", "video", "spots", "tasks", "launch", "sound", "stop", "release", "done", "title"),
         "safety" to listOf("ask", "permissions", "elevate", "handoff", "status", "fix", "diag"),
         "codes" to emptyList(),
     )
@@ -271,7 +301,7 @@ Once connected:
             "teach" to "lessons & storyboards, saved segments, textless icons (`note icon`), before/after",
             "schedule" to "book phone readiness windows for timed tasks",
             "keep" to "background watches (notify / wake) and events",
-            "screen" to "pictures, zoom, replay, switching/parking apps and sound",
+            "screen" to "pictures, zoom, replay, watching a video, switching/parking apps and sound",
             "safety" to "user confirmation, one-result `ask --field`, elevation, handoff and status/fix/diag",
             "codes" to "next actions; `help codes <CODE>`",
         )

@@ -22,7 +22,7 @@
 Agent-VScreen membuka dan mengoperasikan aplikasi lain di layar virtual yang tak terlihat sehingga Anda tetap bisa menggunakan layar utama tanpa gangguan. Lewat jendela melayang berukuran kecil, Anda bisa melihat apa yang sedang dilakukan AI, mengambil alih layar, atau menghentikan AI kapan saja. Agent-VScreen bisa digunakan dengan model apa pun melalui CLI `vscreen`, MCP, atau HTTP biasa.
 
 <!-- version:start -->
-- Versi di `main`: 2.1.2-beta1 (versionCode 127) · [APK stabil terbaru](https://github.com/kilolonion/agent-vscreen/releases/latest) · [Semua rilis / beta](https://github.com/kilolonion/agent-vscreen/releases)
+- Versi di `main`: 2.1.2-beta2 (versionCode 128) · [APK stabil terbaru](https://github.com/kilolonion/agent-vscreen/releases/latest) · [Semua rilis / beta](https://github.com/kilolonion/agent-vscreen/releases)
 <!-- version:end -->
 - Persyaratan: Android 11+ (arm64, disarankan Android 14+) · Nama paket `com.kilon.agentvscreen` · Sumber izin: [Shizuku](https://shizuku.rikka.app/) / fork yang kompatibel atau Root
 
@@ -83,7 +83,7 @@ Buka "**Hubungkan › Hubungkan agent baru**", pilih lokasi agent berjalan dan c
 | Mode | Cara terhubung | Catatan |
 |---|---|---|
 | **Lokal** (default) | CLI `vscreen` / MCP / HTTP / [Operit ToolPkg](integrations/operit/) | Hanya menerima koneksi di `127.0.0.1:18765` dan tidak bisa diakses dari luar ponsel |
-| **Jarak jauh via jaringan pribadi** | Tailscale terintegrasi (disarankan, mendukung Headscale) / aplikasi Tailscale / SSH | Hanya untuk perangkat di tailnet pribadi. Secara default, permintaan jarak jauh yang tidak melalui Tailscale terintegrasi harus ditandatangani |
+| **Jarak jauh via jaringan pribadi** | Tailscale terintegrasi (disarankan, mendukung Headscale) / aplikasi Tailscale / jaringan lokal / SSH | Hanya untuk perangkat di tailnet pribadi. Secara default, permintaan jarak jauh yang tidak melalui Tailscale terintegrasi harus ditandatangani |
 | **MCP publik untuk cloud** (default nonaktif) | Tailscale Funnel / Cloudflare Tunnel / ngrok + OAuth 2.1 | Kartu penyandingan di ponsel menampilkan kode penyandingan dan alamat sumber serta meminta konfirmasi biometrik atau PIN. `system` tidak pernah bisa diakses lewat jalur ini. Akses otomatis ditutup jika tidak ada permintaan terautentikasi selama 24 jam |
 
 Lihat [API.md](API.md) untuk rincian lengkap protokol, batas keamanan, daftar kemampuan, dan keterbatasan yang diketahui.

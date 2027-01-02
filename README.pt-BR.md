@@ -22,7 +22,7 @@
 O Agent-VScreen abre e opera outros apps em uma tela virtual invisível, sem interferir no uso da tela principal. Uma pequena janela flutuante mostra o que a IA está fazendo e permite assumir o controle ou parar o agente a qualquer momento. Funciona com qualquer modelo e aceita comandos pela CLI `vscreen`, via MCP ou diretamente por HTTP.
 
 <!-- version:start -->
-- Versão na `main`: 2.1.2-beta1 (versionCode 127) · [APK estável mais recente](https://github.com/kilolonion/agent-vscreen/releases/latest) · [Todas as versões / betas](https://github.com/kilolonion/agent-vscreen/releases)
+- Versão na `main`: 2.1.2-beta2 (versionCode 128) · [APK estável mais recente](https://github.com/kilolonion/agent-vscreen/releases/latest) · [Todas as versões / betas](https://github.com/kilolonion/agent-vscreen/releases)
 <!-- version:end -->
 - Requisitos: Android 11 ou superior (arm64, recomenda-se Android 14 ou superior) · Pacote `com.kilon.agentvscreen` · Privilégios: [Shizuku](https://shizuku.rikka.app/) / forks compatíveis ou Root
 
@@ -83,7 +83,7 @@ Abra **Conectar › Conectar um novo agente**, escolha onde o agente é executad
 | Modo | Formas de conexão | Notas |
 |---|---|---|
 | **Local** (padrão) | CLI `vscreen` / MCP / HTTP / [Operit ToolPkg](integrations/operit/) | Escuta apenas em `127.0.0.1:18765`. Não aceita conexões de fora do celular. |
-| **Acesso remoto privado** | Tailscale integrado (recomendado, compatível com Headscale) / app Tailscale / SSH | Acesso limitado à tailnet privada. Por padrão, as chamadas remotas que não usam o Tailscale integrado exigem solicitações assinadas. |
+| **Acesso remoto privado** | Tailscale integrado (recomendado, compatível com Headscale) / app Tailscale / rede local / SSH | Acesso limitado à tailnet privada. Por padrão, as chamadas remotas que não usam o Tailscale integrado exigem solicitações assinadas. |
 | **MCP público na nuvem** (desativado por padrão) | Tailscale Funnel / Cloudflare Tunnel / ngrok + OAuth 2.1 | O cartão de pareamento no celular mostra o código de pareamento e o endereço de origem e exige confirmação por biometria ou PIN. O recurso `system` nunca fica exposto. O acesso é desativado automaticamente após 24 horas sem solicitações autenticadas. |
 
 Consulte [API.md](API.md) para ver a descrição completa do protocolo, os limites de segurança, a lista de recursos e as limitações conhecidas.

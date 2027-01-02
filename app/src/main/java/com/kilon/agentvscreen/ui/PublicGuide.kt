@@ -84,10 +84,10 @@ fun PublicGuidePage(channelKey: String) {
     }
 }
 
-private data class Btn(val label: String, val run: () -> Unit)
+internal data class Btn(val label: String, val run: () -> Unit)
 
 /** An annotated screenshot of the third-party page a step happens on; the numbers drawn on it are explained in [caption]. */
-private data class Shot(@DrawableRes val res: Int, val caption: String)
+internal data class Shot(@DrawableRes val res: Int, val caption: String)
 
 /**
  * 2.0.0-beta13 (rainbow: the text alone did not get them to the right page): a step can carry an annotated
@@ -127,7 +127,7 @@ private fun Buttons(list: List<Btn>) {
  * service has one) and [docs] the official documentation section for it, so no step has to be found from words alone.
  */
 @Composable
-private fun Step(n: Int, title: String, body: String, code: String? = null, codeLabel: String = "", buttons: List<Btn> = emptyList(),
+internal fun Step(n: Int, title: String, body: String, code: String? = null, codeLabel: String = "", buttons: List<Btn> = emptyList(),
                  field: (@Composable () -> Unit)? = null, after: List<Btn> = emptyList(), shots: List<Shot> = emptyList(), docs: String? = null) {
     val open = openUrl()
     val host = LocalHost.current
@@ -189,14 +189,14 @@ private fun backToPublic(): Btn {
 }
 
 @Composable
-private fun Problem(title: String, fix: String) {
+internal fun Problem(title: String, fix: String) {
     var expanded by rememberSaveable { mutableStateOf(false) }
     BasicComponent(title = title, summary = if (expanded) fix else null,
         endActions = { Value(if (expanded) "−" else "+") }, onClick = { expanded = !expanded })
 }
 
 @Composable
-private fun openUrl(): (String) -> Unit {
+internal fun openUrl(): (String) -> Unit {
     val ctx = LocalContext.current
     return { url -> runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } }
 }
@@ -247,8 +247,8 @@ private fun TailscaleSteps() {
     val open = openUrl()
     Group(tr(S.public_guide_steps)) {
         Step(1, tr(S.public_guide_sign_in_to_the_built),
-            tr(S.public_guide_in_connect_other_devices_tailscale),
-            buttons = listOf(Btn(tr(S.public_guide_open_tailscale_settings)) { nav.go(Route.Remote) }))
+            tr(S.public_guide_in_connect_other_devices),
+            buttons = listOf(Btn(tr(S.public_guide_open_tailscale_settings)) { nav.go(Route.Networks(Network.TAILSCALE.key)) }))
         Step(2, tr(S.public_guide_turn_on_https_certificates),
             tr(S.public_guide_open_dns_settings_goes_straight),
             buttons = listOf(Btn(tr(S.public_guide_open_dns_settings)) { open(PublicAccess.ADMIN_DNS_URL) }),

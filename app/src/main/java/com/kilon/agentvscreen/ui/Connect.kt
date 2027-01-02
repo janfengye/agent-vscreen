@@ -10,8 +10,6 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.verticalScroll
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.Icon
-import android.content.Intent
-import android.net.Uri
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -22,6 +20,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
@@ -58,6 +57,7 @@ import com.kilon.agentvscreen.host.HostService
 import com.kilon.agentvscreen.host.ServiceControl
 import com.kilon.agentvscreen.host.Tailnet
 import com.kilon.agentvscreen.host.Tailnet.Phase as TsPhase
+import com.kilon.agentvscreen.host.label
 import com.kilon.agentvscreen.tr
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -73,34 +73,9 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 /*
  * 1.4 接入 agent: two questions (where the agent runs, how it connects), one button that copies the message,
- * then the raw pieces for people who want them. 远程连接 is its own page: the Tailscale phase, its one action,
+ * then the raw pieces for people who want them. 其他设备 is its own page (Networks.kt): the Tailscale phase, its one action,
  * and the advanced options in a sheet. No toasts: feedback goes through the snackbar (host.say).
  */
-
-/** The address an agent on another device uses; kept through short gaps so what the user copies does not flip back. */
-@Composable
-private fun rememberRemoteBase(mode: Tailnet.Mode): String? {
-    val ts by Tailnet.status.collectAsState()
-    var sysEndpoint by remember { mutableStateOf<Pair<String?, Int>>(null to 0) }
-    LaunchedEffect(Unit) {
-        while (true) {
-            val srv = HostService.server
-            sysEndpoint = srv?.tailAddress to (srv?.tailBoundPort ?: 0)
-            delay(1_000)
-        }
-    }
-    val live = when (mode) {
-        Tailnet.Mode.BUILTIN -> ts.ip?.takeIf { ts.loggedIn }?.let { "http://$it:${ApiConfig.port}" }
-        Tailnet.Mode.SYSTEM -> sysEndpoint.first?.let { ip ->
-            val p = sysEndpoint.second.takeIf { it > 0 } ?: ApiConfig.port
-            "http://$ip:$p"
-        }
-        else -> null
-    }
-    var last by remember(mode) { mutableStateOf<String?>(null) }
-    if (live != null && live != last) last = live
-    return live ?: last
-}
 
 @Composable
 fun ConnectPage(tab: Boolean = false, bottom: androidx.compose.ui.unit.Dp = 0.dp) {
@@ -164,17 +139,13 @@ fun ConnectPage(tab: Boolean = false, bottom: androidx.compose.ui.unit.Dp = 0.dp
                 onClick = { editPort = true },
             )
             ArrowPreference(
-                title = tr(S.connect_other_devices_tailscale),
+                title = tr(S.connect_other_devices),
                 startAction = { SettingsIconBadge(Icons.Outlined.Hub) },
-                summary = when (ApiConfig.tailnetMode) {
-                    Tailnet.Mode.OFF -> tr(S.connect_off)
-                    Tailnet.Mode.SYSTEM -> tr(S.connect_external_tailscale_app)
-                    Tailnet.Mode.BUILTIN -> when (Tailnet.phase(ctx)) {
-                        TsPhase.CONNECTED -> tr(S.connect_connected_3)
-                        TsPhase.SERVICE_OFF -> if (svcState == ServiceControl.State.BLOCKED) tr(S.overview_service_off) else tr(S.connect_on_demand)
-                        else -> Tailnet.line(ctx)
-                    }
-                },
+                summary = (listOfNotNull(if (ApiConfig.tailnetMode != Tailnet.Mode.BUILTIN) null else when (Tailnet.phase(ctx)) {
+                    TsPhase.CONNECTED -> "Tailscale"
+                    TsPhase.SERVICE_OFF -> if (svcState == ServiceControl.State.BLOCKED) tr(S.overview_service_off) else "Tailscale · " + tr(S.connect_on_demand)
+                    else -> Tailnet.line(ctx)
+                }) + ApiConfig.nets.map { it.label }).joinToString(" · ").ifEmpty { tr(S.connect_off) },
                 onClick = { nav.go(Route.Remote) },
             )
             val pubChannel by com.kilon.agentvscreen.host.PublicAccess.channelFlow.collectAsState()
@@ -322,14 +293,20 @@ fun NewAgentPage() {
     val ts by Tailnet.status.collectAsState()
     val pubEnabled by com.kilon.agentvscreen.host.PublicAccess.enabledFlow.collectAsState()
     var mode by remember { mutableStateOf(ApiConfig.tailnetMode) }
-    LaunchedEffect(Unit) { while (true) { mode = ApiConfig.tailnetMode; delay(1_000) } }
-    val remoteBase = rememberRemoteBase(mode)
-    val remoteReady = where == 1 && remoteBase != null
+    var nets by remember { mutableStateOf(ApiConfig.nets) }
+    LaunchedEffect(Unit) { while (true) { mode = ApiConfig.tailnetMode; nets = ApiConfig.nets; delay(1_000) } }
+    val ways = rememberRemoteWays(mode, nets)
+    var wayBase by rememberSaveable { mutableStateOf<String?>(null) }
+    val way = chosenWay(ways, wayBase)
+    val remoteReady = where == 1 && way != null
+    // MCP clients neither sign nor check this phone's own key.
+    val noMcp = where == 1 && way?.net == com.kilon.agentvscreen.core.Net.LAN
+    if (noMcp && how == 1) how = 0
     val pubChannel by com.kilon.agentvscreen.host.PublicAccess.channelFlow.collectAsState()
     val cfCfg by com.kilon.agentvscreen.host.Cloudflared.config.collectAsState()
     val ngCfg by com.kilon.agentvscreen.host.Ngrok.config.collectAsState()
     val cloudUrl = remember(ts.dnsName, pubChannel, cfCfg, ngCfg) { com.kilon.agentvscreen.host.PublicAccess.mcpUrl() }
-    val base = if (where == 1 && remoteBase != null) remoteBase else ApiConfig.baseUrl
+    val base = if (where == 1) way?.base ?: wayBase ?: ApiConfig.baseUrl else ApiConfig.baseUrl
     val canCopyLocal = where == 0 || remoteReady
     val canAdvanceWhere = where == 0 || remoteReady || where == 2
     val canAdvanceHow = if (where == 2) (pubEnabled && !cloudUrl.isNullOrBlank()) else canCopyLocal
@@ -455,16 +432,12 @@ fun NewAgentPage() {
                 onClick = { where = 0 },
             )
             SelectRow(
-                title = tr(S.connect_other_device_tailscale),
+                title = tr(S.connect_other_devices),
                 icon = Icons.Outlined.Devices,
                 summary = tr(S.connect_computer_or_another_phone_over),
                 selected = where == 1,
                 onClick = { where = 1 },
             )
-            if (where == 1) ArrowPreference(title = tr(S.connect_tailscale_connection),
-                startAction = { SettingsIconBadge(Icons.Outlined.Hub) },
-                endActions = { Value(if (remoteReady) tr(S.connect_ready) else tr(S.connect_off), if (remoteReady) Palette.takeover else Palette.stopped) },
-                onClick = { nav.go(Route.Remote) })
             SelectRow(
                 title = tr(S.connect_cloud_public_mcp),
                 icon = Icons.Outlined.Public,
@@ -472,6 +445,14 @@ fun NewAgentPage() {
                 selected = where == 2,
                 onClick = { where = 2 },
             )
+        }
+        if (step == 1 && where == 1) Group(tr(S.connect_network)) {
+            Network.entries.forEach { n ->
+                val found = ways.filter { it.net in n.nets }
+                found.forEach { w -> SelectRow(title = w.name, icon = n.icon, summary = w.base.substringAfter("://"), summaryAlways = true, selected = w === way, onClick = { wayBase = w.base }) }
+                // One that cannot be chosen yet stands beside the others and leads to its own page.
+                if (found.isEmpty()) SelectRow(title = n.label, icon = n.icon, selected = false, goes = networkState(n, mode, nets, found).first, onClick = { nav.go(Route.Networks(n.key)) })
+            }
         }
 
         if (step == 2) {
@@ -489,7 +470,7 @@ fun NewAgentPage() {
                         Triple("MCP", tr(S.connect_mcp_agents_config_and_ability), Icons.Outlined.Extension),
                         Triple("HTTP", tr(S.connect_custom_http_clients_address_token), Icons.Outlined.Http),
                     ).forEachIndexed { i, (t, sub, icon) ->
-                        SelectRow(title = t, icon = icon, summary = sub, selected = how == i, onClick = { how = i })
+                        if (i != 1 || !noMcp) SelectRow(title = t, icon = icon, summary = sub, selected = how == i, onClick = { how = i })
                     }
                 }
                 Group(tr(S.connect_token)) {
@@ -518,7 +499,8 @@ fun NewAgentPage() {
                 onClick = {
                     when (step) {
                         0 -> step = 1
-                        1 -> step = 2
+                        // What was shown as chosen is the choice from here on, tapped or not.
+                        1 -> { if (where == 1) wayBase = way?.base; step = 2 }
                         else -> if (where == 2) step = 3 else confirmAgent()
                     }
                 },
@@ -540,7 +522,7 @@ fun NewAgentPage() {
             }
             val useCode = !cloud && madeIsCode && !staticToken
             val canCopy = if (cloud) pubEnabled else canCopyLocal
-            val message = remember(cloud, url, how, base, tok, useCode) {
+            val message = remember(cloud, url, how, base, tok, useCode, way?.name) {
                 when {
                     cloud -> AgentGuide.onboardPublic(url)
                     how == 1 -> AgentGuide.onboardMcp(base, tok)
@@ -548,12 +530,12 @@ fun NewAgentPage() {
                     useCode -> AgentGuide.onboardWithCode(base, tok)
                     how == 2 -> AgentGuide.onboardHttp(base, tok)
                     else -> AgentGuide.onboard(base, tok)
-                }
+                } + if (where == 1 && way != null) AgentGuide.reachNote(way.net, ways.filter { it !== way && it.net == way.net }.map { it.base }, shell = how == 0) else ""
             }
             fun copyMessage() = host.copy(tr(S.connect_setup_message), message, sensitive = !cloud)
             Group {
                 val method = listOf(tr(S.connect_shell), "MCP", "HTTP")[how]
-                val location = if (where == 0) tr(S.connect_on_this_phone) else "Tailscale"
+                val location = if (where == 0) tr(S.connect_on_this_phone) else way?.name.orEmpty()
                 BasicComponent(title = if (cloud) tr(S.connect_cloud_public_mcp) else tr(S.connect_send_to, want),
                     startAction = { SettingsIconBadge(Icons.Outlined.Link) },
                     summary = if (cloud) pubChannel.title else "$location · $method · ${levelLabel(level)}")
@@ -699,6 +681,11 @@ fun AgentPage(id: String) {
                     )
                 }
             }
+        }
+        // An agent elsewhere: its address of this phone is the one thing that changes with the network.
+        if (token != null && !token.publicOnly && !token.isPending && l.lastRemoteAt > l.lastLocalAt) {
+            val ways = rememberRemoteWays(ApiConfig.tailnetMode, ApiConfig.nets)
+            if (ways.any { it.net == com.kilon.agentvscreen.core.Net.LAN }) Group { MovedRow(ways) }
         }
         AgentNow(id)
         if (token != null) {
@@ -946,7 +933,7 @@ fun InfoCard(color: Color, title: String, body: String = "") {
 
 /** One action under a card: a full-width button, primary or plain. */
 @Composable
-private fun CardAction(text: String, primary: Boolean = true, enabled: Boolean = true, onClick: () -> Unit) =
+internal fun CardAction(text: String, primary: Boolean = true, enabled: Boolean = true, onClick: () -> Unit) =
     PrimaryButton(onClick = onClick, enabled = enabled, modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp), color = if (primary) MiuixTheme.colorScheme.primary else null) {
         Text(text, color = if (primary) MiuixTheme.colorScheme.onPrimary else MiuixTheme.colorScheme.onSurface)
     }
@@ -985,206 +972,6 @@ private fun AgentCard(id: String, l: AgentLedger.Snapshot, showName: Boolean = t
     }
 }
 
-/** 远程连接: off / built-in Tailscale / the Tailscale app on this phone, and what state it is in. */
-@Composable
-fun RemotePage() {
-    val ctx = LocalContext.current
-    val host = LocalHost.current
-    val ts by Tailnet.status.collectAsState()
-    var mode by remember { mutableStateOf(ApiConfig.tailnetMode) }
-    var advanced by remember { mutableStateOf(false) }
-    val remoteBase = rememberRemoteBase(mode)
-    fun switchTo(next: Tailnet.Mode) {
-        if (mode == next) return
-        mode = next
-        ApiConfig.tailnetMode = next
-        HostService.server?.start(ApiConfig.port)
-        Tailnet.sync(ctx.applicationContext)
-    }
-    fun open(url: String) { runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } }
-
-    MiuixPage(tr(S.connect_remote_access)) {
-        HoldServiceWhileShown("remote")
-        Group(tr(S.connect_mode)) {
-            Tailnet.Mode.entries.forEach { option ->
-                val (title, hint, icon) = when (option) {
-                    Tailnet.Mode.OFF -> Triple(S.connect_off_2, S.connect_only_agents_on_this_phone, Icons.Outlined.LinkOff)
-                    Tailnet.Mode.BUILTIN -> Triple(S.connect_built_in_tailscale, S.connect_no_tailscale_app_needed, Icons.Outlined.Hub)
-                    Tailnet.Mode.SYSTEM -> Triple(S.connect_external_tailscale_app, S.connect_uses_the_tailscale_app_already, Icons.Outlined.OpenInNew)
-                }
-                SelectRow(title = tr(title), summary = tr(hint), icon = icon,
-                    selected = mode == option, onClick = { switchTo(option) })
-            }
-        }
-        when (mode) {
-            Tailnet.Mode.BUILTIN -> Group { BuiltinState(ts, host, ::open, ::switchTo) }
-            Tailnet.Mode.SYSTEM -> Group {
-                if (remoteBase == null) ArrowPreference(title = tr(S.connect_no_tailscale_address_yet),
-                    startAction = { SettingsIconBadge(Icons.Outlined.OpenInNew) },
-                    onClick = {
-                        val launch = ctx.packageManager.getLaunchIntentForPackage("com.tailscale.ipn")
-                        if (launch != null) ctx.startActivity(launch) else open("https://tailscale.com/download/android")
-                    })
-                else BasicComponent(title = tr(S.connect_connected_through_the_tailscale_app), summary = remoteBase,
-                    startAction = { Dot(Palette.takeover, 8.dp) },
-                    endActions = { IconButton(onClick = { host.copy(tr(S.connect_address), remoteBase) }) { Icon(MiuixIcons.Copy, tr(S.connect_copy)) } })
-            }
-            else -> {}
-        }
-        if (mode == Tailnet.Mode.BUILTIN && Tailnet.available(ctx)) {
-            Group {
-                ArrowPreference(title = tr(S.connect_advanced), startAction = { SettingsIconBadge(Icons.Outlined.Tune) }, onClick = { advanced = true })
-            }
-        }
-        if (mode != Tailnet.Mode.OFF) Group(tr(S.connect_safety), padded = true) { RemoteSafety() }
-    }
-
-    OverlayBottomSheet(show = advanced, title = tr(S.connect_advanced), onDismissRequest = { advanced = false }) {
-        var key by remember { mutableStateOf("") }
-        var ctl by remember { mutableStateOf(ApiConfig.tailnetControlUrl ?: "") }
-        val problem = ApiConfig.controlUrlProblem(ctl)
-        Column(Modifier.padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                SettingsIconBadge(Icons.Outlined.Dns)
-                AvsField(value = ctl, onValueChange = { ctl = it }, title = tr(S.connect_control_server), placeholder = tr(S.connect_blank_tailscale_s_own))
-            }
-            Text(problem ?: ApiConfig.normalizeControlUrl(ctl)?.let { tr(S.connect_will_use, it) } ?: tr(S.connect_using_tailscale_s_own_server),
-                fontSize = 12.sp, color = if (problem != null) Palette.stopped else MiuixTheme.colorScheme.onSurfaceVariantSummary, modifier = Modifier.padding(horizontal = 12.dp))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                SettingsIconBadge(Icons.Outlined.Key)
-                AvsField(value = key, onValueChange = { key = it }, title = tr(S.connect_auth_key_optional), placeholder = tr(S.connect_instead_of_the_web_login))
-            }
-            Text(tr(S.connect_each_server_keeps_its_own),
-                fontSize = 12.sp, lineHeight = 17.sp, color = MiuixTheme.colorScheme.onSurfaceVariantSummary, modifier = Modifier.padding(horizontal = 12.dp))
-            PrimaryButton(onClick = {
-                if (problem != null) { host.say(problem); return@PrimaryButton }
-                val k = key.trim(); val c = ctl
-                Thread { Tailnet.configure(ctx.applicationContext, c, k) }.start()
-                advanced = false
-                host.say(tr(S.connect_saved_built_in_tailscale_is))
-            }, modifier = Modifier.fillMaxWidth(), color = MiuixTheme.colorScheme.primary) { Text(tr(S.connect_save_and_reconnect), color = MiuixTheme.colorScheme.onPrimary) }
-        }
-    }
-}
-
-/** 1.4.0-beta10: another VPN is on: what it means and the three ways out, the easiest first. */
-@Composable
-private fun VpnGuide(host: AppHost, switchTo: (Tailnet.Mode) -> Unit) {
-    val ctx = LocalContext.current
-    val hasApp = remember { runCatching { ctx.packageManager.getPackageInfo("com.tailscale.ipn", 0); true }.getOrDefault(false) }
-    var how by remember { mutableStateOf(false) }
-    ArrowPreference(title = tr(S.connect_another_vpn_is_active_on), startAction = { SettingsIconBadge(Icons.Outlined.VpnLock) },
-        endActions = { Value(tr(S.connect_how_to)) }, onClick = { how = true })
-    if (hasApp) CardAction(tr(S.connect_external_tailscale_app)) { switchTo(Tailnet.Mode.SYSTEM) }
-    OverlayBottomSheet(show = how, title = tr(S.connect_how_to), onDismissRequest = { how = false }) {
-        Column(Modifier.heightIn(max = 520.dp).verticalScroll(rememberScrollState()).padding(bottom = 24.dp)) {
-            if (hasApp) ArrowPreference(title = tr(S.connect_use_the_tailscale_app_on),
-                startAction = { SettingsIconBadge(Icons.Outlined.OpenInNew) }, summary = tr(S.connect_it_is_installed_open_it),
-                onClick = { how = false; switchTo(Tailnet.Mode.SYSTEM) })
-            BasicComponent(title = tr(S.connect_let_the_vpn_skip_this, if (hasApp) "②" else "①"))
-            Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                listOf(tr(S.connect_open_your_vpn_or_proxy), tr(S.connect_find_per_app_proxy_app),
-                    tr(S.connect_set_agent_vscreen_to_direct), tr(S.connect_return_here_it_connects_automatically)).forEachIndexed { i, t ->
-                    Text("${i + 1}. $t", fontSize = 13.sp, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
-                }
-                LinkButton(onClick = { host.copy(tr(S.connect_package_name), ctx.packageName) }) { Text(tr(S.connect_copy_package_name)) }
-            }
-            BasicComponent(title = tr(S.connect_turn_that_vpn_off_for, if (hasApp) "③" else "②"),
-                summary = tr(S.connect_it_connects_by_itself_turning))
-        }
-    }
-}
-
-/** The built-in node: one phase decides the card (Tailnet.phase), the same word the settings row and agents see. */
-@Composable
-private fun BuiltinState(ts: Tailnet.Status, host: AppHost, open: (String) -> Unit, switchTo: (Tailnet.Mode) -> Unit) {
-    val ctx = LocalContext.current
-    if (!Tailnet.available(ctx)) {
-        BasicComponent(title = tr(S.connect_this_package_has_no_built), summary = tr(S.connect_only_arm64_phones_are_supported))
-        CardAction(tr(S.connect_external_tailscale_app)) { switchTo(Tailnet.Mode.SYSTEM) }
-        return
-    }
-    val phase = Tailnet.phase(ctx)
-    // VPN troubleshooting is relevant only after a failed or stalled connection.
-    var vpnOn by remember { mutableStateOf(Tailnet.throughVpn(ctx)) }
-    LaunchedEffect(Unit) { while (true) { vpnOn = Tailnet.throughVpn(ctx); delay(2_000) } }
-    val loginStalled = (phase == TsPhase.NEEDS_LOGIN || phase == TsPhase.EXPIRED) &&
-        ts.authUrl.isNullOrBlank() && (ts.waitingS >= 15 || !ts.loginError.isNullOrBlank())
-    val vpnTrouble = vpnOn && (loginStalled || phase == TsPhase.UNSTABLE || phase == TsPhase.ERROR)
-    var details by remember { mutableStateOf(false) }
-    var wasOut by remember { mutableStateOf(false) }
-    LaunchedEffect(phase) {
-        if (phase == TsPhase.NEEDS_LOGIN || phase == TsPhase.EXPIRED || phase == TsPhase.NEEDS_APPROVAL) wasOut = true
-        if (phase == TsPhase.CONNECTED && wasOut) { wasOut = false; host.say(tr(S.connect_connected_to_tailscale)) }
-    }
-    val waited = Tailnet.waitedMs()
-    val reason = when {
-        phase == TsPhase.ERROR -> ts.error ?: ts.problem ?: ts.state
-        phase == TsPhase.UNSTABLE -> tr(if (!ts.controlOk) S.connect_control_unreachable else S.connect_relay_unreachable, ts.downS)
-        loginStalled -> if (ts.loginError != null) tr(S.connect_cannot_reach_the_control_server, ts.serverName)
-            else tr(S.connect_no_login_link_yet_waited, ts.waitingS)
-        phase == TsPhase.STARTING && waited > Tailnet.SLOW_MS -> tr(if (ts.loggedIn) S.connect_relay_unreachable else S.connect_control_unreachable, waited / 1000)
-        else -> null
-    }
-    fun retry() {
-        if (loginStalled) Tailnet.login() else Thread { Tailnet.restart(ctx.applicationContext) }.start()
-    }
-    when {
-        vpnTrouble -> VpnGuide(host, switchTo)
-        reason != null -> {
-            BasicComponent(title = tr(S.connect_failed), summary = reason.take(160))
-            CardAction(tr(if (loginStalled) S.connect_get_a_login_link_again else S.public_access_retry), onClick = ::retry)
-        }
-        phase == TsPhase.SERVICE_OFF -> {
-            BasicComponent(title = tr(if (ServiceControl.now(ctx) == ServiceControl.State.BLOCKED) S.overview_service_off else S.tailnet_on_demand_standby))
-            CardAction(tr(S.connect_switch_to_always_running)) { ServiceControl.turnOn(ctx, "tailnet card") }
-        }
-        phase == TsPhase.CONNECTED -> {
-            val address = "http://${ts.dnsName ?: ts.ip ?: ApiConfig.tailnetHostname}:${ApiConfig.port}"
-            Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                DotLine(Palette.takeover, Modifier.weight(1f)) {
-                    Text(tr(S.connect_connected_to_tailscale), fontSize = 15.sp, lineHeight = 22.sp)
-                    Note(address)
-                }
-                IconButton(onClick = { host.copy(tr(S.connect_address), address) }) { Icon(MiuixIcons.Copy, tr(S.connect_copy)) }
-            }
-            val days = if (ts.keyExpiry > 0) ((ts.keyExpiry - System.currentTimeMillis()) / 86_400_000L).toInt() else -1
-            if (days in 0..14) Footnote(tr(S.connect_the_login_expires_in_days, days))
-        }
-        phase == TsPhase.NEEDS_APPROVAL -> BasicComponent(title = tr(S.connect_waiting_for_this_device_to),
-            summary = tr(S.connect_approve_device, ApiConfig.tailnetHostname, if (ts.ownServer) ts.serverName else "login.tailscale.com/admin/machines"))
-        phase == TsPhase.NEEDS_LOGIN || phase == TsPhase.EXPIRED -> {
-            val url = ts.authUrl
-            if (url == null) BasicComponent(title = tr(S.connect_requesting_a_login_link_from, ts.serverName))
-            else {
-                if (phase == TsPhase.EXPIRED) BasicComponent(title = tr(S.connect_tailscale_login_expired_log_in))
-                CardAction(tr(if (ts.ownServer) S.connect_open_the_registration_page else S.connect_log_in_in_the_browser)) { open(url) }
-                CardAction(tr(S.connect_copy_login_link), primary = false) { host.copy(tr(S.connect_login_link), url, sensitive = true) }
-            }
-        }
-        else -> BasicComponent(title = tr(S.connect_connecting_to_tailscale))
-    }
-    ArrowPreference(title = tr(S.connect_connection_details), startAction = { SettingsIconBadge(Icons.Outlined.Hub) },
-        endActions = { if (phase == TsPhase.CONNECTED) Value(tr(S.connect_devices_online, ts.online)) }, onClick = { details = true })
-    OverlayBottomSheet(show = details, title = tr(S.connect_connection_details), onDismissRequest = { details = false }) {
-        Column(Modifier.heightIn(max = 520.dp).verticalScroll(rememberScrollState()).padding(bottom = 24.dp)) {
-            if (reason != null) {
-                BasicComponent(title = reason, summary = ts.loginError ?: ts.health ?: ts.problem)
-                CardAction(tr(S.public_access_retry), primary = false) { details = false; retry() }
-            }
-            BasicComponent(title = tr(S.connect_name), summary = ts.dnsName ?: ApiConfig.tailnetHostname)
-            ts.ip?.let { BasicComponent(title = "IP", summary = it) }
-            ts.user?.let { BasicComponent(title = tr(S.connect_account), summary = it) }
-            BasicComponent(title = tr(S.connect_server), summary = ts.serverName)
-            ts.relay?.let { BasicComponent(title = tr(S.connect_relay), summary = it) }
-            BasicComponent(title = tr(S.connect_dropped_times_in_10_minutes, ts.flaps))
-            ts.lastPeer?.let { BasicComponent(title = tr(S.connect_last_access), summary = it) }
-            if (loginStalled) Note(if (ts.ownServer) tr(S.connect_check_that_the_address_and, ts.control) else tr(S.connect_this_happens_when_the_phone))
-            if (ts.authUrl != null) Note(if (ts.ownServer) tr(S.connect_open_the_registration_page_of, ts.serverName) else tr(S.connect_log_in_with_the_same))
-            if (ts.loggedIn) CardAction(tr(S.connect_log_out_of_tailscale), primary = false) { details = false; Tailnet.logout(ctx) }
-        }
-    }
-}
 
 /** Index of the "one-time code" entry in the new-agent lifetime picker (after the [com.kilon.agentvscreen.api.Tokens.LIFETIMES_MS] entries). */
 private const val ONE_TIME_CHOICE = 4

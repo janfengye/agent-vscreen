@@ -22,7 +22,7 @@
 Agent-VScreen は見えない仮想ディスプレイ上でほかのアプリを開いて操作するため、メイン画面はそのまま使い続けられます。画面に表示されるのは小さなフローティングウィンドウだけで、AI が何をしているかを確認でき、いつでも操作を引き継いだり止めたりできます。特定のモデルやクライアントに依存せず、コマンドライン `vscreen`、MCP、HTTP に対応しています。
 
 <!-- version:start -->
-- `main` ブランチのバージョン：2.1.2-beta1（versionCode 127） · [最新の正式版 APK](https://github.com/kilolonion/agent-vscreen/releases/latest) · [すべてのリリース / ベータ版](https://github.com/kilolonion/agent-vscreen/releases)
+- `main` ブランチのバージョン：2.1.2-beta2（versionCode 128） · [最新の正式版 APK](https://github.com/kilolonion/agent-vscreen/releases/latest) · [すべてのリリース / ベータ版](https://github.com/kilolonion/agent-vscreen/releases)
 <!-- version:end -->
 - 動作環境：Android 11+（arm64、Android 14+ 推奨） · パッケージ名 `com.kilon.agentvscreen` · 権限：[Shizuku](https://shizuku.rikka.app/) / 互換フォーク、または Root
 
@@ -83,7 +83,7 @@ apksigner verify --print-certs downloaded.apk
 | 接続先 | 接続方法 | 説明 |
 |---|---|---|
 | **この端末**（既定） | `vscreen` CLI / MCP / HTTP / [Operit ToolPkg](integrations/operit/) | `127.0.0.1:18765` でのみ待ち受け、端末の外からは接続できません |
-| **プライベートなリモート** | 内蔵 Tailscale（推奨、Headscale 対応）/ Tailscale アプリ / SSH | 自分の tailnet 内の端末のみ。内蔵以外の方法では、既定でリクエストの署名が必要です |
+| **プライベートなリモート** | 内蔵 Tailscale（推奨、Headscale 対応）/ Tailscale アプリ / ローカルネットワーク / SSH | 自分の tailnet 内の端末のみ。内蔵以外の方法では、既定でリクエストの署名が必要です |
 | **クラウド（公開 MCP）**（既定でオフ） | Tailscale Funnel / Cloudflare Tunnel / ngrok + OAuth 2.1 | 端末にペアリング確認カード（ペアリングコードと接続元アドレスを表示、生体認証 / PIN で承認）が出ます。`system` は公開されません。認証済みのリクエストが24時間ないと自動で閉じます |
 
 接続プロトコルの詳細、セキュリティの境界、機能一覧、既知の制限は [API.md](API.md) を参照してください。

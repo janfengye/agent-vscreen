@@ -133,6 +133,7 @@ object Liveness {
             while (ctx.active) {
                 Thread.sleep(1_000)
                 ctx.beat()
+                quiet("Liveness:finder") { app?.let(LanFinder::tick) }
                 val now = SystemClock.uptimeMillis()
                 val gap = now - last - 1_000
                 last = now

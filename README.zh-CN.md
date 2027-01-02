@@ -22,7 +22,7 @@
 Agent-VScreen 在一块看不见的虚拟屏上打开和操作别的应用，你的主屏照常用，不会被打断；屏幕上只有一个悬浮小窗，让你看到 AI 在做什么，随时可以接管或叫停。不绑定任何模型或客户端，支持命令行 `vscreen`、MCP 与 HTTP。
 
 <!-- version:start -->
-- `main` 分支版本：2.1.2-beta1（versionCode 127） · [最新正式版 APK](https://github.com/kilolonion/agent-vscreen/releases/latest) · [全部版本 / 测试版](https://github.com/kilolonion/agent-vscreen/releases)
+- `main` 分支版本：2.1.2-beta2（versionCode 128） · [最新正式版 APK](https://github.com/kilolonion/agent-vscreen/releases/latest) · [全部版本 / 测试版](https://github.com/kilolonion/agent-vscreen/releases)
 <!-- version:end -->
 - 环境：Android 11+（arm64，推荐 Android 14+） · 包名 `com.kilon.agentvscreen` · 特权：[Shizuku](https://shizuku.rikka.app/) / 兼容分支或 Root
 
@@ -83,7 +83,7 @@ apksigner verify --print-certs downloaded.apk
 | 场景 | 连接方式 | 说明 |
 |---|---|---|
 | **本机**（默认） | 命令行 `vscreen` / MCP / HTTP / [Operit ToolPkg](integrations/operit/) | 仅监听 `127.0.0.1:18765`，手机外不可达 |
-| **私有远程** | 内置 Tailscale（推荐，支持 Headscale）/ Tailscale App / SSH | 仅限私有网络内设备，非内置方式默认要求请求签名 |
+| **私有远程** | 内置 Tailscale（推荐，支持 Headscale）/ Tailscale App / 局域网 / SSH | 仅限私有网络内设备，非内置方式默认要求请求签名 |
 | **云端公网 MCP**（默认关闭） | Tailscale Funnel / Cloudflare Tunnel / ngrok + OAuth 2.1 | 手机弹出配对确认卡（显示配对码与来源地址，生物识别/PIN 确认）；永不开放 `system`；24 小时无已认证请求自动关闭 |
 
 完整连接协议、安全边界、能力清单与已知限制见 [API.md](API.md)。

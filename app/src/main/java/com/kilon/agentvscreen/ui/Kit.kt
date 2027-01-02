@@ -32,6 +32,7 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.outlined.HelpOutline
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.runtime.Composable
@@ -103,10 +104,10 @@ fun rememberNow(everyMs: Long = 1000L, time: () -> Long = Clock::wallMs): Long {
     return now
 }
 
-/** A one-line title too long for its room scrolls through in a loop instead of ending in "…"; one that fits stays still. */
+/** A one-line title too long for its room scrolls through twice, then rests at its start; one that fits stays still. Not for ever: see [slowClock]. */
 @Composable
 fun Modifier.scrollIfLong(): Modifier =
-    if (shouldAnimateLook()) this.basicMarquee(iterations = Int.MAX_VALUE, initialDelayMillis = 1500, repeatDelayMillis = 2000, velocity = 28.dp)
+    if (shouldAnimateLook()) this.basicMarquee(iterations = 2, initialDelayMillis = 1500, repeatDelayMillis = 2000, velocity = 28.dp)
     else this
 
 fun Modifier.eatTouches(): Modifier = this.pointerInput(Unit) {
@@ -149,6 +150,10 @@ internal fun SelectRow(
     selected: Boolean,
     icon: ImageVector? = null,
     summary: String? = null,
+    /** The summary tells the choices apart, so it is there before one is made. */
+    summaryAlways: Boolean = false,
+    /** Not a choice yet: says so at the end and leads to the page where it becomes one. */
+    goes: String? = null,
     onClick: () -> Unit,
 ) {
     val c = MiuixTheme.colorScheme
@@ -156,7 +161,7 @@ internal fun SelectRow(
     val color by animateColorAsState(if (selected) c.primary else c.onSurface, tween(180), label = "rowTitle")
     Row(
         Modifier.fillMaxWidth().padding(vertical = 2.dp).clip(RoundedCornerShape(12.dp)).background(bg)
-            .selectable(selected, role = Role.RadioButton, onClick = onClick)
+            .then(if (goes != null) Modifier.clickable(role = Role.Button, onClick = onClick) else Modifier.selectable(selected, role = Role.RadioButton, onClick = onClick))
             .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -165,13 +170,16 @@ internal fun SelectRow(
             Text(title, style = MiuixTheme.textStyles.body1, color = color,
                 fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium)
             if (summary != null) AnimatedVisibility(
-                visible = selected && summary.isNotBlank(),
+                visible = (selected || summaryAlways) && summary.isNotBlank(),
                 enter = fadeIn() + expandVertically(), exit = fadeOut() + shrinkVertically(),
             ) {
                 Text(summary, style = MiuixTheme.textStyles.footnote1, color = c.onSurfaceVariantSummary)
             }
         }
-        Box(Modifier.size(24.dp), contentAlignment = Alignment.Center) {
+        if (goes != null) {
+            Value(goes)
+            Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = c.onSurfaceVariantActions, modifier = Modifier.size(20.dp))
+        } else Box(Modifier.size(24.dp), contentAlignment = Alignment.Center) {
             androidx.compose.animation.AnimatedVisibility(
                 visible = selected, enter = fadeIn() + scaleIn(initialScale = 0.7f),
                 exit = fadeOut() + scaleOut(targetScale = 0.7f),

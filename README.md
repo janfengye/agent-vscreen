@@ -22,7 +22,7 @@
 Agent-VScreen opens and drives other apps on an invisible virtual display so your main screen stays untouched. A small floating window shows what the AI is doing and lets you take over or stop it at any moment. Model-agnostic and works over the `vscreen` CLI, MCP, or plain HTTP.
 
 <!-- version:start -->
-- Version on `main`: 2.1.2-beta1 (versionCode 127) · [Latest stable APK](https://github.com/kilolonion/agent-vscreen/releases/latest) · [All releases / betas](https://github.com/kilolonion/agent-vscreen/releases)
+- Version on `main`: 2.1.2-beta2 (versionCode 128) · [Latest stable APK](https://github.com/kilolonion/agent-vscreen/releases/latest) · [All releases / betas](https://github.com/kilolonion/agent-vscreen/releases)
 <!-- version:end -->
 - Requirements: Android 11+ (arm64, Android 14+ recommended) · Package `com.kilon.agentvscreen` · Privileges: [Shizuku](https://shizuku.rikka.app/) / compatible forks or Root
 
@@ -83,7 +83,7 @@ Open **Connect › Connect a new agent**, pick where the agent runs and how it c
 | Mode | Transports | Notes |
 |---|---|---|
 | **Local** (default) | `vscreen` CLI / MCP / HTTP / [Operit ToolPkg](integrations/operit/) | Listens on `127.0.0.1:18765` only; unreachable off-device |
-| **Private remote** | Built-in Tailscale (recommended, supports Headscale) / Tailscale app / SSH | Private tailnet only; non-built-in remote calls require signed requests by default |
+| **Private remote** | Built-in Tailscale (recommended, supports Headscale) / Tailscale app / local network / SSH | Private tailnet only; non-built-in remote calls require signed requests by default |
 | **Cloud Public MCP** (off by default) | Tailscale Funnel / Cloudflare Tunnel / ngrok + OAuth 2.1 | Pairing card on the phone (shows pairing code and source address, biometric/PIN); `system` never exposed; auto-closes after 24h without authenticated requests |
 
 For full protocol details, security boundaries, ability list, and known limits, see [API.md](API.md).

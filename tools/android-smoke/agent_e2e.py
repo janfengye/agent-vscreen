@@ -11,8 +11,12 @@ refuse the agent until the hand-back, a takeover outlives the agent's turn, and 
 cancelled (no tap reaches the app).
 With the phone off (#158): the screen sleeps between turns, and opening an app wakes it without lighting the phone.
 """
+import base64
+import hashlib
 import json
+import os
 import re
+import ssl
 import subprocess
 import sys
 import threading
@@ -480,10 +484,45 @@ def open_settings(name):
     return s
 
 
+def sdk():
+    return int(shell("getprop", "ro.build.version.sdk") or 0)
+
+
+def phone_off_old():
+    """Before Android 13 no display has a power group of its own: it draws on while the phone is off, but takes no touches
+    (seen on 11), and the system does not say so. That is told; lighting the phone helps where the user allows it."""
+    name = "phone off"
+    before = phone_asleep(name)
+    s = open_settings(name)
+    lit = lambda s: (s.get("keep_screen_on") or {}).get("woke", 0)
+    check(name + ": the phone stays dark", s.get("display_state") == "ON" and s.get("phone_screen_off") is True and lit(s) == lit(before),
+          "%s, lit %s -> %s" % (s.get("display_state"), lit(before), lit(s)))
+    page = lambda r: [e.get("text") for e in (r.get("screen") or {}).get("elements") or []]
+    r = api("act", timeout=60)
+    el = next((e for e in (r.get("screen") or {}).get("elements") or [] if str(e.get("text")).startswith("Connected devices")), {})
+    was = page(r)
+    touch = 'act "tap %s,%s; wait 2s"' % (el.get("x"), el.get("y"))
+    r = api(touch)
+    brief("touched", screen_off_state())
+    check(name + ": a touch that was lost is not called done", r.get("code") == "INPUT_BLOCKED_SCREEN_OFF" or r.get("ok") is True and page(api("act")) != was, why(r))
+    control("screen:wake_when_needed")
+    r = api(touch)
+    s = screen_off_state()
+    brief("touched, phone lit", s)
+    now = page(api("act"))
+    check(name + ": with the phone lit it arrives", r.get("ok") is True and now and now != was and lit(s) > lit(before), "%s -> %s, lit %s -> %s, %s" % (was[:6], now[:6], lit(before), lit(s), why(r)))
+    control("screen:allow_sleep")
+    api("release")
+    shell("input", "keyevent", "KEYCODE_WAKEUP")
+    shell("wm", "dismiss-keyguard")
+
+
 def phone_off():
     """#158: open an app with the phone's screen off, after the system went to sleep between two turns."""
     shell("settings", "put", "global", "stay_on_while_plugged_in", "0")
     shell("settings", "put", "system", "screen_off_timeout", "15000")
+    if sdk() < 33:
+        return phone_off_old()
     lit = lambda s: (s.get("keep_screen_on") or {}).get("woke", 0)
     for name, saving in (("phone off", "on"), ("phone off, no power saving", "off")):
         control("saving:" + saving)
@@ -546,13 +585,16 @@ def sounds(what):
 def muting():
     """#154: apps on the background screen are silent, also where the system keeps no PLAY_AUDIO app-op."""
     run("adb", "install", "-r", "-g", str(APK.parent / "torture-debug.apk"), timeout=240)
-    for way, by in (("app-op", "app_op"), ("route", "route")):
+    # Before Android 13 the list of players does not say whether one is muted, and the shell may not route sound: there
+    # the record of the app-op is what can be seen.
+    old = sdk() < 33
+    for way, by in (("app-op", "app_op"),) if old else (("app-op", "app_op"), ("route", "route")):
         name = "mute by " + way
         shell("setprop", "debug.vscreen.drop_ops", "1" if by == "route" else "0")
         shell("am", "force-stop", TONE)
         tone(True)
         heard, _, n, w = sounds(name + ", before")
-        check(name + ": the tone is heard at first", heard and n > 0, w)
+        check(name + ": the tone is heard at first", (old or heard) and n > 0, w)
         r = api("launch " + TONE, timeout=180)
         check(name + ": launch", r.get("ok") is True, why(r))
         tone(True)  # launch may have started the app anew
@@ -566,7 +608,7 @@ def muting():
         time.sleep(4)
         tone(True)
         heard, how, n, w = sounds(name + ", released")
-        check(name + ": heard again after release", heard and how is None, "heard=%s by=%s players=%d" % (heard, how, n))
+        check(name + ": heard again after release", (old or heard) and how is None, "heard=%s by=%s players=%d" % (heard, how, n))
         r = api("sound mute " + TONE)
         time.sleep(1)
         heard, how, n, w = sounds(name + ", muted by hand")
@@ -583,9 +625,112 @@ def muting():
         r = api("sound unmute " + TONE)
         tone(True)
         heard, how, n, w = sounds(name + ", unmuted")
-        check(name + ": heard again when unmuted", r.get("ok") is True and heard and how is None, "heard=%s by=%s %s" % (heard, how, why(r)))
+        check(name + ": heard again when unmuted", r.get("ok") is True and (old or heard) and how is None, "heard=%s by=%s %s" % (heard, how, why(r)))
         tone(False)
     shell("setprop", "debug.vscreen.drop_ops", "0")
+
+
+def over_tls(ip, port, data):
+    """One request to the phone's own address, sent by the shell on the phone: the reply, and the pin of the key it showed."""
+    p = subprocess.Popen(["adb", "shell", "-T", "nc", ip, port], stdin=subprocess.PIPE, stdout=subprocess.PIPE)
+    limit = threading.Timer(30, p.kill)
+    limit.start()
+    came, goes = ssl.MemoryBIO(), ssl.MemoryBIO()
+    ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+    ctx.check_hostname, ctx.verify_mode = False, ssl.CERT_NONE
+    s = ctx.wrap_bio(came, goes)
+
+    def step(what):
+        while True:
+            try:
+                done, got = True, what()
+            except ssl.SSLWantReadError:
+                done, got = False, None
+            if goes.pending:
+                p.stdin.write(goes.read())
+                p.stdin.flush()
+            if done:
+                return got
+            more = os.read(p.stdout.fileno(), 65536)
+            came.write(more) if more else came.write_eof()
+
+    reply, pin = b"", ""
+    try:
+        step(s.do_handshake)
+        x509 = subprocess.run(["openssl", "x509", "-inform", "DER", "-noout", "-pubkey"], input=s.getpeercert(True), capture_output=True, check=True).stdout
+        public = subprocess.run(["openssl", "pkey", "-pubin", "-outform", "DER"], input=x509, capture_output=True, check=True).stdout
+        pin = "sha256//" + base64.b64encode(hashlib.sha256(public).digest()).decode()
+        step(lambda: s.write(data))
+        while True:
+            part = step(lambda: s.read(65536))
+            if not part:
+                break
+            reply += part
+    except (ssl.SSLError, OSError) as e:
+        print("tls: %s" % e, flush=True)
+    finally:
+        limit.cancel()
+        p.kill()
+        p.wait()
+    return reply.decode("utf-8", "replace"), pin
+
+
+def lan():
+    """Another device in the phone's network: the address is served in TLS only, proves itself, takes signed calls only, and the
+    question asked to the whole network is heard. The shell on the phone plays the other device."""
+    control("lan:on")
+    addr = None
+    for _ in range(30):
+        nets = re.findall(r'https:(?:\\*/){2}((?:10|172|192)\.[0-9.]+):(\d+)', json.dumps(api("status")))
+        if nets:
+            addr = nets[0]
+            break
+        time.sleep(1)
+    if not check("local network served", addr is not None, shell("ip", "-o", "-4", "addr")[-600:]):
+        return
+    ip, port = addr
+    kid, secret = TOKEN[4:].split("_", 1) if TOKEN.startswith("avs_") else ("main", TOKEN)
+    k = hashlib.sha256(secret.encode()).hexdigest()
+
+    def h(*parts):
+        return hashlib.sha256("\n".join(parts).encode()).hexdigest()
+
+    pins = set()
+
+    def get(path, **headers):
+        lines = ["GET %s HTTP/1.1" % path, "Host: %s:%s" % (ip, port), "Connection: close"] + ["%s: %s" % (n.replace("_", "-"), v) for n, v in headers.items()]
+        reply, pin = over_tls(ip, port, ("\r\n".join(lines) + "\r\n\r\n").encode())
+        pins.add(pin)
+        return reply
+
+    plain = shell("printf 'GET /v2/ping HTTP/1.1\\r\\nHost: %s:%s\\r\\n\\r\\n' | nc -w 5 %s %s || true" % (ip, port, ip, port), timeout=30)
+    check("nothing is said without encryption", "HTTP/" not in plain and "agent-vscreen" not in plain, plain[-200:])
+    n = "0123456789abcdef"
+    check("the address proves itself", h(k, n, "here", ip, k) in get("/v2/ping?q=%s&n=%s" % (h(k, n, "ask", k), n)))
+    check("a stranger learns nothing", "version" not in get("/v2/ping"))
+    check("no bare token in a local network", "SIGNATURE_REQUIRED" in get("/v2/ready", Authorization="Bearer " + TOKEN))
+    ts = shell("date", "+%s")
+    nonce = "abcdef0123456789"
+    sign = h(k, ts, nonce, "GET", "/v2/ways", hashlib.sha256(b"").hexdigest(), k)
+    ways = get("/v2/ways", X_VScreen_Key=kid, X_VScreen_Time=ts, X_VScreen_Nonce=nonce, X_VScreen_Sign=sign)
+    check("the phone names its addresses", "https://%s:%s lan" % (ip, port) in ways, ways[-300:])
+    check("the key it shows is the one it names", len(pins) == 1 and min(pins) != "" and min(pins) in ways, str(pins))
+
+    def answered():
+        m = re.search(r'answered\\*"\s*:\s*(\d+)', json.dumps(api("status")))
+        return int(m.group(1)) if m else -1
+
+    was = answered()
+    name = "avs1.%s.%s.%s" % (ts, nonce, h(k, ts, nonce, "find", k))
+    said = ""
+    for _ in range(5):
+        # Android's nc never ends by itself after a datagram.
+        said = shell("printf '\\000\\001%s\\000octet\\000' | timeout 2 nc -u 239.255.76.86 18766 2>&1 | tr -cd ' -~'; true" % name, timeout=30)
+        if answered() > was:
+            break
+    finder = re.search(r'finder.{0,200}', json.dumps(api("status")))
+    check("a question to the whole network is answered", answered() > was >= 0, "%s -> %s, nc: %s, %s" % (was, answered(), said[-200:], finder and finder.group(0)))
+    control("lan:off")
 
 
 def main():
@@ -642,6 +787,7 @@ def main():
         el = next((e for e in els if e.get("text") == keep_target), {})
         session_and_control(keep_target, el.get("x"), el.get("y"))
 
+    lan()
     r = api("release")
     check("release", r.get("ok") is True, str(r.get("code")))
     r = api("launch com.android.settings", timeout=180)

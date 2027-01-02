@@ -22,7 +22,7 @@
 Agent-VScreen은 보이지 않는 가상 화면에서 다른 앱을 열고 조작하므로 메인 화면을 그대로 사용할 수 있습니다. 작은 플로팅 창에서 AI가 하는 일을 확인하고 언제든지 제어권을 가져오거나 작업을 중지할 수 있습니다. AI 모델에 관계없이 `vscreen` CLI, MCP 또는 일반 HTTP로 사용할 수 있습니다.
 
 <!-- version:start -->
-- `main` 브랜치 버전: 2.1.2-beta1 (versionCode 127) · [최신 정식 버전 APK](https://github.com/kilolonion/agent-vscreen/releases/latest) · [모든 릴리스 / 베타](https://github.com/kilolonion/agent-vscreen/releases)
+- `main` 브랜치 버전: 2.1.2-beta2 (versionCode 128) · [최신 정식 버전 APK](https://github.com/kilolonion/agent-vscreen/releases/latest) · [모든 릴리스 / 베타](https://github.com/kilolonion/agent-vscreen/releases)
 <!-- version:end -->
 - 요구 사항: Android 11 이상(arm64, Android 14 이상 권장) · 패키지 이름: `com.kilon.agentvscreen` · 필요 권한: [Shizuku](https://shizuku.rikka.app/) / 호환 포크 또는 Root
 
@@ -83,7 +83,7 @@ apksigner verify --print-certs downloaded.apk
 | 모드 | 연결 방법 | 설명 |
 |---|---|---|
 | **로컬**(기본값) | `vscreen` CLI / MCP / HTTP / [Operit ToolPkg](integrations/operit/) | `127.0.0.1:18765`에서만 연결을 수신하므로 다른 기기에서는 접속할 수 없습니다. |
-| **사설 원격 연결** | 내장 Tailscale(권장, Headscale 지원) / Tailscale 앱 / SSH | 사설 tailnet 내에서만 접속할 수 있습니다. 내장 Tailscale 이외의 방식으로 원격 호출할 때는 기본적으로 요청에 서명해야 합니다. |
+| **사설 원격 연결** | 내장 Tailscale(권장, Headscale 지원) / Tailscale 앱 / 로컬 네트워크 / SSH | 사설 tailnet 내에서만 접속할 수 있습니다. 내장 Tailscale 이외의 방식으로 원격 호출할 때는 기본적으로 요청에 서명해야 합니다. |
 | **클라우드 공개 MCP**(기본적으로 꺼짐) | Tailscale Funnel / Cloudflare Tunnel / ngrok + OAuth 2.1 | 휴대전화에 페어링 코드와 요청 출처 주소가 표시된 페어링 카드가 나타나면 생체 인식 또는 PIN으로 승인합니다. `system`은 절대 공개되지 않습니다. 24시간 동안 인증된 요청이 없으면 자동으로 꺼집니다. |
 
 프로토콜 세부 사항, 보안 경계, 지원 기능 목록 및 알려진 제한 사항은 [API.md](API.md)를 참고하세요.

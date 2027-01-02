@@ -3,7 +3,7 @@
 Agent-VScreen 是一个独立的 Android 应用。它在一块看不见的副屏（虚拟屏）上打开和操作别的应用，用户的主屏不受打扰，屏幕上只有一个悬浮小窗显示进度。它不依赖任何特定的 agent 软件：任何 agent 都可以通过命令行、HTTP 或 MCP 调用它。
 
 <!-- version:start -->
-- 包名 `com.kilon.agentvscreen`，`main` 分支版本 2.1.2-beta1（versionCode 127）。官方测试版与正式版同签名可覆盖安装；安装前可按 [README 的说明](README.zh-CN.md#验证下载的-apk)验证签名。
+- 包名 `com.kilon.agentvscreen`，`main` 分支版本 2.1.2-beta2（versionCode 128）。官方测试版与正式版同签名可覆盖安装；安装前可按 [README 的说明](README.zh-CN.md#验证下载的-apk)验证签名。
 <!-- version:end -->
 - 需要 Android 11 及以上、arm64。
 - **2.1.0**：全应用统一原生白紫 Miuix 设计语言；「设置 › 通用 › 运行与关闭行为」支持「从最近任务中隐藏」、自定义各入口关闭策略，以及按需模式下由特权 `Gate`（协议 26）托管系统 Tailscale、内置 Tailscale 与公网 MCP 远程唤醒；手动释放 Agent 占用；公网 OAuth 换票成功后再落盘接入记录与 MCP 线缆/图片块诊断（`McpDiag`）；按应用视觉图标库（`note icon` / `tap|until|if icon:<name>`）、智能示教分镜拼图与通用结果圈选（`ask --field` / `look --field`）；引导式反馈与本地自动初诊；全部 Agent 提示词与回复统一为英文单一真源并按 CLI / MCP / HTTP 三端差异做渐进式披露。
@@ -148,9 +148,9 @@ Authorization: Bearer <令牌>            （本机；其它设备见 7.2 的签
 
 ### 2.4 让其它设备连进来（默认关闭）
 
-服务默认只在本机 `127.0.0.1` 上监听。要从电脑或另一台手机上的 agent 调用，有三种办法。
+服务默认只在本机 `127.0.0.1` 上监听。要从电脑或另一台手机上的 agent 调用，有下面几种办法。
 
-在底部“接入 › 远程访问”（或“接入新的 agent”选 **其它设备** 时）打开 Tailscale 设置，选一种：关（默认）、**内置**、**外部 App**。
+在底部“接入 › 其他设备”（或“接入新的 agent”选 **其他设备** 时）打开 Tailscale，选一种：关（默认）、**内置**、**外部 App**。**局域网** 与 Tailscale 并列，各自开关，互不影响。
 
 **办法一：内置 Tailscale（1.1.6，推荐）**
 
@@ -187,6 +187,26 @@ VSCREEN_URL=http://100.x.x.x:18765 VSCREEN_TOKEN=<令牌> vscreen status
 - 只有 Tailscale 网络里的设备连得进来，局域网和公网都连不进来。
 - 流量由 Tailscale 加密，令牌不会在 Wi-Fi 上明文传。
 
+**局域网**（2.1.2-beta2，默认关闭）
+
+打开 **接入 › 其他设备 › 局域网** 后，服务会在 Wi-Fi、有线网络、USB 共享和手机热点的地址上监听，不会在移动网络上监听。
+
+- 连接全程使用 TLS 加密，地址为 `https://<手机 IP>:<端口>`，端口不接受明文 HTTP。手机使用自己的密钥，不经证书机构签发；接入消息中带有公钥指纹 `sha256//…`，`vscreen` 只接受这把密钥（curl 的 `-k --pinnedpubkey`），保存在配置的 `VSCREEN_PIN`。
+- 自行实现的 HTTP 客户端必须核对公钥指纹（SubjectPublicKeyInfo 的 SHA-256，base64），不能只关闭证书校验，否则接入码会交给冒充手机的设备。
+- **请求必须签名，且不能关闭**：手机无法得知客户端是否核对过指纹，因此不接受直接发送的令牌。`vscreen` 会自动签名；MCP 客户端既不签名也不核对指纹，请改用 Tailscale。
+- 手机可能同时有多个局域网地址，页面会标明各属于 Wi-Fi、有线网络、USB 网络共享还是手机热点。请使用与对方设备同一网络的地址；接入消息会附上其余地址。
+- 无论“按需时允许内置 Tailscale 唤醒”是否开启，局域网的连接都可以唤醒休眠的服务（需要 Shizuku 或 Root 可用）。
+- 只接受来自私有地址的连接，并且必须用手机的 IP 访问。
+
+**更换网络后**（2.1.2-beta2，无需重新接入）
+
+- `vscreen` 每次连接其他设备上的手机时，先让对方证明自己持有令牌，通过后才发送命令。未通过时不发送，返回 `BAD_TOKEN`；局域网中对方没有手机的密钥时返回 `BAD_KEY`。
+- 手机会在签名回复中告知自己的全部地址，其中包括最近用过的 5 个局域网地址；命令行保存在 `~/.config/agent-vscreen/ways`（最多 8 个）。当前地址连不上时，命令行同时询问已保存的地址，采用其中能证明身份的一个，并更新配置。同时询问电脑的默认网关（连接手机热点时，网关就是手机）。仍未找到时，向所在局域网发出一次带签名的组播提问（`239.255.76.86:18766`，TFTP 读请求格式，仅用 curl），只有持有同一令牌的手机会应答；应答的地址仍需通过上述验证。不扫描端口或网段。
+- 自动查找失败时（例如路由器隔离了设备，或电脑的 VPN 接管了路由），在 **接入 › 其他设备 › 局域网** 点按“更新 agent 的地址”，把复制的消息发给 agent。消息内容是一行 `vscreen move <地址>…`，不含令牌或接入码；地址通过验证后才会保存。
+- 经 Tailscale 接入的命令行会从签名回复中得到手机的公钥指纹，因此也可在局域网中找到手机。在手机上关闭局域网后，电脑同步到新列表即不再查找局域网地址。
+- `VSCREEN_URL` 由环境变量指定时，命令行仍会找到手机，但不改写该变量。
+- HTTP 客户端可自行实现：`GET /v2/ping?q=<sha256hex( K \n n \n ask \n K )>&n=<8～64 位随机字母数字>` 返回 `you` 与 `here`，算法见 7.2；未带有效 `q` 的局域网请求只得到 `ok` 与 `app`；`GET /v2/ways`（需签名）返回地址列表，首行为 `ways <摘要> <公钥指纹>`，其后每行为 `<地址> <网络>`。对签名的 `/v2/run`，回复头 `X-VScreen-Ways` 给出该摘要，变化时再重新获取。
+
 **办法三：SSH 端口转发**
 
 不用改 App 的任何设置。如果手机上有 Termux 并开着 `sshd`，在另一台设备上运行：
@@ -206,10 +226,10 @@ ssh -p 8022 -L 18765:127.0.0.1:18765 <手机地址>
 - **OAuth 2.1 + CIMD + 手机确认卡**：支持授权码（强制 PKCE S256、RFC 8707 `resource` 绑定与 RFC 9207 `iss` 参数校验）、DCR（校验 `application_type` 与重定向 URI）、**CIMD（Client ID Metadata Documents；授权服务器元数据不声明 `client_id_metadata_document_supported`，客户端默认走 DCR，因为 CIMD 要由手机自己读取客户端的元数据地址，受手机网络影响；客户端直接用 URL 作 `client_id` 时仍按下述规则解析）**与 RFC 8628 设备码（含仅设备码客户端重启持久化）。CIMD URL 仅接受默认 443 端口且带非空路径的 `https://` 公网域名，先解析全部 DNS 记录拦截回环/私网/链路本地/CGNAT（含 Tailscale `100.64.0.0/10`）/IPv6 ULA/组播等地址，随后**直连已校验的 IP 列表并以原始主机名完成 TLS SNI 与证书主机名校验**（杜绝 DNS 重绑定），禁用重定向、限时 5 秒、限 64 KB JSON、按来源限流 10 次/小时并按 `Cache-Control` 缓存（上限 64 条 / 24h）。同一 CIMD URL 的每次独立配对均生成独立授权实例（`GrantRecord`）与内部令牌，权限档位、MCP 任务可见性与撤销互不串联。外部发起配对时手机立即发通知并弹出强确认卡（显示配对码、醒目的「授权返回到」地址（授权码只会发回这个已登记地址，是判断请求方的依据）、客户端名称（DCR 标为对方自填；CIMD 另注明客户端信息已核实的域名）与来源地址；仅接受锁屏生物识别/PIN，禁用长按）。同时打开的确认卡最多 3 张，更多请求先排队（上限 32 条，最旧的先淘汰），可在公网页面用配对码找回。可选开启**严格配对窗口**（默认拒绝一切新客户端注册与配对，仅在手动打开的 3 分钟窗口内放行并在批准后自动关闭）。
 - **令牌、延迟建档、容错与按需唤醒**：授权码配对仅在客户端完成 `POST /oauth/token` PKCE 换票后才落盘接入记录与内部令牌，避免回调失败留孤儿记录；访问令牌 1 小时过期，刷新令牌 30 天轮换并内置**内存级 30 秒单次重试宽限**（移动弱网丢失响应时允许同一旧刷新令牌重试一次并返回同组新令牌；客户端一旦使用新令牌、超过 30 秒或二次重放即撤销宽限并立即吊销**该配对授权实例**的全部令牌，不影响共享同一 CIMD URL 的其他独立配对）；`/oauth/token` 按来源限流，无效/已撤销 Bearer 仅记入调用方来源桶不锁死合法客户端；公网客户端**永不开放 `system` 权限**；连续 **24 小时无已认证请求**（仅计有效 Bearer 的 `/mcp` 与 HTTP 200 的 `/oauth/token`，扫描和未认证流量不续期）自动关闭，App 版本更新后自动恢复关闭。在「设置 › 通用 › 运行与关闭行为」中可独立开启「按需时允许内置 Tailscale 唤醒」与「按需时允许公网 MCP 唤醒」，休眠期间由特权 `Gate`（`GateTunnels`）托管白名单隧道并按需拉起 App。
 
-**私有远程安全设置**（“接入 › 远程访问”下面）：
+**私有远程安全设置**（“接入 › 其他设备”下面）：
 
 - **只接受签名请求**（默认开）：除了经内置 Tailscale 转发的请求，其它远程请求必须按 7.2 签名。`vscreen` 命令行会自动签名。
-- **只允许这些设备**：填设备名、登录名或 100.x 地址；留空表示网络里的所有设备都可以连（仍然要令牌）。
+- **只允许这些设备**：填设备名、登录名或 100.x 地址；留空表示网络里的所有设备都可以连（仍然要令牌）。对局域网填对方的 IP 地址。
 - **自建控制服务器的域名后缀**：用 Headscale 等自建服务器、MagicDNS 名字不以 `.ts.net` 结尾时填这里，否则用名字访问会被当成不认识的 Host 拒绝。
 - “外部 App”模式只在系统里类型为 VPN 的网络上找 100.64.0.0/10 的地址。运营商给移动网络分配的同网段地址不会被当成 Tailscale 地址。
 - 同一来源一分钟内验证失败 8 次，暂停接受它的请求 5 分钟，并发通知告诉你。
@@ -235,6 +255,7 @@ ssh -p 8022 -L 18765:127.0.0.1:18765 <手机地址>
 - **anything timed that will use the phone: the user asks for daily or at 8:00 (check-ins, periodic checks), or I set up my own timer, cron or reminder**: set both: my timer wakes me, not the phone. Book the same time with `vscreen schedule "<when>" --name <name>`; change or cancel both together
 - **something will happen later: back in stock, a price drop, a reply, a download finishing; or I want to look again in a while**: `vscreen act --stop "text:In stock" --keep notify` makes the phone keep watching and notify the user when seen (`--keep wake` wakes me; fetch with `vscreen events`)
 - **a long list or a whole page has to be read (all orders, a chat history, search results, comments)**: `vscreen collect --pages 10` pages through it and returns every item once
+- **a video has to be watched, or something moves too fast for single pictures**: `vscreen video` shows the whole video in one sheet, `vscreen video 1:20-1:40` watches a part with its subtitles
 - **it is unclear which thing on the screen the user means, the user should pick one, or I need the user to confirm one result to re-read later**: `vscreen ask "Which one?"` lets the user point it out; for one result use `vscreen ask --field`, then re-read via `vscreen look --field <id>`
 - **a flow is hard to describe, keeps failing, or the user knows better how to do it**: `vscreen teach "what to show"` asks the user to demonstrate once, returning a reusable segment and storyboard; replay with `vscreen act "use <name> <values>"`
 - **the same app comes up repeatedly: fixed entry, recurring popups, textless icons, or machine-timing sensitivity**: `vscreen note` keeps app notes, `note save` stores steps, `note icon` saves textless buttons for `tap icon:<name>`
@@ -349,7 +370,7 @@ ssh -p 8022 -L 18765:127.0.0.1:18765 <手机地址>
   - 回合进行中：副屏保持唤醒，后台录制不停，所以下一次的【这段时间】能覆盖 agent 思考的这段时间；若在设置中开启“任务中保持亮屏”或“需要时点亮”，冷启动建屏后会立即持有亮屏锁，回合结束、`done` 或停止后立刻释放。
   - 回合结束后：副屏省电暂停，10 分钟后释放；下一条工作命令会自动唤醒或重建副屏。
   - `vscreen done`：这一轮做完了，回合马上结束，不用等 N 分钟。
-- **熄屏时唤醒副屏**：手机熄屏后，副屏在两轮之间也会休眠。要操作屏幕的命令（`launch`、`act` 等）会先唤醒它：Android 13 及以上只唤醒副屏自己的显示组，主屏保持熄灭；副屏没有独立显示组、又跟着手机一起黑掉，或单独唤醒没成功时，只有设为“需要时点亮”才点亮主屏（到锁屏页，同样受频控与过热限流约束）。唤醒的结果写在该命令的【注意】里。后台保活与盯屏（`--keep`）从不点亮主屏。
+- **熄屏时唤醒副屏**：手机熄屏后，副屏在两轮之间也会休眠。要操作屏幕的命令（`launch`、`act` 等）会先唤醒它：Android 13 及以上只唤醒副屏自己的显示组，主屏保持熄灭；副屏没有独立显示组、又跟着手机一起黑掉，或单独唤醒没成功时，只有设为“需要时点亮”才点亮主屏（到锁屏页，同样受频控与过热限流约束）。唤醒的结果写在该命令的【注意】里。后台保活与盯屏（`--keep`）从不点亮主屏。Android 13 之前没有独立显示组：熄屏时副屏照常显示，但系统不送达坐标点击与手势（Android 11 实测），此时返回 `INPUT_BLOCKED_SCREEN_OFF`；需要这类操作时请设为“需要时点亮”。
 - **熄屏输入可达性与路由（`status.screen_off`）**：
   - `screen_off.input` 为 `"ok"` / `"blocked"` / `"unknown"`（主屏亮着时为 `"ok"`），表示主屏熄灭时系统是否允许副屏接收触摸注入。
   - 当系统在熄屏时拦截副屏触摸（`"blocked"`）时：按文字或 `#编号` 定位且存在对应无障碍节点的点击、长按、滚动和文字输入会自动切换为无障碍节点动作，并在步骤回执及 `steps[].via` 中标注 `via=a11y`；纯坐标点按、偏移点击、滑动、拖拽、按键与闭环手势在设置为“需要时点亮”（`wake_when_needed`）时，先只唤醒副屏所在的独立显示组、主屏保持熄灭（标注 `via=wake_display`），系统不支持或 0.8 秒内未恢复时再短暂点亮主屏至锁屏页执行（标注 `via=wake`，受频控与过热限流约束），否则返回 `INPUT_BLOCKED_SCREEN_OFF`。
@@ -455,6 +476,7 @@ X-VScreen-Sign:  sha256hex( K \n Time \n Nonce \n METHOD \n 路径和查询串 \
 
 - 被截获的请求不能重放（时间窗加 Nonce），不能改动（请求体和路径都在签名里）。
 - 对签名请求的回复带 `X-VScreen-Proof: sha256hex( K \n Nonce \n resp \n sha256hex(回复体) \n K )`，调用方可以确认回复来自这台手机、没被改过。事件流回复没有这个头。
+- 发送命令前确认对方身份：在本机使用 `GET /v2/ping?me=<id>&n=<随机数>`，在其他设备上使用 `GET /v2/ping?q=<sha256hex( K \n n \n ask \n K )>&n=<随机数>`（不透露令牌 id）。回复中，`you` 为 `sha256hex( K \n n \n ping \n K )`，表示对方持有此令牌；`here` 为 `sha256hex( K \n n \n here \n <手机被访问的 IP> \n K )`，仅在来自其他设备时提供。请用自己访问的 IP 核对 `here`：转发提问的设备只能得到含手机真实地址的答案，与其自身地址不符。
 - 网址里的 `?token=` 不再接受：网址会留在日志和历史记录里。
 - 本机（127.0.0.1）仍然接受 `Authorization: Bearer <令牌>`。经内置 Tailscale 进来的请求（1.3.0 起）也只要令牌：这条线路本身已经加密并认证了设备。其它私有网络远程请求默认必须签名。公网 MCP 入口仅接受 OAuth 2.1 颁布的短期 Bearer 访问令牌。
 

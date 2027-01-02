@@ -557,9 +557,6 @@ internal object VScreenRemoteDisplay {
         }
     }
 
-    /** Only an actual error reply from this Binder authorizes the legacy Gate sequence. */
-    class UnknownGateOp(val op: Int, val service: IBinder) : IllegalStateException("unknown gate op $op")
-
     /** [controlMs]: see [timed]. [write] is told the deadline (elapsed realtime, the same clock in both processes). */
     private fun <T> call(code: Int, write: (Parcel) -> Unit, extraMs: Long = 0L, bound: IBinder? = null, controlMs: Long? = null,
                          lane: ServiceCalls.Lane = ServiceCalls.Lane.CONTROL, read: (Parcel) -> T): Result<T> =
@@ -586,12 +583,7 @@ internal object VScreenRemoteDisplay {
                 ).unsent()
                 if (reply.dataAvail() < 4) throw fault(S.vscreen_remote_display_bind_failed, "call $code: no reply")
                 if (reply.readInt() != 0) {
-                    val message = reply.readString() ?: "unknown error"
-                    if (code == VScreenDisplayService.GATE) when (message) {
-                        "unknown gate op 7", "IllegalArgumentException: unknown gate op 7" -> throw UnknownGateOp(7, b)
-                        "unknown gate op 6", "IllegalArgumentException: unknown gate op 6" -> throw UnknownGateOp(6, b)
-                    }
-                    error(message)
+                    error(reply.readString() ?: "unknown error")
                 }
                 read(reply)
             } finally { data.recycle(); reply.recycle() }
@@ -781,6 +773,12 @@ internal object VScreenRemoteDisplay {
     fun soundRoutes(): Result<Map<Int, Boolean>> = call(VScreenDisplayService.SOUND, { it.writeInt(6) }) { r -> (0 until r.readInt()).associate { r.readInt() to (r.readInt() == 1) } }
     fun soundScan(): Result<String> = call(VScreenDisplayService.SOUND, { it.writeInt(4) }, extraMs = 80_000L) { it.readString().orEmpty() }
 
+    /** What the player of [app] (an [AppId]) says about itself; null when it keeps no media session. */
+    fun player(app: String): Result<Playing?> = call(VScreenDisplayService.PLAYER, { it.writeInt(0); it.writeString(AppId.pkg(app)); it.writeInt(AppId.user(app) ?: AppId.ownUser) }) { if (it.readInt() == 1) Playing.read(it) else null }
+    /** [what]: one of [PlayerSession]'s. False when the player does not take it. */
+    fun tellPlayer(app: String, what: Int, value: Long = 0L): Result<Boolean> =
+        call(VScreenDisplayService.PLAYER, { it.writeInt(what); it.writeString(AppId.pkg(app)); it.writeInt(AppId.user(app) ?: AppId.ownUser); it.writeLong(value) }) { it.readInt() == 1 }
+
     /** 2.0.2-beta2 (protocol 21): put [text] on the clipboard as the shell user; true when the user's clip was saved. */
     fun clipPut(text: String, label: String = "agent-vscreen"): Result<Boolean> =
         call(VScreenDisplayService.CLIP, { it.writeInt(0); it.writeString(text); it.writeString(label) }) { it.readInt() != 0 }
@@ -837,14 +835,6 @@ internal object VScreenRemoteDisplay {
 
     fun egressClose() { if (binder?.isBinderAlive == true) call(VScreenDisplayService.EGRESS, { it.writeInt(2) }) { } }
 
-    /** 2.0.0-beta2 [Gate]: TCP forwarder in the privileged service process. */
-    fun gateStart(bound: IBinder, wantPort: Int, internalPort: Int, pkg: String, processName: String, sdk: Int): Result<Int> =
-        call(VScreenDisplayService.GATE, bound = bound, controlMs = GATE_SETUP_MS, write = {
-            it.writeInt(0); it.writeInt(wantPort); it.writeInt(internalPort)
-            it.writeString(pkg); it.writeString(processName); it.writeInt(sdk)
-            it.writeByteArray(GateSeal.key)
-        }) { it.readInt() }
-
     /** The app is alive. Answers with the port the Gate listens on and the one it forwards to. */
     fun gateBeat(): Result<Pair<Int, Int>> = call(VScreenDisplayService.GATE, { it.writeInt(1) }, controlMs = GATE_ASK_MS, lane = ServiceCalls.Lane.BEAT) { it.readInt() to it.readInt() }
 
@@ -865,24 +855,16 @@ internal object VScreenRemoteDisplay {
     /** 2.0.0-beta5 (5.1): ask Gate to unfreeze all held processes and clear its hold file. */
     fun gateUnhold(): Result<Int> = call(VScreenDisplayService.GATE, { it.writeInt(5) }) { it.readInt() }
 
-    /** Configure Gate's privileged system-Tailscale listener (On-Demand wake for 100.64.0.0/10). */
-    fun gateSetTailnet(bound: IBinder, enabled: Boolean, secret: String): Result<String?> =
-        call(VScreenDisplayService.GATE, bound = bound, controlMs = GATE_SETUP_MS, write = {
-            it.writeInt(6)
-            it.writeInt(if (enabled) 1 else 0)
-            it.writeString(secret)
-        }) { it.readString()?.takeIf { s -> s.isNotEmpty() } }
-
-    /** Atomically configure Gate loopback + system-Tailscale forwarding in one Binder round-trip (GATE op 7). */
+    /** Where the Gate listens, for this phone and in [nets], and where it forwards to (GATE op 7). Answers with its port. */
     fun gateConfigure(
         wantPort: Int,
         internalPort: Int,
         pkg: String,
         processName: String,
         sdk: Int,
-        tailnetEnabled: Boolean,
-        tailnetSecret: String,
-    ): Result<Pair<Int, String?>> =
+        nets: Set<Net>,
+        netSecret: String,
+    ): Result<Int> =
         call(VScreenDisplayService.GATE, {
             it.writeInt(7)
             it.writeInt(wantPort)
@@ -890,10 +872,10 @@ internal object VScreenRemoteDisplay {
             it.writeString(pkg)
             it.writeString(processName)
             it.writeInt(sdk)
-            it.writeInt(if (tailnetEnabled) 1 else 0)
-            it.writeString(tailnetSecret)
+            it.writeInt(Net.bits(nets))
+            it.writeString(netSecret)
             it.writeByteArray(GateSeal.key)
-        }, controlMs = GATE_SETUP_MS) { it.readInt() to it.readString()?.takeIf { s -> s.isNotEmpty() } }
+        }, controlMs = GATE_SETUP_MS) { it.readInt() }
 
     /** Configure Gate's public MCP loopback wake-forwarder (GATE op 8). */
     fun gateConfigurePublic(listenPort: Int, internalPort: Int): Result<Int> =

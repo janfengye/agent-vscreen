@@ -1,6 +1,7 @@
 package com.kilon.agentvscreen.api
 
 import com.kilon.agentvscreen.S
+import com.kilon.agentvscreen.core.Net
 import com.kilon.agentvscreen.tr
 
 import android.content.Context
@@ -19,6 +20,7 @@ object ApiConfig {
 
     fun init(ctx: Context) {
         prefs = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        PhoneCert.init(ctx)
         if (prefs.getString("token", null).isNullOrEmpty()) prefs.edit().putString("token", newToken()).apply()
         Turns.quietMs = quietMinutes * 60_000L
     }
@@ -52,8 +54,15 @@ object ApiConfig {
             ?: if (prefs.getBoolean("tailnet", false)) com.kilon.agentvscreen.host.Tailnet.Mode.SYSTEM else com.kilon.agentvscreen.host.Tailnet.Mode.OFF
         set(v) { prefs.edit().putString("tailnet_mode", v.key).apply() }
 
-    /** The system Tailscale app's address is also listened on (SYSTEM mode). */
-    val tailnet: Boolean get() = tailnetMode == com.kilon.agentvscreen.host.Tailnet.Mode.SYSTEM
+    /** Whether other devices in [net] may connect. Off by default; the system's Tailscale is a choice of [tailnetMode]. */
+    internal fun netOpen(net: Net): Boolean =
+        if (net == Net.TAILSCALE) tailnetMode == com.kilon.agentvscreen.host.Tailnet.Mode.SYSTEM else prefs.getBoolean("net_${net.key}", false)
+    internal fun openNet(net: Net, on: Boolean) {
+        require(net != Net.TAILSCALE) { "set tailnetMode" }
+        prefs.edit().putBoolean("net_${net.key}", on).apply()
+    }
+    /** Every network this phone listens in, besides itself. */
+    internal val nets: Set<Net> get() = Net.entries.filterTo(LinkedHashSet(), ::netOpen)
 
     /** Device name of the built-in node in the tailnet. */
     var tailnetHostname: String
@@ -153,22 +162,34 @@ object ApiConfig {
         get() = prefs.getString("tailnet_peers", "").orEmpty().split(',', '\n', ' ').map { it.trim().lowercase() }.filter { it.isNotEmpty() }.toSet()
         set(v) { prefs.edit().putString("tailnet_peers", v.joinToString(",")).apply() }
 
-    /** Is [host] a name this phone answers to over the tailnet. */
-    fun tailnetHostOk(host: String): Boolean = host.endsWith(".ts.net") || tailnetSuffix?.let { host == it || host.endsWith(".$it") } == true
+    /** The local addresses this phone had lately, the latest first ([com.kilon.agentvscreen.host.Ways.recent]). */
+    internal var lanRecent: List<String>
+        get() = prefs.getString("lan_recent", null)?.split(',')?.filter { it.isNotEmpty() }.orEmpty()
+        set(v) { prefs.edit().putString("lan_recent", v.joinToString(",")).apply() }
+
+    /** Is [host] a name this phone answers to in [net]. A local network has none that a web page could not also claim. */
+    internal fun hostOk(net: Net, host: String): Boolean = when (net) {
+        Net.TAILSCALE -> host.endsWith(".ts.net") || ownSuffix(host)
+        Net.LAN -> false
+    }
+    private fun ownSuffix(host: String) = tailnetSuffix?.let { host == it || host.endsWith(".$it") } == true
 
     /** One line that installs the `vscreen` command in Termux / a proot or chroot Linux / adb shell and stores the token. */
     /** 1.1.7: [base] is another address (Tailscale) when the agent runs on another device; the script then keeps it. */
     fun installLine(base: String = baseUrl, token: String = this.token): String {
         val at = setupUrl(base)
-        return "curl -fsS $at/cli | VSCREEN_URL=$at sh -s -- install $token"
+        return "${fetch(at)}/cli | ${settings(at)} sh -s -- install $token"
     }
 
     /** One-line CLI install using a 10-minute single-use onboarding code (keeps permanent tokens out of chats/argv). */
     fun installLineForCode(base: String = baseUrl, code: String): String {
         val at = setupUrl(base)
         // Always named: the script would otherwise take an address saved by an earlier install and send the code there.
-        return "curl -fsS $at/cli | VSCREEN_URL=$at VSCREEN_CODE=$code sh -s -- install"
+        return "${fetch(at)}/cli | ${settings(at)} VSCREEN_CODE=$code sh -s -- install"
     }
+    /** An address of ours with https is this phone under its own key: -k because no authority vouches for it, the pin because nobody else may pass for it. */
+    private fun fetch(at: String) = if (at.startsWith("https:")) "curl -fsSk --pinnedpubkey '${PhoneCert.pin}' $at" else "curl -fsS $at"
+    private fun settings(at: String) = "VSCREEN_URL=$at" + if (at.startsWith("https:")) " VSCREEN_PIN='${PhoneCert.pin}'" else ""
 
     /** MCP client config (streamable HTTP). */
     fun mcpJson(base: String = baseUrl, token: String = this.token): String = """{

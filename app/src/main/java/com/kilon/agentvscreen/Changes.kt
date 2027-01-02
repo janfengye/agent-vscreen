@@ -38,6 +38,28 @@ object Changes {
     /** Releases ordered newest first. Add a new [Release] entry whenever versionCode bumps. */
     val releases: List<Release> = listOf(
         Release(
+            versionCode = 128,
+            versionName = "2.1.2-beta2",
+            items = listOf(
+                Item(Kind.NEW, Audience.BOTH, "agent 可以观看视频",
+                    "先了解整段视频各部分的内容，再细看需要的片段，并按时间列出字幕。看完自动暂停。",
+                    "Agents can watch videos",
+                    "video shows the whole video in one sheet, video 1:20-1:40 watches a part: scenes, subtitles with their times, 2x by itself from 30s on, --every 0.2s for fast movement. It pauses afterwards."),
+                Item(Kind.NEW, Audience.USER, "支持通过局域网连接",
+                    "在 接入 › 其他设备 中开启，默认关闭。更换网络后无需重新接入。连接全程加密，电脑只接受这台手机的密钥。",
+                    "Connect over the local network",
+                    "Turn it on in Connect > Other devices; it is off by default. A change of network needs no new setup. The connection is encrypted, and the computer accepts this phone's key only."),
+                Item(Kind.IMPROVED, Audience.USER, "悬浮窗与侧边标签不再卡顿",
+                    "修复任务进行中悬浮窗停顿数秒的问题，并减少发热与耗电。",
+                    "Smoother floating window and edge tab",
+                    "Fixes pauses of several seconds while a task runs, and reduces heat and battery use."),
+                Item(Kind.IMPROVED, Audience.BOTH, "播放视频时响应更快",
+                    "缩短页面上有视频或动画时的读屏时间。",
+                    "Faster replies on moving pages",
+                    "Reading a page with a video or an animation on it takes less time."),
+            ),
+        ),
+        Release(
             versionCode = 127,
             versionName = "2.1.2-beta1",
             items = listOf(

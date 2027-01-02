@@ -290,6 +290,20 @@ scroll down page by page from here and collect every item (a card or list row is
 
 scope: `operate` · runs in the screen queue
 
+### `video [<from>-<to> | <length> | seek <time> | play | pause] [--every <interval>] [--count <count>] [--speed <factor>] [--detail <low|normal|high>] [--async]`
+
+watch the video on the screen: the phone plays it, looks and answers once. With no argument it goes through the whole video in 12 jumps (--count) and returns its length and a sheet with one picture and the words on it for each part: do this first, then pick the parts that matter.
+1:20-1:40 goes there and watches that stretch: a sheet of its scenes and the subtitles as lines with their times. 20s watches the next 20 seconds from here; without a player (an animation, a game, a page that moves) it films the screen. seek 1:20 goes to that moment and shows it. The video is paused afterwards, so nothing is missed while you think.
+Choose the pace: a stretch of 30s or more plays at 2x by itself, --speed 1 is for fast action, --every 0.2s takes pictures at a fixed rate (at least 0.1s apart) to see how something moves, --every 10s skims. Watch several short stretches rather than one long one. Full screen first gives larger pictures; turn danmaku off so they do not cover the subtitles. What is only spoken is not heard.
+
+- `--every <interval>` one picture per interval (default: per scene)
+- `--count <count>` at most so many pictures (12 parts, or 24 for a stretch; max 96)
+- `--speed <factor>` 0.25–4; held down for 2x where the player has no control for it
+- `--detail <low|normal|high>` picture size
+- `--async` do not wait for it: returns a task id at once, fetch the result later with task <id> (for long operations or short connection timeouts)
+
+scope: `operate` · runs in the screen queue
+
 ### `fix [code] [--open]`
 
 fix the problems listed in status and give sound back to apps left silent; each is checked again afterwards and fixed is that check. Steps that change system settings or open a settings page on the main screen: the phone asks the user to confirm.
@@ -354,6 +368,7 @@ scope: `look`
 | `PROTECTED_APP` | `none` | This is Agent-VScreen itself, the launcher or system UI; it cannot be opened, moved, parked or stopped on the background screen. |
 | `NO_SCREEN` | `fix_command` | There is no screen now: launch an app first. |
 | `NO_APP` | `fix_command` | No such app, or no app on the screen. apps <keyword> finds packages. |
+| `NO_PLAYER` | `look` | No player that says where it is and can be told where to go. Open the video itself and tap its picture so that the progress bar shows, or go there by hand; video 20s watches from here without a player. |
 | `NO_FRAME` | `retry_later` | The screen has no picture yet; try again shortly. |
 | `NO_SESSION` | `fix_command` | The request names no session. |
 | `BUSY` | `retry_later` | The screen belongs to another session now. The reply says whose (owner) and when it frees up by itself (frees_in_s seconds; null while it is running a command). |
@@ -409,7 +424,7 @@ scope: `look`
 | `BODY_TOO_LARGE` | `fix_command` | The request body is too large (at most 1 MB). |
 | `HEADERS_TOO_LARGE` | `fix_command` | The request headers are too large. |
 | `REQUEST_TIMEOUT` | `retry_later` | The request did not arrive in time. |
-| `SIGNATURE_REQUIRED` | `ask_user` | Requests from other devices through the external Tailscale app must be signed (the vscreen CLI signs; through the built-in Tailscale none is needed). For clients that cannot sign, such as MCP: ask the user to turn off "signed requests only" under Other devices, or use the built-in Tailscale. |
+| `SIGNATURE_REQUIRED` | `ask_user` | Requests from other devices over the external Tailscale app or the local network must be signed (the vscreen CLI signs; through the built-in Tailscale none is needed). For clients that cannot sign, such as MCP, turn off "signed requests only" under Other devices in the app; over the local network signing is always required. |
 | `TASK_STARTED` | `none` | The task started; fetch its result with task <id>. |
 | `TIME_SKEW` | `ask_user` | The caller's clock is too far from the phone's, so the signature is not accepted. Fix the caller's clock. |
 | `UNSUPPORTED_MCP_PROTOCOL` | `fix_command` | The requested MCP protocol revision is unsupported (supported: 2026-07-28, 2025-06-18, 2025-03-26, 2024-11-05); retry with a supported revision. |
